@@ -245,7 +245,7 @@ def sheet(var):
         typecount += atomcount
 
     Path(filename).unlink(missing_ok=True)
-
+    print('this is the multiplier', first_multiple)
     if first_multiple is None:
         atomsk_command = f"echo n | atomsk {var['2D']['cif_path']} -ow {filename} -v 0"
         subprocess.run(atomsk_command, shell=True, check=True)
@@ -256,7 +256,7 @@ def sheet(var):
         raise ValueError('potential file or cif file is not formatted properly')
     
     else:
-        if first_multiple ==1:
+        if first_multiple == 1:
             atomsk_command = f"echo n | atomsk {var['2D']['cif_path']} -ow {filename} -v 0"
             subprocess.run(atomsk_command, shell=True, check=True)
             num_atoms_lmp(filename)
@@ -267,7 +267,7 @@ def sheet(var):
             atomsk_command = f"echo n | atomsk {var['2D']['cif_path']} -ow {filename} -v 0"
             subprocess.run(atomsk_command, shell=True, check=True)
             num_atoms_lmp(filename)
-
+            print('renumbered atom types')
             atomsk_command = f"echo n | atomsk {filename} -orthogonal-cell -ow lmp -v 0"
             subprocess.run(atomsk_command, shell=True, check=True)
             atoms = io.read(filename, format="lammps-data")
