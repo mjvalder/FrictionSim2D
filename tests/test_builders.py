@@ -1,6 +1,7 @@
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import numpy as np
 import pytest
 
 from src.builders import AFMSimulation as ExportedAFMSimulation
@@ -8,6 +9,7 @@ from src.builders.afm import AFMSimulation
 from src.builders import SheetOnSheetSimulation as ExportedSheetOnSheetSimulation
 from src.builders import components
 from src.builders import components as exported_components
+from src.core.config import SheetConfig
 from src.core.config import AFMSimulationConfig, load_settings
 
 
@@ -78,8 +80,15 @@ def test_build_sheet_copies_base_when_multilayer_stacking_disabled(tmp_path: Pat
     fake_config.mat = "MoS2"
     fake_config.layers = [1, 2]
     fake_config.lat_c = 3.0
+    fake_config.x = 10.0
+    fake_config.y = 10.0
+    fake_config.cif_path = "dummy.cif"
+    fake_config.pot_path = "dummy.sw"
+    fake_config.pot_type = "sw"
 
-    with patch("src.builders.components.build_monolayer", return_value=(base_path, fake_dims, {}, 1, fake_dims)), \
+    components._MONOLAYER_CACHE.clear()
+    with patch("src.builders.components.get_material_path", side_effect=lambda p: Path(p)), \
+         patch("src.builders.components.build_monolayer", return_value=(base_path, fake_dims, {}, 1, fake_dims)), \
          patch("src.builders.components.stack_multilayer_sheet") as mock_stack:
         out_path, out_dims, out_lat_c = components.build_sheet(
             fake_config,
@@ -93,6 +102,33 @@ def test_build_sheet_copies_base_when_multilayer_stacking_disabled(tmp_path: Pat
     assert out_path.read_text(encoding="utf-8") == "atoms\n"
     assert out_dims == fake_dims
     assert out_lat_c == 3.0
+
+
+def test_build_sheet_reuses_monolayer_for_layer_variants(tmp_path: Path) -> None:
+    """L1/L2 variants with same material dimensions should reuse one monolayer build."""
+    base_path = tmp_path / "base_cached.lmp"
+    base_path.write_text("atoms\n", encoding="utf-8")
+    build_dir = tmp_path / "build"
+    build_dir.mkdir(parents=True)
+
+    fake_dims = {'xlo': 0.0, 'xhi': 10.0, 'ylo': 0.0, 'yhi': 10.0, 'zlo': 0.0, 'zhi': 5.0}
+    fake_cfg = MagicMock()
+    fake_cfg.mat = "MoS2"
+    fake_cfg.layers = [1, 2]
+    fake_cfg.lat_c = 3.0
+    fake_cfg.x = 10.0
+    fake_cfg.y = 10.0
+    fake_cfg.cif_path = "dummy.cif"
+    fake_cfg.pot_path = "dummy.sw"
+    fake_cfg.pot_type = "sw"
+
+    components._MONOLAYER_CACHE.clear()
+    with patch("src.builders.components.get_material_path", side_effect=lambda p: Path(p)), \
+         patch("src.builders.components.build_monolayer", return_value=(base_path, fake_dims, {}, 1, fake_dims)) as mock_mono:
+        components.build_sheet(fake_cfg, atomsk=MagicMock(), build_dir=build_dir, stack_if_multi=False, n_layers_override=1)
+        components.build_sheet(fake_cfg, atomsk=MagicMock(), build_dir=build_dir, stack_if_multi=False, n_layers_override=2)
+
+    assert mock_mono.call_count == 1
 
 
 def test_builders_package_exports():
@@ -121,3 +157,123 @@ def test_afm_builder_structure(afm_config, mock_atomsk, temp_dir):
         assert 1 in builder.output_dir_layer
         assert builder.output_dir_layer[1].exists()
         assert (builder.output_dir_layer[1] / "lammps").exists()
+
+
+def test_build_multimaterial_stack_delegates_to_build_hetero_stack(tmp_path: Path) -> None:
+    """Multi-material build_multimaterial_stack should route to build_hetero_stack."""
+    settings = load_settings()
+    build_dir = tmp_path / "build"
+    build_dir.mkdir(parents=True)
+
+    for file_name in ("h-MoS2.cif", "h-WS2.cif", "h-MoS2.sw", "h-WS2.sw"):
+        (tmp_path / file_name).write_text("placeholder\n", encoding="utf-8")
+
+    cfg1 = SheetConfig(
+        mat="h-MoS2",
+        cif_path=str(tmp_path / "h-MoS2.cif"),
+        x=80, y=80, layers=[2],
+        pot_path=str(tmp_path / "h-MoS2.sw"),
+        pot_type="sw", stack_type="AB",
+    )
+    cfg2 = SheetConfig(
+        mat="h-WS2",
+        cif_path=str(tmp_path / "h-WS2.cif"),
+        x=80, y=80, layers=[1],
+        pot_path=str(tmp_path / "h-WS2.sw"),
+        pot_type="sw", stack_type="AB",
+    )
+
+    output_path = build_dir / "h-MoS2_2_h-WS2_1_stacked_3.lmp"
+    output_path.write_text("# stacked\n", encoding="utf-8")
+    fake_dims = {'xlo': 0.0, 'xhi': 80.0, 'ylo': 0.0, 'yhi': 80.0, 'zlo': -10.0, 'zhi': 25.0}
+    fake_specs = [
+        {'name': 'sheet_1', 'n_layers': 1, 'n_types': 12, 'lat_c': 6.5, 'config': cfg1},
+        {'name': 'sheet_2', 'n_layers': 1, 'n_types': 12, 'lat_c': 6.5, 'config': cfg1},
+        {'name': 'sheet_3', 'n_layers': 1, 'n_types': 12, 'lat_c': 6.5, 'config': cfg2},
+    ]
+
+    with patch("src.builders.components.build_hetero_stack",
+               return_value=(output_path, fake_dims, fake_specs)) as mock_hetero:
+        merged, dims, layer_specs = components.build_multimaterial_stack(
+            [cfg1, cfg2],
+            atomsk=MagicMock(),
+            build_dir=build_dir,
+            settings=settings,
+            stacking="AB",
+        )
+
+    mock_hetero.assert_called_once()
+    assert merged == output_path
+    assert dims == fake_dims
+    assert [s['n_layers'] for s in layer_specs] == [1, 1, 1]
+
+
+def test_build_hetero_stack_layer_specs_per_physical_layer(tmp_path: Path) -> None:
+    """build_hetero_stack must return one layer_spec per physical layer."""
+    settings = load_settings()
+    build_dir = tmp_path / "build"
+    build_dir.mkdir(parents=True)
+
+    for fn in ("h-MoS2.cif", "h-WS2.cif", "h-MoS2.sw", "h-WS2.sw"):
+        (tmp_path / fn).write_text("placeholder\n", encoding="utf-8")
+
+    cfg1 = SheetConfig(
+        mat="h-MoS2", cif_path=str(tmp_path / "h-MoS2.cif"),
+        x=80, y=80, layers=[2],
+        pot_path=str(tmp_path / "h-MoS2.sw"), pot_type="sw",
+    )
+    cfg2 = SheetConfig(
+        mat="h-WS2", cif_path=str(tmp_path / "h-WS2.cif"),
+        x=80, y=80, layers=[1],
+        pot_path=str(tmp_path / "h-WS2.sw"), pot_type="sw",
+    )
+
+    mono_content = (
+        "LAMMPS data file\n\n  12  atoms\n  12  atom types\n\n"
+        "  0.0 80.0 xlo xhi\n  0.0 80.0 ylo yhi\n  0.0 20.0 zlo zhi\n\n"
+        "Masses\n\n"
+        + "".join(f"{i} {95.95 if i <= 4 else 32.06}  #{'Mo' if i <= 4 else 'S'}\n" for i in range(1, 13))
+        + "\nAtoms # atomic\n\n"
+        + "".join(f"{i} {(i-1)%4+1} {(i-1)*2.0:.1f} {(i-1)*2.0:.1f} 10.0\n" for i in range(1, 13))
+    )
+    # Use distinct temp paths so the second material's mock doesn't hit a deleted file
+    mono_path_a = tmp_path / "mono_a.lmp"
+    mono_path_b = tmp_path / "mono_b.lmp"
+    mono_path_a.write_text(mono_content, encoding="utf-8")
+    mono_path_b.write_text(mono_content, encoding="utf-8")
+
+    output_path = build_dir / "h-MoS2_2_h-WS2_1_stacked_3.lmp"
+    output_path.write_text("# stacked\n", encoding="utf-8")
+    fake_dims_out = {'xlo': 0.0, 'xhi': 80.0, 'ylo': 0.0, 'yhi': 80.0, 'zlo': -10.0, 'zhi': 30.0}
+    fake_dims = {'xlo': 0.0, 'xhi': 80.0, 'ylo': 0.0, 'yhi': 80.0, 'zlo': 0.0, 'zhi': 20.0}
+
+    with patch("src.builders.components.build_monolayer",
+               side_effect=[
+                   (mono_path_a, fake_dims, {'Mo': 4, 'S': 8}, 12, {}),
+                   (mono_path_b, fake_dims, {'W': 4, 'S': 8}, 12, {}),
+               ]), \
+         patch("src.builders.components.get_num_atom_types", return_value=12), \
+         patch("src.builders.components._get_lmp_atom_extents",
+               return_value={'xlo': 0, 'xhi': 80, 'ylo': 0, 'yhi': 80, 'zlo': 8.0, 'zhi': 12.0}), \
+         patch("src.builders.components._scan_hetero_registry_shift",
+               return_value=np.array([1.0, 2.0])), \
+         patch("src.builders.components.run_lammps_commands"), \
+         patch("src.builders.components.get_model_dimensions", return_value=fake_dims_out), \
+         patch("src.builders.components.cifread",
+               return_value={'elements': ['Mo', 'S'], 'lattice_system_2d': 'hexagonal',
+                             'lat_a': 3.18, 'lat_b': 3.18, 'ang_g': 90.0, 'elem_comp': {'Mo': 1, 'S': 2}}), \
+         patch("src.core.lattice_matching.find_coincidence_lattice_from_cif", return_value=None):        merged, dims, layer_specs = components.build_hetero_stack(
+            [cfg1, cfg2],
+            atomsk=MagicMock(),
+            build_dir=build_dir,
+            settings=settings,
+        )
+
+    assert len(layer_specs) == 3
+    assert [s['n_layers'] for s in layer_specs] == [1, 1, 1]
+    assert [s['n_types'] for s in layer_specs] == [12, 12, 12]
+    assert [s['source_material'] for s in layer_specs] == ['h-MoS2', 'h-MoS2', 'h-WS2']
+    assert [s['source_layer'] for s in layer_specs] == [1, 2, 1]
+    assert merged == output_path
+
+

@@ -1,0 +1,33 @@
+# Merge bottom ({{ n_types_bottom }} types) + top ({{ n_types_top }} types) into a
+# single heterostructure LAMMPS data file.
+# Top atom types 1..{{ n_types_top }} are renumbered to
+# {{ n_types_bottom + 1 }}..{{ n_types_bottom + n_types_top }}.
+
+clear
+units           metal
+atom_style      {{ atom_style }}
+boundary        p p p
+
+region          box block {{ xlo }} {{ xhi }} {{ ylo }} {{ yhi }} {{ zlo }} {{ zhi }}
+create_box      {{ total_types }} box
+mass            * 1.0
+
+# Bottom layers — types 1..{{ n_types_bottom }} are already correct.
+read_data       {{ bottom_path }} add append group bottom_all
+
+# Top layers — read with spatial shift; types will be renumbered below.
+read_data       {{ top_path }} add append shift {{ ab_shift_x }} {{ ab_shift_y }} {{ z_interface }} group top_all
+
+# Renumber top atom types: iterate HIGH → LOW to avoid mid-loop collisions.
+{% for t in range(n_types_top, 0, -1) %}
+group           _top_type_{{ t }} type {{ t }}
+group           _retype_{{ t }} intersect _top_type_{{ t }} top_all
+set             group _retype_{{ t }} type {{ n_types_bottom + t }}
+group           _top_type_{{ t }} delete
+group           _retype_{{ t }} delete
+{% endfor %}
+
+include         {{ pot_file }}
+run             0
+
+write_data      {{ output_path }}

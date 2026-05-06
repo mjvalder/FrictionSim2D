@@ -8,6 +8,8 @@ import configparser
 import json
 import re
 import logging
+from dataclasses import dataclass
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Dict, List, Tuple, Union, Any, Optional
 import math
@@ -16,6 +18,17 @@ from ase.io import read as ase_read
 from . import UFF_params as lj
 
 logger = logging.getLogger(__name__)
+
+_SPGLIB_AVAILABLE = find_spec('spglib') is not None
+
+
+@dataclass
+class SymmetryInfo:
+    """Crystallographic symmetry metadata for a 2D material."""
+    space_group_number: int
+    space_group_symbol: str
+    point_group: str
+    wyckoff_labels: List[str]
 
 # LAMMPS file section markers
 LAMPS_SECTION_ATOMS = 'Atoms'
@@ -66,7 +79,7 @@ def get_material_path(mat_name: str) -> Path:
         f"Material file '{mat_name}' not found. "
         f"Please provide a valid path to a CIF file."
         f"For a collection of 2D material CIF files, check the 'examples/materials' "
-        f"folder in the GitHub repository: https://github.com/Mclat16/FrictionSim2D"
+        f"folder in the GitHub repository: https://github.com/mjvalder/FrictionSim2D"
     )
 
 def get_potential_path(pot_name: str) -> Path:
@@ -90,7 +103,7 @@ def get_potential_path(pot_name: str) -> Path:
         f"Please provide a valid path to a potential file. "
         f"For a collection of potential files (sw, tersoff, rebo, reaxff, etc.), "
         f"check the 'examples/potentials' folder in the GitHub repository: "
-        f"https://github.com/Mclat16/FrictionSim2D"
+        f"https://github.com/mjvalder/FrictionSim2D"
     )
 
 def cifread(cif_path: Union[str, Path]) -> Dict[str, Any]:
@@ -114,8 +127,11 @@ def cifread(cif_path: Union[str, Path]) -> Dict[str, Any]:
     symbols = atoms.get_chemical_symbols()
     elements = list(dict.fromkeys(symbols))
     elem_comp = {el: symbols.count(el) for el in elements}
+    lattice_system_2d = classify_2d_lattice_from_cell(
+        float(cell[0]), float(cell[1]), float(cell[5])
+    )
 
-    return {
+    result: Dict[str, Any] = {
         'lat_a': float(cell[0]),
         'lat_b': float(cell[1]),
         'lat_c': float(cell[2]),
@@ -126,8 +142,99 @@ def cifread(cif_path: Union[str, Path]) -> Dict[str, Any]:
         'elements': elements,
         'elem_comp': elem_comp,
         'nelements': len(elements),
-        'filename': filename
+        'filename': filename,
+        'lattice_system_2d': lattice_system_2d,
     }
+    if _SPGLIB_AVAILABLE:
+        try:
+            sym = detect_symmetry(cif_path)
+            result['space_group_number'] = sym.space_group_number
+            result['space_group_symbol'] = sym.space_group_symbol
+            result['point_group'] = sym.point_group
+            result['wyckoff_labels'] = sym.wyckoff_labels
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Symmetry detection failed for '%s': %s", cif_path, exc)
+    return result
+
+
+def detect_symmetry(cif_path: Union[str, Path]) -> SymmetryInfo:
+    """Detect crystallographic symmetry of a CIF file using spglib.
+
+    Args:
+        cif_path: Path to the CIF file.
+
+    Returns:
+        SymmetryInfo dataclass with space group, point group, and Wyckoff labels.
+
+    Raises:
+        ImportError: If spglib is not installed.
+        RuntimeError: If spglib fails to determine the symmetry dataset.
+    """
+    if not _SPGLIB_AVAILABLE:
+        raise ImportError(
+            "spglib is required for symmetry detection. "
+            "Install with: pip install 'FrictionSim2D[crystallography]'"
+        )
+    import spglib  # noqa: PLC0415 — guarded by _SPGLIB_AVAILABLE
+
+    cif_path = Path(cif_path)
+    atoms = ase_read(str(cif_path))
+    if isinstance(atoms, list):
+        atoms = atoms[0]
+
+    cell = (
+        atoms.get_cell().array,
+        atoms.get_scaled_positions(),
+        atoms.get_atomic_numbers(),
+    )
+    dataset = spglib.get_symmetry_dataset(cell)
+    if dataset is None:
+        raise RuntimeError(
+            f"spglib could not determine symmetry dataset for '{cif_path}'. "
+            "Check that the CIF contains a valid unit cell."
+        )
+    return SymmetryInfo(
+        space_group_number=int(dataset.number),
+        space_group_symbol=str(dataset.international),
+        point_group=str(dataset.pointgroup),
+        wyckoff_labels=list(dataset.wyckoffs),
+    )
+
+
+def classify_2d_lattice_from_cell(
+    lat_a: float,
+    lat_b: float,
+    ang_gamma: float,
+    rel_tol: float = 0.03,
+    angle_tol: float = 2.0,
+) -> str:
+    """Classify a 2D lattice into one of four coarse systems.
+
+    The output is intentionally limited to the classes used by this project:
+    ``hexagonal``, ``tetragonal``, ``orthorhombic``, ``monoclinic``.
+
+    Args:
+        lat_a: In-plane lattice parameter a.
+        lat_b: In-plane lattice parameter b.
+        ang_gamma: In-plane angle gamma (degrees).
+        rel_tol: Relative tolerance for a ~= b checks.
+        angle_tol: Absolute tolerance for gamma comparisons.
+
+    Returns:
+        Lattice class string.
+    """
+    a_eq_b = math.isclose(lat_a, lat_b, rel_tol=rel_tol, abs_tol=1e-6)
+    gamma_90 = abs(ang_gamma - 90.0) <= angle_tol
+    gamma_120 = abs(ang_gamma - 120.0) <= angle_tol
+
+    if a_eq_b and gamma_120:
+        return 'hexagonal'
+    if a_eq_b and gamma_90:
+        return 'tetragonal'
+    if gamma_90:
+        return 'orthorhombic'
+    return 'monoclinic'
+
 
 def count_atomtypes(
     potential_filepath: Union[str, Path],
@@ -552,6 +659,160 @@ def renumber_atom_types(filename: Union[str, Path], pot: Optional[List[str]] = N
 
     with open(filename, 'w', encoding='utf-8') as f:
         f.writelines(lines)
+
+def assign_position_based_subtypes(
+    filename: Union[str, Path],
+    pot_counts: Dict[str, int],
+) -> None:
+    """Assign unique sub-type IDs to atoms in file order within each element.
+
+    Converts a duplicated supercell where multiple atoms of the same element
+    share one LAMMPS type into a file with ``sum(count)`` unique types (one per
+    distinct atomic position), matching multi-type potential schemes such as the
+    Jing 12-type Stillinger-Weber.
+
+    Types are assigned element-by-element in *pot_counts* order.  Within each
+    element the atoms keep their original file order, which is deterministic and
+    preserves the subtype sequence produced by the upstream structure builder.
+
+    Args:
+        filename: Path to a LAMMPS *atomic*-style data file (modified in-place).
+        pot_counts: Mapping ``element -> expected sub-type count`` for that element.
+    """
+    with open(filename, 'r', encoding='utf-8') as f:
+        lines = f.readlines()
+
+    masses_idx = next((i for i, l in enumerate(lines) if l.strip() == LAMMPS_SECTION_MASSES), None)
+    atoms_idx = next((i for i, l in enumerate(lines) if LAMPS_SECTION_ATOMS in l), None)
+    if masses_idx is None or atoms_idx is None:
+        return
+
+    # --- parse masses: old_type -> (element_name, mass) -----------------
+    old_type_info: Dict[int, Tuple[str, float]] = {}
+    mass_line_indices: List[int] = []
+    for i in range(masses_idx + 1, atoms_idx):
+        stripped = lines[i].strip()
+        if not stripped:
+            continue
+        parts = stripped.split()
+        if len(parts) < 2 or not parts[0].isdigit():
+            continue
+        tid = int(parts[0])
+        mass = float(parts[1])
+        elem = lines[i].split('#', 1)[1].strip() if '#' in lines[i] else f'Type{tid}'
+        old_type_info[tid] = (elem, mass)
+        mass_line_indices.append(i)
+
+    if not old_type_info:
+        return
+
+    # Normalise element names to upper-first (e.g. 'mo' -> 'Mo')
+    def _norm(s: str) -> str:
+        s = s.strip()
+        return s[0].upper() + s[1:].lower() if len(s) > 1 else s.upper()
+
+    old_type_info = {tid: (_norm(elem), mass) for tid, (elem, mass) in old_type_info.items()}
+
+    # --- parse atoms: atom_id, old_type, line index ----------------------
+    section_headers = {
+        LAMMPS_SECTION_MASSES, LAMPS_SECTION_ATOMS, LAMMPS_SECTION_VELOCITIES,
+        'Bonds', 'Angles', 'Dihedrals', 'Impropers',
+        'Pair Coeffs', 'Bond Coeffs', 'Angle Coeffs',
+    }
+    atom_data: List[Tuple[int, int]] = []  # (line_idx, old_type)
+
+    for i in range(atoms_idx + 1, len(lines)):
+        stripped = lines[i].strip()
+        if not stripped:
+            continue
+        if stripped in section_headers or any(stripped.startswith(h) for h in section_headers):
+            break
+        parts = stripped.split()
+        if len(parts) < 5 or not parts[0].isdigit() or not parts[1].isdigit():
+            continue
+        old_type = int(parts[1])
+        atom_data.append((i, old_type))
+
+    if not atom_data:
+        return
+
+    # --- build element -> [line_idx] groups ------------------------------
+    elem_atoms: Dict[str, List[int]] = {}
+    for (line_idx, old_type) in atom_data:
+        elem = old_type_info.get(old_type, (f'Type{old_type}', 1.0))[0]
+        elem_atoms.setdefault(elem, []).append(line_idx)
+
+    # --- assign new types -----------------------------------------------
+    new_type_counter = 1
+    # line_idx -> new_type
+    line_to_new_type: Dict[int, int] = {}
+    # new_type -> (element, mass)
+    new_type_info: Dict[int, Tuple[str, float]] = {}
+
+    for elem, expected_count in pot_counts.items():
+        norm_elem = _norm(elem)
+        atom_line_list = elem_atoms.get(norm_elem, [])
+        if not atom_line_list:
+            # skip element not present (shouldn't happen but be safe)
+            new_type_counter += expected_count
+            continue
+
+        # Get mass for this element from old_type_info
+        mass_for_elem = next(
+            (m for (_e, m) in old_type_info.values() if _norm(_e) == norm_elem),
+            1.0,
+        )
+
+        # Assign: group consecutive atoms into expected_count bins by position rank
+        n_atoms = len(atom_line_list)
+        if n_atoms == 0:
+            new_type_counter += expected_count
+            continue
+
+        # Preserve the original file order so the subtype sequence matches the
+        # upstream builder and does not depend on coordinate sorting.
+        for rank, line_idx in enumerate(atom_line_list):
+            new_t = new_type_counter + (rank % expected_count)
+            line_to_new_type[line_idx] = new_t
+
+        for sub in range(expected_count):
+            new_type_info[new_type_counter + sub] = (norm_elem, mass_for_elem)
+
+        new_type_counter += expected_count
+
+    # --- rewrite atom type column ----------------------------------------
+    for i, old_type in atom_data:
+        new_t = line_to_new_type.get(i)
+        if new_t is None:
+            continue
+        parts = lines[i].split()
+        parts[1] = str(new_t)
+        lines[i] = '  '.join(parts) + '\n'
+
+    # --- update header ---------------------------------------------------
+    total_new_types = new_type_counter - 1
+    for i, line in enumerate(lines):
+        if re.match(r'^\s*\d+\s+atom types\s*$', line.strip()):
+            lines[i] = f'  {total_new_types}  atom types\n'
+            break
+
+    # --- rewrite Masses section ------------------------------------------
+    new_mass_lines = [
+        f'{tid} {info[1]}  #{info[0]}\n'
+        for tid, info in sorted(new_type_info.items())
+    ]
+    if mass_line_indices:
+        insert_at = mass_line_indices[0]
+        for idx in reversed(mass_line_indices):
+            del lines[idx]
+        for offset, ml in enumerate(new_mass_lines):
+            lines.insert(insert_at + offset, ml)
+    else:
+        lines[masses_idx + 1:masses_idx + 1] = new_mass_lines
+
+    with open(filename, 'w', encoding='utf-8') as f:
+        f.writelines(lines)
+
 
 def check_potential_cif_compatibility(cif_path: Union[str, Path],
                                         pot_path: Union[str, Path]) -> float:

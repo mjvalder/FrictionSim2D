@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union, cast
 
 from . import AIIDA_AVAILABLE
 from ..core.path_utils import format_dimension_token
+from ..core.utils import cifread, get_material_path
 
 if TYPE_CHECKING:
     from .data import (
@@ -78,6 +79,60 @@ def _require_aiida():
         raise ImportError(
             "AiiDA is not installed. Install with: pip install 'FrictionSim2D[aiida]'"
         )
+
+
+def _extract_sheet_lattice_metadata(config_data: Dict[str, Any], prov_dir: Path) -> Dict[str, Any]:
+    """Extract CIF-derived lattice metadata for storage on simulation nodes.
+
+    Prefers the explicit ``cif_path`` from config data. If unavailable or not
+    found, falls back to searching ``provenance/cif`` by material stem.
+    """
+    sheet = config_data.get('2D') or config_data.get('sheet') or {}
+    cif_path: Optional[Path] = None
+
+    raw_cif = sheet.get('cif_path')
+    if raw_cif:
+        raw_path = Path(str(raw_cif))
+        if raw_path.exists():
+            cif_path = raw_path
+        else:
+            try:
+                resolved = get_material_path(str(raw_cif))
+                if resolved.exists():
+                    cif_path = resolved
+            except FileNotFoundError:
+                cif_path = None
+
+    if cif_path is None:
+        cif_dir = prov_dir / 'cif'
+        if cif_dir.exists():
+            material = str(sheet.get('mat', '')).replace('-', '_').lower()
+            candidates = sorted(cif_dir.glob('*.cif'))
+            for candidate in candidates:
+                if material and material in candidate.stem.lower():
+                    cif_path = candidate
+                    break
+            if cif_path is None and candidates:
+                cif_path = candidates[0]
+
+    if cif_path is None:
+        return {}
+
+    try:
+        cif_meta = cifread(cif_path)
+    except Exception:  # pylint: disable=broad-except
+        logger.warning("Failed to read CIF metadata from %s", cif_path, exc_info=True)
+        return {}
+
+    return {
+        'lattice_system_2d': cif_meta.get('lattice_system_2d'),
+        'lattice_a': cif_meta.get('lat_a'),
+        'lattice_b': cif_meta.get('lat_b'),
+        'lattice_c': cif_meta.get('lat_c'),
+        'lattice_angle_alpha': cif_meta.get('ang_a'),
+        'lattice_angle_beta': cif_meta.get('ang_b'),
+        'lattice_angle_gamma': cif_meta.get('ang_g'),
+    }
 
 
 def _ensure_aiida_profile(profile_name: Optional[str] = None) -> None:
@@ -196,6 +251,10 @@ def register_single_simulation(
     sim_node = FrictionSimulationData()
     sim_type = 'afm' if 'tip' in config_data else 'sheetonsheet'
     sim_node.set_from_config(config_data, simulation_type=sim_type)
+
+    for key, value in _extract_sheet_lattice_metadata(config_data, prov_dir).items():
+        if value is not None:
+            sim_node.base.attributes.set(key, value)
 
     # Relative path for portability
     try:

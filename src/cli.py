@@ -1492,7 +1492,6 @@ def db_setup(
     """
     import os as os_module  # noqa: PLC0415
     import yaml  # noqa: PLC0415
-    from pathlib import Path as PathlibPath  # noqa: PLC0415
 
     if not name:
         name = os_module.environ.get('USER', os_module.environ.get('USERNAME', 'user'))
@@ -1507,7 +1506,7 @@ def db_setup(
     click.echo(f"✅ API key generated: {raw_key}")
 
     click.echo("💾 Storing API key in settings...")
-    settings_dir = PathlibPath.home() / ".config" / "FrictionSim2D"
+    settings_dir = Path.home() / ".config" / "FrictionSim2D"
     settings_file = settings_dir / "settings.yaml"
     settings_dir.mkdir(parents=True, exist_ok=True)
 

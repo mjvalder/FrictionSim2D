@@ -17,7 +17,8 @@ Constraint modes control interlayer bonding and ghost interactions:
 import logging
 import re
 from pathlib import Path
-from typing import Dict, Optional, List, Union
+from typing import Any, Dict, Optional, List, Union
+import numpy as np
 
 from ..core.simulation_base import SimulationBase
 from ..core.config import SheetOnSheetSimulationConfig
@@ -25,6 +26,7 @@ from ..core.potential_manager import PotentialManager, POTENTIALS_WITH_INTERNAL_
 from ..data.models import EV_A_TO_NN, EV_A3_TO_GPA, NM_TO_EV_A2
 from ..core.utils import atomic2molecular
 from . import components
+from .components import count_total_types_for_config, run_merge_hetero
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +52,12 @@ class SheetOnSheetSimulation(SimulationBase):
         self.pm: Optional[PotentialManager] = None
         self.lat_c: Optional[float] = None
         self.sheet_dims: Optional[Dict] = None
+        self.sheet_component_specs: List[Dict[str, Any]] = []
+        self.top_bounds: Dict[str, float] = {}
+
+    @property
+    def is_dual_sheet_mode(self) -> bool:
+        return len(self.config.sheets) == 2
 
     @property
     def n_layers(self) -> int:
@@ -58,13 +66,23 @@ class SheetOnSheetSimulation(SimulationBase):
         Sheet-on-sheet currently supports a single explicit layer count
         (not a layer sweep list).
         """
-        layers = self.config.sheet.layers
-        if len(layers) != 1:
-            raise ValueError(
-                "Sheet-on-sheet currently requires exactly one value in 2D.layers "
-                "(e.g., layers=[3])."
-            )
-        return int(layers[0])
+        if len(self.config.sheets) == 1:
+            layers = self.config.sheet.layers
+            if len(layers) != 1:
+                raise ValueError(
+                    "Sheet-on-sheet currently requires exactly one value in 2D.layers "
+                    "(e.g., layers=[3])."
+                )
+            return int(layers[0])
+
+        total = 0
+        for idx, sheet_cfg in enumerate(self.config.sheets, start=1):
+            if len(sheet_cfg.layers) != 1:
+                raise ValueError(
+                    f"[2D-{idx}] requires exactly one layer value, got {sheet_cfg.layers}."
+                )
+            total += int(sheet_cfg.layers[0])
+        return total
 
     @staticmethod
     def _normalized_pot_type(value: str) -> str:
@@ -105,34 +123,127 @@ class SheetOnSheetSimulation(SimulationBase):
         self._init_provenance()
 
         constraint_mode = self.config.settings.simulation.constraint_mode
-        pot_type_lower = self._normalized_pot_type(self.config.sheet.pot_type)
 
-        if pot_type_lower in POTENTIALS_WITH_INTERNAL_LJ and constraint_mode != 'none':
-            raise ValueError(
-                f"Potential '{pot_type_lower}' has internal interlayer interactions "
-                f"and does not support external LJ. "
-                f"Set constraint_mode to 'none' in settings.yaml."
+        if self.is_dual_sheet_mode:
+            bottom_cfg = self.config.sheets[0]
+            top_cfg = self.config.sheets[1]
+            n_bot = int(bottom_cfg.layers[0])
+            n_top = int(top_cfg.layers[0])
+
+            finite_cfg = self.config.settings.finite_sheet
+            bottom_cfg_eff = bottom_cfg
+            if self.config.general.finite_sheet:
+                top_x = float(top_cfg.x[0] if isinstance(top_cfg.x, list) else top_cfg.x)
+                top_y = float(top_cfg.y[0] if isinstance(top_cfg.y, list) else top_cfg.y)
+                bot_x = float(bottom_cfg.x[0] if isinstance(bottom_cfg.x, list) else bottom_cfg.x)
+                bot_y = float(bottom_cfg.y[0] if isinstance(bottom_cfg.y, list) else bottom_cfg.y)
+                req_x = top_x + 2.0 * finite_cfg.margin_x
+                req_y = top_y + 2.0 * finite_cfg.margin_y
+                bottom_cfg_eff = bottom_cfg.model_copy(update={'x': max(bot_x, req_x), 'y': max(bot_y, req_y)})
+
+            bottom_path, bottom_dims, lat_c_bottom = components.build_sheet(
+                bottom_cfg_eff,
+                self.atomsk,
+                build_dir,
+                stack_if_multi=True,
+                settings=self.config.settings,
+                n_layers_override=n_bot,
+                stacking_type=getattr(bottom_cfg_eff, 'stack_type', 'AB'),
+            )
+            top_path, top_dims, lat_c_top = components.build_sheet(
+                top_cfg,
+                self.atomsk,
+                build_dir,
+                stack_if_multi=True,
+                settings=self.config.settings,
+                n_layers_override=n_top,
+                stacking_type=getattr(top_cfg, 'stack_type', 'AB'),
             )
 
-        use_pair_bonding = constraint_mode == 'atom_bonds'
+            n_types_bottom = count_total_types_for_config(bottom_cfg_eff, n_bot)
+            n_types_top = count_total_types_for_config(top_cfg, n_top)
 
-        logger.info("Building %d-layer sheet stack...", n_layers)
-        stacking_type = getattr(self.config.sheet, 'stack_type', 'AB')
-        sheet_path, dims, lat_c = components.build_sheet(
-            self.config.sheet, self.atomsk, build_dir,
-            stack_if_multi=True, settings=self.config.settings,
-            n_layers_override=n_layers, use_pair_bonding=use_pair_bonding,
-            stacking_type=stacking_type
-        )
-        self.structure_paths['sheet'] = sheet_path
+            shift_x = 0.0
+            shift_y = 0.0
+            if self.config.general.finite_sheet:
+                bot_cx = 0.5 * (bottom_dims['xlo'] + bottom_dims['xhi'])
+                bot_cy = 0.5 * (bottom_dims['ylo'] + bottom_dims['yhi'])
+                top_cx = 0.5 * (top_dims['xlo'] + top_dims['xhi'])
+                top_cy = 0.5 * (top_dims['ylo'] + top_dims['yhi'])
+                shift_x = bot_cx - top_cx
+                shift_y = bot_cy - top_cy
+
+            lat_c_bottom = float(lat_c_bottom or self.config.settings.geometry.lat_c_default)
+            lat_c_top = float(lat_c_top or self.config.settings.geometry.lat_c_default)
+            z_interface = (n_bot - 1) * lat_c_bottom + lat_c_top
+
+            merged_path = build_dir / f"sheetonsheet_{bottom_cfg_eff.mat}_{top_cfg.mat}_{n_bot}_{n_top}.lmp"
+            run_merge_hetero(
+                bottom_path=bottom_path,
+                top_path=top_path,
+                output_path=merged_path,
+                bot_dims=bottom_dims,
+                top_dims=top_dims,
+                n_types_bottom=n_types_bottom,
+                n_types_top=n_types_top,
+                z_interface=z_interface,
+                ab_shift=np.array([shift_x, shift_y], dtype=float),
+                atom_style='atomic',
+                settings=self.config.settings,
+            )
+
+            self.structure_paths['sheet'] = merged_path
+            self.sheet_dims = bottom_dims
+            self.lat_c = lat_c_top
+            # One entry per physical layer so PM assigns unique type blocks.
+            self.sheet_component_specs = []
+            for k in range(1, n_bot + 1):
+                self.sheet_component_specs.append({
+                    'name': f'sheet_{k}',
+                    'config': bottom_cfg_eff,
+                    'n_layers': 1,
+                })
+            for k in range(1, n_top + 1):
+                self.sheet_component_specs.append({
+                    'name': f'sheet_{n_bot + k}',
+                    'config': top_cfg,
+                    'n_layers': 1,
+                })
+            self.top_bounds = {
+                'xlo': top_dims['xlo'] + shift_x,
+                'xhi': top_dims['xhi'] + shift_x,
+                'ylo': top_dims['ylo'] + shift_y,
+                'yhi': top_dims['yhi'] + shift_y,
+            }
+        else:
+            pot_type_lower = self._normalized_pot_type(self.config.sheet.pot_type)
+            if pot_type_lower in POTENTIALS_WITH_INTERNAL_LJ and constraint_mode != 'none':
+                raise ValueError(
+                    f"Potential '{pot_type_lower}' has internal interlayer interactions "
+                    f"and does not support external LJ. "
+                    f"Set constraint_mode to 'none' in settings.yaml."
+                )
+
+            use_pair_bonding = constraint_mode == 'atom_bonds'
+            logger.info("Building %d-layer sheet stack...", n_layers)
+            stacking_type = getattr(self.config.sheet, 'stack_type', 'AB')
+            sheet_path, dims, lat_c = components.build_sheet(
+                self.config.sheet, self.atomsk, build_dir,
+                stack_if_multi=True, settings=self.config.settings,
+                n_layers_override=n_layers, use_pair_bonding=use_pair_bonding,
+                stacking_type=stacking_type
+            )
+            self.structure_paths['sheet'] = sheet_path
+            self.sheet_dims = dims
+            self.lat_c = lat_c
+            self.sheet_component_specs = [
+                {'name': 'sheet', 'config': self.config.sheet, 'n_layers': n_layers}
+            ]
 
         self.pm = self._generate_potentials()
-        assert lat_c is not None
+        assert self.lat_c is not None
         for i in range(n_layers):
-            self.z_positions[f'layer_{i + 1}'] = i * lat_c
-
-        self.lat_c = lat_c
-        self.sheet_dims = dims
+            self.z_positions[f'layer_{i + 1}'] = i * self.lat_c
 
         self.write_inputs()
         self._generate_hpc_scripts()
@@ -140,7 +251,8 @@ class SheetOnSheetSimulation(SimulationBase):
 
     def _get_hpc_job_name(self) -> str:
         """Get sheet-on-sheet specific job name."""
-        return f"sheet_{self.config.sheet.mat}"
+        mats = [cfg.mat for cfg in self.config.sheets]
+        return f"sheet_{'_'.join(mats)}"
 
     def _collect_simulation_paths(self) -> List[str]:
         """Sheet-on-sheet has single simulation directory."""
@@ -155,7 +267,8 @@ class SheetOnSheetSimulation(SimulationBase):
         prov_dir.mkdir(parents=True, exist_ok=True)
         logger.debug("Provenance folder initialized at: %s", prov_dir)
 
-        self._add_component_files_to_provenance('sheet', self.config.sheet)
+        for idx, sheet_cfg in enumerate(self.config.sheets, start=1):
+            self._add_component_files_to_provenance(f'sheet_{idx}', sheet_cfg)
 
         logger.info("Initialized provenance folder: %s", prov_dir)
 
@@ -182,34 +295,71 @@ class SheetOnSheetSimulation(SimulationBase):
         )
         pm.set_lj_overrides(self.config.lj_override)
 
-        pm.register_component('sheet', self.config.sheet, n_layers=n_layers)
+        if self.is_dual_sheet_mode:
+            for spec in self.sheet_component_specs:
+                pm.register_component(spec['name'], spec['config'], n_layers=1)
+        else:
+            pm.register_component('sheet', self.config.sheet, n_layers=n_layers)
 
         if self.config.settings.simulation.drive_method == 'virtual_atom':
             pm.register_virtual_atom()
 
-        pm.add_self_interaction('sheet')
-
-        has_internal_lj = not pm.is_sheet_lj(self.config.sheet.pot_type)
-        if has_internal_lj:
-            pass  # ReaxFF, AIREBO, etc. handle interlayer interactions internally
-        elif constraint_mode in ('atom_bonds', 'com_spring'):
-            pm.add_ghost_lj('sheet', max_real_distance=1)
+        has_internal_lj = False
+        if self.is_dual_sheet_mode:
+            for spec in self.sheet_component_specs:
+                comp_internal = not pm.is_sheet_lj(spec['config'].pot_type)
+                has_internal_lj = has_internal_lj or comp_internal
+                pm.add_self_interaction(spec['name'])
+            if not has_internal_lj:
+                n_specs = len(self.sheet_component_specs)
+                for i in range(n_specs):
+                    for j in range(i + 1, n_specs):
+                        c_i = self.sheet_component_specs[i]['name']
+                        c_j = self.sheet_component_specs[j]['name']
+                        if j - i == 1 or constraint_mode == 'none':
+                            pm.add_cross_interaction(c_i, c_j)
+                        else:
+                            # Non-adjacent layers in constrained mode → ghost LJ
+                            pm.add_cross_interaction(
+                                c_i, c_j,
+                                custom_params={'epsilon': 1e-100, 'sigma': 3.0},
+                            )
         else:
-            pm.add_interlayer_interaction('sheet')
+            pm.add_self_interaction('sheet')
+            has_internal_lj = not pm.is_sheet_lj(self.config.sheet.pot_type)
+            if not has_internal_lj:
+                if constraint_mode in ('atom_bonds', 'com_spring'):
+                    pm.add_ghost_lj('sheet', max_real_distance=1)
+                else:
+                    pm.add_interlayer_interaction('sheet')
 
         settings_path = self.output_dir / "lammps" / "system.in.settings"
         pm.write_file(settings_path)
 
-        for layer in range(n_layers):
-            layer_num = layer + 1
-            self.groups[f'layer_{layer_num}'] = (
-                pm.types.get_layer_group_string('sheet', layer)
-            )
+        layer_counter = 1
+        if self.is_dual_sheet_mode:
+            for spec in self.sheet_component_specs:
+                self.groups[f'layer_{layer_counter}'] = pm.types.get_group_string(spec['name'])
+                layer_counter += 1
+        else:
+            for layer in range(n_layers):
+                layer_num = layer + 1
+                self.groups[f'layer_{layer_num}'] = (
+                    pm.types.get_layer_group_string('sheet', layer)
+                )
 
         self.groups['center'] = ' '.join(
             [self.groups[f'layer_{i}'] for i in range(2, n_layers)]
         )
-        self.groups['all_types'] = pm.types.get_group_string('sheet')
+        if self.is_dual_sheet_mode:
+            self.groups['all_types'] = ' '.join(
+                pm.types.get_group_string(spec['name'])
+                for spec in self.sheet_component_specs
+            ).strip()
+        else:
+            self.groups['all_types'] = pm.types.get_group_string('sheet')
+
+        self.groups['has_internal_lj'] = str(has_internal_lj)
 
         return pm
 
@@ -231,7 +381,8 @@ class SheetOnSheetSimulation(SimulationBase):
         n_layers = self.n_layers
         total_types = len(self.pm.types)
         constraint_mode = self.config.settings.simulation.constraint_mode
-        pot_type = self._normalized_pot_type(self.config.sheet.pot_type)
+        base_pot_cfg = self.config.sheets[0]
+        pot_type = self._normalized_pot_type(base_pot_cfg.pot_type)
 
         sim = self.config.settings.simulation
         out = self.config.settings.output
@@ -253,6 +404,20 @@ class SheetOnSheetSimulation(SimulationBase):
 
         if atom_style == 'molecular':
             atomic2molecular(self.structure_paths['sheet'])
+
+        layer_group_commands = '\n'.join(
+            [f"group layer_{i} type {self.groups[f'layer_{i}']}" for i in range(1, n_layers + 1)]
+        )
+
+        if self.is_dual_sheet_mode:
+            n_bottom = sum(
+                1 for s in self.sheet_component_specs
+                if s['config'] is self.config.sheets[0]
+                or s['config'].mat == self.config.sheets[0].mat
+            )
+            top_layer_indices = list(range(n_bottom + 1, n_layers + 1))
+        else:
+            top_layer_indices = [n_layers]
 
         base_context = {
             'temp': self.config.general.temp,
@@ -309,9 +474,18 @@ class SheetOnSheetSimulation(SimulationBase):
             'thermostat_type': self.config.settings.thermostat.type,
             'atom_style': atom_style,
             'pot_type': pot_type,
-            'has_internal_lj': not self.pm.is_sheet_lj(pot_type),
+            'has_internal_lj': self.groups['has_internal_lj'] == 'True',
             'ev_a_to_nn': EV_A_TO_NN,
             'ev_a3_to_gpa': EV_A3_TO_GPA,
+            'layer_group_commands': layer_group_commands,
+            'finite_sheet_enabled': bool(self.config.general.finite_sheet),
+            'finite_sheet_edge_mode': self.config.settings.finite_sheet.sheetonsheet_edge_mode,
+            'finite_sheet_edge_width': self.config.settings.finite_sheet.edge_width,
+            'top_xlo': self.top_bounds.get('xlo', self.sheet_dims.get('xlo', 0.0)),
+            'top_xhi': self.top_bounds.get('xhi', self.sheet_dims.get('xhi', 0.0)),
+            'top_ylo': self.top_bounds.get('ylo', self.sheet_dims.get('ylo', 0.0)),
+            'top_yhi': self.top_bounds.get('yhi', self.sheet_dims.get('yhi', 0.0)),
+            'top_layer_indices': top_layer_indices,
         }
 
         outer_loop = getattr(self.config.general, 'outer_loop', None)

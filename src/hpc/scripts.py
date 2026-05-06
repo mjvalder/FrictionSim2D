@@ -194,7 +194,10 @@ class HPCScriptGenerator:
             ValueError: If required fields are missing.
         """
         if not self.config.modules:
-            raise ValueError("HPC modules list is empty.")
+            raise ValueError(
+                "HPC modules list is empty. Set hpc.modules in settings.yaml or "
+                "omit --hpc-scripts when running the CLI."
+            )
         if self.config.use_tmpdir and not self.config.scratch_dir:
             raise ValueError("HPC scratch_dir required when use_tmpdir is true.")
 

@@ -1,0 +1,122 @@
+# LAMMPS Input Script — Heterostructure Sheet-on-Sheet Sliding
+# Bottom: {{ mat_bottom }} ({{ n_bot_layers }} layer(s), types 1–{{ n_types_bottom }})
+# Top:    {{ mat_top }}    ({{ n_top_layers }} layer(s), types {{ n_types_bottom + 1 }}–{{ n_types_bottom + n_types_top }})
+
+{% if pressures is iterable and pressures is not string %}
+variable        pressure index {{ pressures | join(' ') }}
+label           pressure_loop
+{% else %}
+variable        pressure equal {{ pressures }}
+{% endif %}
+
+{% if scan_speed_config is iterable and scan_speed_config is not string %}
+variable        speed index {{ scan_speed_config | join(' ') }}
+label           speed_loop
+{% else %}
+variable        speed equal {{ scan_speed_config }}
+{% endif %}
+
+{% if scan_angle_config is iterable and scan_angle_config is not string and scan_angle_config|length > 0 %}
+variable        a index {{ scan_angle_config | join(' ') }}
+label           angle_loop
+{% else %}
+variable        a equal {{ scan_angle_config if scan_angle_config is not none else 0 }}
+{% endif %}
+
+clear
+units           metal
+atom_style      {{ atom_style }}
+boundary        p p p
+
+neighbor        {{ neighbor_list }} bin
+{{ neigh_modify_command }}
+
+comm_style      tiled
+
+region          box block {{ xlo }} {{ xhi }} {{ ylo }} {{ yhi }} -15.0 {{ zhi + 15 }} units box
+create_box      {{ num_atom_types }} box
+
+read_data       {{ data_file }} add append group all_atoms
+
+include         {{ potential_file }}
+
+{% if pot_type in ('reaxff', 'reax/c') %}
+fix             qeq all qeq/reaxff 1 0.0 10.0 1.0e-6 reaxff
+{% endif %}
+
+# ---- Layer groups by initial z-position ----
+{% for layer in layers %}
+region          reg_layer_{{ layer.idx }} block INF INF INF INF {{ '%.4f'|format(layer.zlo) }} {{ '%.4f'|format(layer.zhi) }} units box
+group           layer_{{ layer.idx }} region reg_layer_{{ layer.idx }}
+{% endfor %}
+
+{% if dump_enabled %}
+dump            sys all atom {{ dump_freq }} {{ dump_file_pattern }}
+{% endif %}
+
+balance         1.0 rcb
+
+min_style       {{ min_style }}
+{{ minimization_command }}
+
+# ---- Thermostat: centre layers (2 through {{ n_layers - 1 }}) ----
+group           center union {% for i in range(2, n_layers) %}layer_{{ i }}{{ ' ' if not loop.last else '' }}{% endfor %}
+
+velocity        center create {{ temp }} {{ range(1, 999999) | random }}
+
+fix             lang_center center langevin {{ temp }} {{ temp }} 0.1 {{ range(1, 999999) | random }}
+fix             nve_center  center nve
+
+# ---- Fixed bottom layer ----
+fix             freeze layer_1 setforce 0.0 0.0 0.0
+
+# ---- Driven top layer ----
+variable        vx equal v_speed*cos(v_a*PI/180.0)
+variable        vy equal v_speed*sin(v_a*PI/180.0)
+
+fix             top_rigid layer_{{ n_layers }} rigid/nve single
+fix             top_drive layer_{{ n_layers }} move linear ${vx} ${vy} 0.0
+
+# ---- Normal force on top layer (pressure in GPa → force in eV/Å) ----
+variable        area_a2 equal {{ '%.4f'|format(area_ang2) }}
+variable        Nforce equal -v_pressure*v_area_a2*{{ gpa_to_ev_per_ang3 }}
+fix             normal_force layer_{{ n_layers }} addforce 0.0 0.0 v_Nforce
+
+# ---- Friction output ----
+variable        Fx equal fcm(layer_{{ n_layers }},x)
+variable        Fy equal fcm(layer_{{ n_layers }},y)
+variable        Fz equal fcm(layer_{{ n_layers }},z)
+
+fix             friction_out all print {{ thermo }} &
+    "$(step) $(v_pressure) $(v_speed) $(v_a) ${Fx} ${Fy} ${Fz}" &
+    file {{ results_file_pattern }}.txt &
+    screen no title "step pressure speed angle Fx Fy Fz"
+
+thermo          {{ thermo }}
+thermo_style    custom step temp press etotal
+
+timestep        {{ timestep }}
+run             {{ run_steps }}
+
+unfix           top_drive
+unfix           top_rigid
+unfix           normal_force
+unfix           lang_center
+unfix           nve_center
+unfix           freeze
+unfix           friction_out
+
+{% if pressures is iterable and pressures is not string %}
+next            pressure
+jump            SELF pressure_loop
+{% endif %}
+
+{% if scan_speed_config is iterable and scan_speed_config is not string %}
+next            speed
+jump            SELF speed_loop
+{% endif %}
+
+{% if scan_angle_config is iterable and scan_angle_config is not string and scan_angle_config|length > 0 %}
+next            a
+jump            SELF angle_loop
+{% endif %}

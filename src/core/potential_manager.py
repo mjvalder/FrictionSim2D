@@ -456,7 +456,7 @@ class PotentialManager:
             region=None
         )
         self.virtual_atom_type = virtual_type
-        logger.info("Registered virtual atom as type %d", virtual_type)
+        logger.debug("Registered virtual atom as type %d", virtual_type)
         return virtual_type
 
     def _assign_types(
@@ -1004,4 +1004,4 @@ class PotentialManager:
                 f.write("# Virtual atom (minimal LJ)\n")
                 f.write(f"pair_coeff * {self.virtual_atom_type} lj/cut 1e-100 1e-100\n")
 
-        logger.info("Wrote potential settings to %s", output_path)
+        logger.debug("Wrote potential settings to %s", output_path)

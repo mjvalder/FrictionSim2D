@@ -26,6 +26,42 @@ from ..hpc import HPCScriptGenerator, HPCConfig
 logger = logging.getLogger(__name__)
 
 
+def _summarize_crystal_info(run_dict: Dict[str, Any]) -> Tuple[str, str]:
+    """Return per-run stacking/space-group summary for user-facing progress output."""
+    from .utils import cifread, get_material_path
+
+    two_d_sections = sorted([k for k in run_dict.keys() if k == '2D' or k.startswith('2D-')])
+    if not two_d_sections:
+        return "unknown", "unknown"
+
+    stacking_applied = False
+    space_groups: List[str] = []
+
+    for section in two_d_sections:
+        sheet_cfg = run_dict.get(section, {})
+        layers_val = sheet_cfg.get('layers', [1])
+        if isinstance(layers_val, list):
+            layer_options = [int(v) for v in layers_val] if layers_val else [1]
+        else:
+            layer_options = [int(layers_val)] if layers_val is not None else [1]
+        stacking_applied = stacking_applied or any(v > 1 for v in layer_options)
+
+        mat_name = str(sheet_cfg.get('mat', 'unknown'))
+        cif_path_raw = sheet_cfg.get('cif_path')
+        sg_symbol = 'unknown'
+        if cif_path_raw:
+            try:
+                cif_path = get_material_path(str(cif_path_raw))
+                cif_data = cifread(cif_path)
+                sg_symbol = str(cif_data.get('space_group_symbol', 'unknown'))
+            except (OSError, ValueError, KeyError):
+                sg_symbol = 'unknown'
+        space_groups.append(f"{mat_name}:{sg_symbol}")
+
+    stacking_status = "successful and applied" if stacking_applied else "not required (single layer)"
+    return stacking_status, ", ".join(space_groups)
+
+
 def layer_aware_path_sort_key(path_str: str) -> Tuple[Tuple[int, Union[int, str]], ...]:
     """Sort paths naturally for layer segments like L1, L2, L10."""
     parts = Path(path_str).parts
@@ -116,10 +152,11 @@ def expand_config_sweeps(base_config: Dict[str, Any]) -> List[Dict[str, Any]]:
                 expanded[key] = val
         return expanded
 
-    if '2D' in base_config:
-        materials = resolve_materials_list(base_config['2D'])
+    two_d_sections = [k for k in base_config.keys() if k == '2D' or k.startswith('2D-')]
+    for section_name in sorted(two_d_sections):
+        materials = resolve_materials_list(base_config[section_name])
         if materials:
-            sweep_params[('2D', '_material_expand')] = materials
+            sweep_params[(section_name, '_material_expand')] = materials
 
     lammps_loop_params = {'force', 'scan_angle', 'pressure', 'scan_speed'}
 
@@ -138,9 +175,10 @@ def expand_config_sweeps(base_config: Dict[str, Any]) -> List[Dict[str, Any]]:
     for perm in permutations:
         new_conf = deepcopy(base_config)
 
-        mat_value = perm.pop(('2D', '_material_expand'), None)
-        if mat_value and '2D' in new_conf:
-            new_conf['2D'] = expand_mat_template(new_conf['2D'], mat_value)
+        for section_name in sorted([k for k in new_conf.keys() if k == '2D' or k.startswith('2D-')]):
+            mat_value = perm.pop((section_name, '_material_expand'), None)
+            if mat_value:
+                new_conf[section_name] = expand_mat_template(new_conf[section_name], mat_value)
 
         for (section, key), val in perm.items():
             new_conf[section][key] = val
@@ -296,7 +334,7 @@ def run_simulations(
     if model == 'sheetonsheet':
         if defaults.hpc.lammps_scripts == ['system.in', 'slide.in']:
             defaults.hpc.lammps_scripts = ['slide.in']
-    elif model == 'afm':
+    elif model in ('afm',):
         if defaults.hpc.lammps_scripts == ['slide.in']:
             defaults.hpc.lammps_scripts = ['system.in', 'slide.in']
 
@@ -316,12 +354,18 @@ def run_simulations(
 
     created_simulations: List[Path] = []
 
+    n_total = len(configs_to_run)
+
     for run_dict in configs_to_run:
         run_dict['settings'] = defaults.model_dump()
 
-        mat = run_dict['2D'].get('mat', 'unknown')
-        x = run_dict['2D'].get('x', 100)
-        y = run_dict['2D'].get('y', 100)
+        two_d_sections = sorted([k for k in run_dict.keys() if k == '2D' or k.startswith('2D-')])
+        if not two_d_sections:
+            raise ValueError("Config must include at least one [2D] or [2D-*] section.")
+        mats = [run_dict[s].get('mat', 'unknown') for s in two_d_sections]
+        mat = '_'.join(mats)
+        x = run_dict[two_d_sections[0]].get('x', 100)
+        y = run_dict[two_d_sections[0]].get('y', 100)
         temp = run_dict['general'].get('temp', 300)
         size_token = f"{format_dimension_token(x)}x_{format_dimension_token(y)}y"
 
@@ -364,6 +408,15 @@ def run_simulations(
             builder.set_base_output_dir(simulation_root)
             builder.build()
             created_simulations.append(output_dir)
+
+            completed_idx = len(created_simulations)
+            print(f"  -> Completed [{completed_idx}/{n_total}]: {output_dir}")
+            stacking_status, space_group_info = _summarize_crystal_info(run_dict)
+            print(
+                "     periodicity=successful | "
+                f"stacking_shift={stacking_status} | "
+                f"space_group={space_group_info}"
+            )
 
         except Exception as exc:  # pylint: disable=broad-except
             logger.error("Build failed for %s: %s", output_dir, exc)

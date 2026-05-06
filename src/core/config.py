@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 from typing import List, Optional, Union, Dict, Any, Literal, cast
 import yaml
-from pydantic import BaseModel, Field, field_validator, ValidationInfo
+from pydantic import BaseModel, Field, field_validator, model_validator, ValidationInfo
 
 from .utils import read_config, get_potential_path, get_material_path
 
@@ -46,6 +46,24 @@ class SimulationSettings(BaseModel):
     slide_run_steps: int = 500000
     drive_method: Literal['smd', 'fix_move', 'virtual_atom'] = 'virtual_atom'
     constraint_mode: Literal['atom_bonds', 'com_spring', 'none'] = 'none'
+
+
+class FiniteSheetSettings(BaseModel):
+    """Shared settings for finite-sheet geometry and edge constraints."""
+    margin_x: float = Field(
+        default=20.0,
+        description="In-plane free margin in x (Angstrom) around finite sheets.",
+    )
+    margin_y: float = Field(
+        default=20.0,
+        description="In-plane free margin in y (Angstrom) around finite sheets.",
+    )
+    edge_width: float = Field(
+        default=4.0,
+        description="Edge band width (Angstrom), typically 1-2 atoms.",
+    )
+    afm_edge_mode: Literal['none', 'rigid', 'fixed'] = 'fixed'
+    sheetonsheet_edge_mode: Literal['none', 'rigid'] = 'rigid'
 
 class QuenchSettings(BaseModel):
     """Quenching parameters for amorphous material generation."""
@@ -163,6 +181,7 @@ class GlobalSettings(BaseModel):
     geometry: GeometrySettings = Field(default_factory=GeometrySettings)
     thermostat: ThermostatSettings = Field(default_factory=ThermostatSettings)
     simulation: SimulationSettings = Field(default_factory=SimulationSettings)
+    finite_sheet: FiniteSheetSettings = Field(default_factory=FiniteSheetSettings)
     quench: QuenchSettings = Field(default_factory=QuenchSettings)
     output: OutputSettings = Field(default_factory=OutputSettings)
     potential: PotentialSettings = Field(default_factory=PotentialSettings)
@@ -238,6 +257,15 @@ class SheetConfig(ComponentConfig):
     stack_type: str = 'AA'
     lat_c: Optional[float] = None
 
+
+class LatticeMatchConfig(BaseModel):
+    """Configuration for Zur-McGill coincidence-lattice matching."""
+    method: str = 'zur_mcgill'
+    strain_tol: float = Field(default=0.02, ge=0.0, le=1.0)
+    max_supercell: int = Field(default=10, ge=1)
+    area_tol: float = 0.10
+
+
 class GeneralConfig(BaseModel):
     """General simulation parameters."""
     temp: float = 300.0
@@ -262,6 +290,18 @@ class GeneralConfig(BaseModel):
     )
     bond_spring: Optional[float] = Field(80.0, description="Spring constant for harmonically bonded sheets")
     driving_spring: Optional[float] = Field(50, description="Driving spring constant for virtual atom method")
+    finite_sheet: bool = Field(
+        default=False,
+        description="Enable finite-sheet geometry/constraints for this run.",
+    )
+    hetero_stacking: Literal['grouped', 'alternating'] = Field(
+        default='grouped',
+        description=(
+            "Layer ordering for heterostructures with multiple 2D materials. "
+            "'grouped': all layers of A then all of B (A1 A2 B1 B2). "
+            "'alternating': interleaved (A1 B1 A2 B2)."
+        ),
+    )
 
 
 class AFMSimulationConfig(BaseModel):
@@ -269,16 +309,67 @@ class AFMSimulationConfig(BaseModel):
     general: GeneralConfig
     tip: TipConfig
     sub: SubstrateConfig
-    sheet: SheetConfig = Field(..., alias='2D')
+    sheets: List[SheetConfig]
     lj_override: Dict[str, Any] = Field(default_factory=dict, alias='lj_override')
     settings: GlobalSettings
+
+    @model_validator(mode='before')
+    @classmethod
+    def _fold_sheet_sections(cls, data: Any) -> Any:
+        """Fold [2D], [2D-1], [2D-2], ... sections into ``sheets``."""
+        if not isinstance(data, dict):
+            return data
+
+        folded = dict(data)
+        two_d_keys = sorted(
+            [k for k in folded if k.startswith('2D-')],
+            key=lambda key: int(key.split('-', maxsplit=1)[1]) if key.split('-', maxsplit=1)[1].isdigit() else 10**9,
+        )
+
+        if two_d_keys:
+            folded['sheets'] = [folded.pop(k) for k in two_d_keys]
+        elif '2D' in folded:
+            folded['sheets'] = [folded.pop('2D')]
+
+        return folded
+
+    @property
+    def sheet(self) -> SheetConfig:
+        """Backward-compatible accessor for single-sheet code paths."""
+        return self.sheets[0]
 
 class SheetOnSheetSimulationConfig(BaseModel):
     """Master configuration object for a Sheet-on-Sheet simulation run."""
     general: GeneralConfig
-    sheet: SheetConfig = Field(..., alias='2D')
+    sheets: List[SheetConfig]
     lj_override: Dict[str, Any] = Field(default_factory=dict, alias='lj_override')
     settings: GlobalSettings
+
+    @model_validator(mode='before')
+    @classmethod
+    def _fold_sheet_sections(cls, data: Any) -> Any:
+        """Fold [2D], [2D-1], [2D-2], ... sections into ``sheets``."""
+        if not isinstance(data, dict):
+            return data
+
+        folded = dict(data)
+        two_d_keys = sorted(
+            [k for k in folded if k.startswith('2D-')],
+            key=lambda key: int(key.split('-', maxsplit=1)[1]) if key.split('-', maxsplit=1)[1].isdigit() else 10**9,
+        )
+
+        if two_d_keys:
+            folded['sheets'] = [folded.pop(k) for k in two_d_keys]
+        elif '2D' in folded:
+            folded['sheets'] = [folded.pop('2D')]
+
+        return folded
+
+    @property
+    def sheet(self) -> SheetConfig:
+        """Backward-compatible accessor for single-sheet code paths."""
+        return self.sheets[0]
+
 
 # --- Helper Functions ---
 

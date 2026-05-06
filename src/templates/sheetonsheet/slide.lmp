@@ -51,6 +51,15 @@ read_data       {{ data_file }} add append group bot
 {% endif %}
 
 include         {{ potential_file }}
+{{ layer_group_commands }}
+
+{% if finite_sheet_enabled and finite_sheet_edge_mode == 'rigid' %}
+group           top_all union {% for i in top_layer_indices %}layer_{{ i }}{{ ' ' if not loop.last }}{% endfor %}
+region          fs_top_core block {{ top_xlo + finite_sheet_edge_width }} {{ top_xhi - finite_sheet_edge_width }} {{ top_ylo + finite_sheet_edge_width }} {{ top_yhi - finite_sheet_edge_width }} INF INF units box
+group           top_core region fs_top_core
+group           top_edge subtract top_all top_core
+fix             top_edge_rigid top_edge rigid/nve single force * off off off torque * off off off
+{% endif %}
 
 {% if pot_type == 'reaxff' %}
 fix             qeq all qeq/reaxff 1 0.0 10.0 1.0e-6 reaxff

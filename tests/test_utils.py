@@ -18,6 +18,12 @@ from src.core.utils import (
     atomic2charge,
     atomic2molecular,
     renumber_atom_types,
+    assign_position_based_subtypes,
+    classify_2d_lattice_from_cell,
+    cifread,
+    detect_symmetry,
+    SymmetryInfo,
+    _SPGLIB_AVAILABLE,
 )
 
 
@@ -219,14 +225,132 @@ mixed_array = [0.1, 1e-5, text_value]
         """Test text value parsing."""
         config = read_config(config_file_with_floats)
         assert config['section2']['text'] == 'hello'
-        assert isinstance(config['section2']['text'], str)
-    
+
+
+class TestLatticeClassification2D:
+    """Test 2D lattice system classification helpers."""
+
+    def test_classify_hexagonal(self):
+        assert classify_2d_lattice_from_cell(3.18, 3.17, 120.1) == 'hexagonal'
+
+    def test_classify_tetragonal(self):
+        assert classify_2d_lattice_from_cell(3.50, 3.49, 90.2) == 'tetragonal'
+
+    def test_classify_orthorhombic(self):
+        assert classify_2d_lattice_from_cell(3.20, 4.10, 89.8) == 'orthorhombic'
+
+    def test_classify_monoclinic(self):
+        assert classify_2d_lattice_from_cell(3.20, 4.10, 103.0) == 'monoclinic'
+
+    def test_cifread_includes_lattice_system(self, tmp_path: Path):
+        cif_path = tmp_path / 'fake_rect.cif'
+        cif_path.write_text(
+            """
+data_fake_rect
+_symmetry_space_group_name_H-M   'P 1'
+_cell_length_a   3.2
+_cell_length_b   4.1
+_cell_length_c   20.0
+_cell_angle_alpha   90
+_cell_angle_beta    90
+_cell_angle_gamma   90
+
+loop_
+  _atom_site_type_symbol
+  _atom_site_label
+  _atom_site_fract_x
+  _atom_site_fract_y
+  _atom_site_fract_z
+  C C1 0.0 0.0 0.5
+            """.strip() + "\n",
+            encoding='utf-8'
+        )
+
+        info = cifread(cif_path)
+        assert info['lattice_system_2d'] == 'orthorhombic'
+
     def test_read_config_nonexistent(self):
         """Test reading non-existent config file."""
         # ConfigParser doesn't raise on missing files, just returns empty
         config = read_config("/nonexistent/file.ini")
         assert isinstance(config, dict)
         assert len(config) == 0
+
+
+_MINIMAL_CIF = """\
+data_test
+_symmetry_space_group_name_H-M   'P 1'
+_cell_length_a   3.2
+_cell_length_b   4.1
+_cell_length_c   20.0
+_cell_angle_alpha   90
+_cell_angle_beta    90
+_cell_angle_gamma   90
+
+loop_
+  _atom_site_type_symbol
+  _atom_site_label
+  _atom_site_fract_x
+  _atom_site_fract_y
+  _atom_site_fract_z
+  C C1 0.0 0.0 0.5
+"""
+
+
+@pytest.mark.skipif(not _SPGLIB_AVAILABLE, reason="spglib not installed")
+class TestDetectSymmetry:
+    """Tests for detect_symmetry() and the symmetry fields it adds to cifread()."""
+
+    @pytest.fixture
+    def minimal_cif(self, tmp_path: Path) -> Path:
+        cif_path = tmp_path / 'test.cif'
+        cif_path.write_text(_MINIMAL_CIF, encoding='utf-8')
+        return cif_path
+
+    def test_returns_symmetry_info(self, minimal_cif: Path):
+        sym = detect_symmetry(minimal_cif)
+        assert isinstance(sym, SymmetryInfo)
+
+    def test_space_group_fields(self, minimal_cif: Path):
+        sym = detect_symmetry(minimal_cif)
+        assert isinstance(sym.space_group_number, int)
+        assert sym.space_group_number > 0
+        assert isinstance(sym.space_group_symbol, str)
+        assert len(sym.space_group_symbol) > 0
+
+    def test_point_group_non_empty(self, minimal_cif: Path):
+        sym = detect_symmetry(minimal_cif)
+        assert isinstance(sym.point_group, str)
+        assert len(sym.point_group) > 0
+
+    def test_wyckoff_labels_match_atom_count(self, minimal_cif: Path):
+        sym = detect_symmetry(minimal_cif)
+        # One atom in the CIF → one Wyckoff label
+        assert len(sym.wyckoff_labels) == 1
+
+    def test_cifread_includes_symmetry_keys(self, minimal_cif: Path):
+        info = cifread(minimal_cif)
+        assert 'space_group_number' in info
+        assert 'space_group_symbol' in info
+        assert 'point_group' in info
+        assert 'wyckoff_labels' in info
+
+    def test_cifread_symmetry_types(self, minimal_cif: Path):
+        info = cifread(minimal_cif)
+        assert isinstance(info['space_group_number'], int)
+        assert isinstance(info['space_group_symbol'], str)
+        assert isinstance(info['point_group'], str)
+        assert isinstance(info['wyckoff_labels'], list)
+
+
+def test_detect_symmetry_raises_without_spglib(tmp_path: Path, monkeypatch):
+    """detect_symmetry() raises ImportError when spglib is unavailable."""
+    import src.core.utils as utils_mod
+    monkeypatch.setattr(utils_mod, '_SPGLIB_AVAILABLE', False)
+    cif_path = tmp_path / 'dummy.cif'
+    cif_path.write_text(_MINIMAL_CIF, encoding='utf-8')
+    with pytest.raises(ImportError, match='spglib'):
+        detect_symmetry(cif_path)
 
 
 class TestAtomicToCharge:
@@ -391,3 +515,32 @@ Velocities
         # After pot=['Mo','S'], expected new types become 1,2,2,1.
         assert atom_types == [1, 2, 2, 1]
         lammps_data_with_two_types.unlink()
+
+    def test_assign_position_based_subtypes_preserves_file_order(self):
+        """Subtype assignment should follow file order, not coordinate sorting."""
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.lmp', delete=False) as f:
+            f.write("""LAMMPS data file
+4 atoms
+2 atom types
+
+Masses
+
+1 32.06 # S
+2 32.06 # S
+
+Atoms # atomic
+
+1 1 10.0 0.0 0.0
+2 1 0.0 0.0 0.0
+3 2 8.0 0.0 0.0
+4 2 2.0 0.0 0.0
+""")
+            path = Path(f.name)
+
+        try:
+            assign_position_based_subtypes(path, {'S': 2})
+            atoms = self._read_atoms_section(path)
+            atom_types = [atom_type for _, atom_type in atoms]
+            assert atom_types == [1, 2, 1, 2]
+        finally:
+            path.unlink(missing_ok=True)

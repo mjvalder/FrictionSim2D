@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+import src
 
 from src.core.config import load_settings as real_load_settings
 from src.core.run import (
@@ -345,3 +346,21 @@ def test_run_simulations_raises_for_missing_config_file(tmp_path: Path) -> None:
             model="afm",
             output_root=tmp_path,
         )
+
+
+def test_top_level_afm_uses_local_settings_yaml(tmp_path: Path, monkeypatch) -> None:
+    """Top-level afm() should forward a cwd-local settings.yaml for batch scripts."""
+    (tmp_path / "settings.yaml").write_text("simulation:\n  timestep: 0.002\n", encoding="utf-8")
+
+    captured = {}
+
+    def _fake_run_simulations(**kwargs):
+        captured.update(kwargs)
+        return [], tmp_path / "simulation_root", [], None
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("src.core.run.run_simulations", _fake_run_simulations)
+
+    src.afm("afm_config.ini", generate_hpc=True)
+
+    assert captured["settings_file"] == str(tmp_path / "settings.yaml")

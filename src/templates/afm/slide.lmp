@@ -45,6 +45,20 @@ comm_style      tiled
 read_data       {{ output_dir }}/load_${find}N.data
 include         {{ potential_file }}
 
+group           2D type {{ sheet_types }}
+
+{% if finite_sheet_enabled and finite_sheet_edge_mode != 'none' %}
+region          fs_core block {{ xlo + finite_sheet_edge_width }} {{ xhi - finite_sheet_edge_width }} {{ ylo + finite_sheet_edge_width }} {{ yhi - finite_sheet_edge_width }} INF INF units box
+group           sheet_core region fs_core
+group           sheet_edge subtract 2D sheet_core
+{% if finite_sheet_edge_mode == 'fixed' %}
+fix             fs_edge sheet_edge setforce 0.0 0.0 0.0
+velocity        sheet_edge set 0.0 0.0 0.0
+{% elif finite_sheet_edge_mode == 'rigid' %}
+fix             fs_edge sheet_edge rigid/nve single force * off off off torque * off off off
+{% endif %}
+{% endif %}
+
 
 {% if dump_enabled %}
 dump            sys all atom {{ dump_freq }} {{ dump_file_pattern }}

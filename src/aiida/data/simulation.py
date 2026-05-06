@@ -192,6 +192,53 @@ class FrictionSimulationData(Data):  # pylint: disable=too-many-public-methods
     def potential_type(self, value: str):
         self.base.attributes.set('potential_type', value)
 
+    @property
+    def lattice_system_2d(self) -> str:
+        """2D lattice system label used by stacking logic."""
+        return self.base.attributes.get('lattice_system_2d', '')
+
+    @lattice_system_2d.setter
+    def lattice_system_2d(self, value: str):
+        self.base.attributes.set('lattice_system_2d', value)
+
+    @property
+    def lattice_a(self) -> Optional[float]:
+        """Lattice parameter a extracted from CIF metadata."""
+        return self.base.attributes.get('lattice_a')
+
+    @lattice_a.setter
+    def lattice_a(self, value: Optional[float]):
+        self.base.attributes.set('lattice_a', float(value) if value is not None else None)
+
+    @property
+    def lattice_b(self) -> Optional[float]:
+        """Lattice parameter b extracted from CIF metadata."""
+        return self.base.attributes.get('lattice_b')
+
+    @lattice_b.setter
+    def lattice_b(self, value: Optional[float]):
+        self.base.attributes.set('lattice_b', float(value) if value is not None else None)
+
+    @property
+    def lattice_c(self) -> Optional[float]:
+        """Lattice parameter c extracted from CIF metadata."""
+        return self.base.attributes.get('lattice_c')
+
+    @lattice_c.setter
+    def lattice_c(self, value: Optional[float]):
+        self.base.attributes.set('lattice_c', float(value) if value is not None else None)
+
+    @property
+    def lattice_angle_gamma(self) -> Optional[float]:
+        """In-plane gamma angle extracted from CIF metadata."""
+        return self.base.attributes.get('lattice_angle_gamma')
+
+    @lattice_angle_gamma.setter
+    def lattice_angle_gamma(self, value: Optional[float]):
+        self.base.attributes.set(
+            'lattice_angle_gamma', float(value) if value is not None else None
+        )
+
     # -- Status and tracking --------------------------------------------------
 
     @property
@@ -300,7 +347,8 @@ class FrictionSimulationData(Data):  # pylint: disable=too-many-public-methods
             sheet = config[sheet_key]
             for key, attr in [('mat', 'material'), ('x', 'size_x'), ('y', 'size_y'),
                               ('stack_type', 'stack_type'),
-                              ('pot_type', 'potential_type')]:
+                              ('pot_type', 'potential_type'),
+                              ('lattice_system_2d', 'lattice_system_2d')]:
                 if key in sheet and sheet[key] is not None:
                     setattr(self, attr, sheet[key])
             # layers may be stored as a list (one value per material in a batch)
@@ -351,6 +399,11 @@ class FrictionSimulationData(Data):  # pylint: disable=too-many-public-methods
             'size_y': self.size_y,
             'stack_type': self.stack_type,
             'potential_type': self.potential_type,
+            'lattice_system_2d': self.lattice_system_2d,
+            'lattice_a': self.lattice_a,
+            'lattice_b': self.lattice_b,
+            'lattice_c': self.lattice_c,
+            'lattice_angle_gamma': self.lattice_angle_gamma,
             'status': self.status,
             'simulation_path': self.simulation_path,
         }
