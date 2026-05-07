@@ -660,9 +660,11 @@ def renumber_atom_types(filename: Union[str, Path], pot: Optional[List[str]] = N
     with open(filename, 'w', encoding='utf-8') as f:
         f.writelines(lines)
 
+
 def assign_position_based_subtypes(
     filename: Union[str, Path],
     pot_counts: Dict[str, int],
+    pair_by_xy: bool = False,
 ) -> None:
     """Assign unique sub-type IDs to atoms in file order within each element.
 
@@ -678,6 +680,9 @@ def assign_position_based_subtypes(
     Args:
         filename: Path to a LAMMPS *atomic*-style data file (modified in-place).
         pot_counts: Mapping ``element -> expected sub-type count`` for that element.
+        pair_by_xy: If True, preserve first-seen in-plane site ordering and
+            interleave atoms at the same (x, y) by descending z before subtype
+            assignment. This matches historical homogeneous-sheet subtype order.
     """
     with open(filename, 'r', encoding='utf-8') as f:
         lines = f.readlines()
@@ -713,13 +718,13 @@ def assign_position_based_subtypes(
 
     old_type_info = {tid: (_norm(elem), mass) for tid, (elem, mass) in old_type_info.items()}
 
-    # --- parse atoms: atom_id, old_type, line index ----------------------
+    # --- parse atoms: line index, old_type, x, y, z ----------------------
     section_headers = {
         LAMMPS_SECTION_MASSES, LAMPS_SECTION_ATOMS, LAMMPS_SECTION_VELOCITIES,
         'Bonds', 'Angles', 'Dihedrals', 'Impropers',
         'Pair Coeffs', 'Bond Coeffs', 'Angle Coeffs',
     }
-    atom_data: List[Tuple[int, int]] = []  # (line_idx, old_type)
+    atom_data: List[Tuple[int, int, float, float, float]] = []
 
     for i in range(atoms_idx + 1, len(lines)):
         stripped = lines[i].strip()
@@ -731,16 +736,22 @@ def assign_position_based_subtypes(
         if len(parts) < 5 or not parts[0].isdigit() or not parts[1].isdigit():
             continue
         old_type = int(parts[1])
-        atom_data.append((i, old_type))
+        try:
+            x = float(parts[2])
+            y = float(parts[3])
+            z = float(parts[4])
+        except ValueError:
+            continue
+        atom_data.append((i, old_type, x, y, z))
 
     if not atom_data:
         return
 
     # --- build element -> [line_idx] groups ------------------------------
-    elem_atoms: Dict[str, List[int]] = {}
-    for (line_idx, old_type) in atom_data:
+    elem_atoms: Dict[str, List[Tuple[int, float, float, float]]] = {}
+    for (line_idx, old_type, x, y, z) in atom_data:
         elem = old_type_info.get(old_type, (f'Type{old_type}', 1.0))[0]
-        elem_atoms.setdefault(elem, []).append(line_idx)
+        elem_atoms.setdefault(elem, []).append((line_idx, x, y, z))
 
     # --- assign new types -----------------------------------------------
     new_type_counter = 1
@@ -751,11 +762,30 @@ def assign_position_based_subtypes(
 
     for elem, expected_count in pot_counts.items():
         norm_elem = _norm(elem)
-        atom_line_list = elem_atoms.get(norm_elem, [])
-        if not atom_line_list:
+        atom_records = elem_atoms.get(norm_elem, [])
+        if not atom_records:
             # skip element not present (shouldn't happen but be safe)
             new_type_counter += expected_count
             continue
+
+        if pair_by_xy:
+            xy_order: Dict[Tuple[float, float], int] = {}
+            xy_idx = 0
+            for _, x, y, _ in atom_records:
+                key = (round(x, 8), round(y, 8))
+                if key not in xy_order:
+                    xy_order[key] = xy_idx
+                    xy_idx += 1
+            order_map = dict(xy_order)
+            atom_records = sorted(
+                atom_records,
+                key=lambda rec, order_map=order_map: (
+                    order_map[(round(rec[1], 8), round(rec[2], 8))],
+                    -rec[3],
+                ),
+            )
+
+        atom_line_list = [rec[0] for rec in atom_records]
 
         # Get mass for this element from old_type_info
         mass_for_elem = next(
@@ -781,7 +811,7 @@ def assign_position_based_subtypes(
         new_type_counter += expected_count
 
     # --- rewrite atom type column ----------------------------------------
-    for i, old_type in atom_data:
+    for i, old_type, _x, _y, _z in atom_data:
         new_t = line_to_new_type.get(i)
         if new_t is None:
             continue

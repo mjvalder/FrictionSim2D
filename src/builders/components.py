@@ -1301,7 +1301,12 @@ def build_monolayer(
         atomsk.duplicate(ortho_cell, dup_ortho, a, b, 1)
         ortho_cell.unlink()
         ortho_cell = dup_ortho
-        # Don't assign types yet - wait until after size duplication
+        # Assign atom subtypes immediately after multiplier duplication, before final XY scaling.
+        # This assignment depends only on material + potential, not on workflow context.
+        if any(v > 1 for v in pot_counts.values()):
+            assign_position_based_subtypes(ortho_cell, pot_counts)
+        else:
+            renumber_atom_types(ortho_cell, pot=list(pot_counts.keys()))
 
     dims_calc = get_model_dimensions(ortho_cell)
     dims_calc_typed: Dict[str, float] = {k: cast(float, v) for k, v in dims_calc.items()}
@@ -1321,13 +1326,6 @@ def build_monolayer(
     else:
         atomsk.duplicate(ortho_cell, base_path, dup_x, dup_y, 1)
     ortho_cell.unlink()
-
-    # Apply subtype assignment AFTER both duplications complete
-    if multiplier != 1:
-        if any(v > 1 for v in pot_counts.values()):
-            assign_position_based_subtypes(base_path, pot_counts)
-        else:
-            renumber_atom_types(base_path, pot=list(pot_counts.keys()))
 
     dims = get_model_dimensions(base_path)
     dims_typed: Dict[str, float] = {k: cast(float, v) for k, v in dims.items()}
@@ -1592,7 +1590,10 @@ def build_hetero_stack(
 
     for idx, cfg in enumerate(sheet_configs):
         work_cfg = cfg if base_x is None else cfg.model_copy(update={'x': base_x, 'y': base_y})
-        mono_path, dims, pot_counts, total_pot_types, _sc_dims = build_monolayer(work_cfg, atomsk)
+        mono_path, dims, pot_counts, total_pot_types, _sc_dims = build_monolayer(
+            work_cfg,
+            atomsk,
+        )
 
         stable_mono = build_dir / f"{work_cfg.mat}_mono.lmp"
         shutil.copy(mono_path, stable_mono)
