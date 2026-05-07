@@ -9,4 +9,4 @@ run
 settings.yaml
 .vscode
 .pytest_cache
-frictionsim2d-file-audit.md
+*.md
