@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from ..core.simulation_base import SimulationBase
 from ..core.config import AFMSimulationConfig
 from ..core.potential_manager import PotentialManager
+from ..core.utils import normalize_potential_type
 from ..data.models import EV_A_TO_NN
 from . import components
 
@@ -39,7 +40,6 @@ class AFMSimulation(SimulationBase):
         self.sheet_dims: Dict[str, float] = {}
         self.output_dir_layer: Dict[int, Path] = {}
         self.relative_run_dir_layer: Dict[int, Path] = {}
-        self.layer_specs: Dict[int, List[Dict[str, Any]]] = {}
 
     @staticmethod
     def _normalized_pot_type(value: str) -> str:
@@ -317,9 +317,9 @@ class AFMSimulation(SimulationBase):
 
         reaxff_types = {'reaxff', 'reax/c'}
         uses_reaxff = (
-            self._normalized_pot_type(self.config.sheet.pot_type) in reaxff_types or
-            self._normalized_pot_type(self.config.tip.pot_type) in reaxff_types or
-            self._normalized_pot_type(self.config.sub.pot_type) in reaxff_types
+            normalize_potential_type(self.config.sheet.pot_type) in reaxff_types or
+            normalize_potential_type(self.config.tip.pot_type) in reaxff_types or
+            normalize_potential_type(self.config.sub.pot_type) in reaxff_types
         )
         atom_style = 'charge' if uses_reaxff else 'atomic'
 
@@ -363,9 +363,9 @@ class AFMSimulation(SimulationBase):
             'sheet_z': z_positions['sheet'],
             'offset_2d': offset_2d,
             'results_file_pattern': (f"{self.relative_run_dir_layer[n_layers]}/results/"
-                                    f"friction_f${{find}}_a${{a}}_s${{speed}}_layer{n_layers}.txt"),
+                                    f"friction_f$(v_find)_a${{a}}_s${{speed}}_layer{n_layers}.txt"),
             'dump_file_pattern': (f"{self.relative_run_dir_layer[n_layers]}/visuals/"
-                                    f"slide_f${{find}}_a${{a}}_s${{scan_speed}}.lammpstrj"),
+                                    f"slide_f$(v_find)_a${{a}}_s${{speed}}.lammpstrj"),
             'dump_enabled': out.dump.get('slide', False),
             'z_sub': z_positions['sub'],
             'z_sheet': z_positions['sheet'],
@@ -388,7 +388,7 @@ class AFMSimulation(SimulationBase):
             'results_freq': out.results_frequency,
             'dump_freq': out.dump_frequency.get('slide', 1000),
             'tip_fix_group': 'tip_all' if self.config.settings.geometry.rigid_tip else 'tip_fix',
-            'layer_group': '2D',
+            'layer_group': '2D_all',
             'n_sheet_layers': n_layers,
             'lat_c': lat_c,
             'tip_radius': self.config.tip.r,

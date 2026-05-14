@@ -15,7 +15,6 @@ Constraint modes control interlayer bonding and ghost interactions:
 """ 
 
 import logging
-import re
 from pathlib import Path
 from typing import Any, Dict, Optional, List, Union
 import numpy as np
@@ -23,8 +22,8 @@ import numpy as np
 from ..core.simulation_base import SimulationBase
 from ..core.config import SheetOnSheetSimulationConfig
 from ..core.potential_manager import PotentialManager, POTENTIALS_WITH_INTERNAL_LJ
+from ..core.utils import atomic2molecular, format_numeric_token, normalize_potential_type
 from ..data.models import EV_A_TO_NN, EV_A3_TO_GPA, NM_TO_EV_A2
-from ..core.utils import atomic2molecular
 from . import components
 from .components import count_total_types_for_config, run_merge_hetero
 
@@ -98,12 +97,6 @@ class SheetOnSheetSimulation(SimulationBase):
             return [float(v) for v in value]
         return [float(value)]
 
-    @staticmethod
-    def _format_loop_value(value: float) -> str:
-        """Format a numeric sweep value into a filename-safe token."""
-        token = f"{value:g}"
-        token = token.replace('-', 'm').replace('.', 'p')
-        return re.sub(r'[^A-Za-z0-9_]+', '_', token)
 
     def build(self) -> None:
         """Constructs the N-layer sheet stack."""
@@ -514,7 +507,7 @@ class SheetOnSheetSimulation(SimulationBase):
                 context['pressures'] = pressure
                 context['scan_speed_config'] = inner_speeds
                 script_name = (
-                    f"slide_p{self._format_loop_value(float(pressure))}gpa.in"
+                    f"slide_p{format_numeric_token(float(pressure))}gpa.in"
                 )
                 script = self.render_template(
                     "sheetonsheet/slide.lmp", context
@@ -531,7 +524,7 @@ class SheetOnSheetSimulation(SimulationBase):
                 context['pressures'] = inner_pressures
                 context['scan_speed_config'] = speed
                 script_name = (
-                    f"slide_{self._format_loop_value(float(speed))}ms.in"
+                    f"slide_{format_numeric_token(float(speed))}ms.in"
                 )
                 script = self.render_template(
                     "sheetonsheet/slide.lmp", context
