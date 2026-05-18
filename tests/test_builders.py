@@ -277,3 +277,92 @@ def test_build_hetero_stack_layer_specs_per_physical_layer(tmp_path: Path) -> No
     assert merged == output_path
 
 
+def test_build_hetero_stack_strips_pair_coeffs_from_output(tmp_path: Path) -> None:
+    """Hetero stack output should be geometry-only (no Pair Coeffs section)."""
+    settings = load_settings()
+    build_dir = tmp_path / "build"
+    build_dir.mkdir(parents=True)
+
+    for fn in ("h-MoS2.cif", "h-WS2.cif", "h-MoS2.sw", "h-WS2.sw"):
+        (tmp_path / fn).write_text("placeholder\n", encoding="utf-8")
+
+    cfg1 = SheetConfig(
+        mat="h-MoS2", cif_path=str(tmp_path / "h-MoS2.cif"),
+        x=80, y=80, layers=[1],
+        pot_path=str(tmp_path / "h-MoS2.sw"), pot_type="sw",
+    )
+    cfg2 = SheetConfig(
+        mat="h-WS2", cif_path=str(tmp_path / "h-WS2.cif"),
+        x=80, y=80, layers=[1],
+        pot_path=str(tmp_path / "h-WS2.sw"), pot_type="sw",
+    )
+
+    mono_content = (
+        "LAMMPS data file\n\n"
+        "2 atoms\n"
+        "2 atom types\n\n"
+        "0.0 10.0 xlo xhi\n"
+        "0.0 10.0 ylo yhi\n"
+        "0.0 10.0 zlo zhi\n\n"
+        "Masses\n\n"
+        "1 95.95\n"
+        "2 32.06\n\n"
+        "Atoms # atomic\n\n"
+        "1 1 1.0 1.0 1.0\n"
+        "2 2 2.0 2.0 1.0\n"
+    )
+    mono_path_a = tmp_path / "mono_a.lmp"
+    mono_path_b = tmp_path / "mono_b.lmp"
+    mono_path_a.write_text(mono_content, encoding="utf-8")
+    mono_path_b.write_text(mono_content, encoding="utf-8")
+
+    output_path = build_dir / "h-MoS2_1_h-WS2_1_stacked_2.lmp"
+    # Simulate LAMMPS output containing Pair Coeffs.
+    output_path.write_text(
+        "LAMMPS data file\n\n"
+        "4 atoms\n"
+        "4 atom types\n\n"
+        "0.0 10.0 xlo xhi\n"
+        "0.0 10.0 ylo yhi\n"
+        "0.0 20.0 zlo zhi\n\n"
+        "Pair Coeffs\n\n"
+        "1 0.0 3.0\n"
+        "2 0.0 3.0\n\n"
+        "Masses\n\n"
+        "1 95.95\n"
+        "2 32.06\n"
+        "3 183.84\n"
+        "4 32.06\n\n"
+        "Atoms # atomic\n\n"
+        "1 1 1.0 1.0 1.0\n"
+        "2 2 2.0 2.0 1.0\n"
+        "3 3 1.0 1.0 7.0\n"
+        "4 4 2.0 2.0 7.0\n",
+        encoding="utf-8",
+    )
+
+    fake_dims_out = {'xlo': 0.0, 'xhi': 10.0, 'ylo': 0.0, 'yhi': 10.0, 'zlo': 0.0, 'zhi': 20.0}
+    fake_dims = {'xlo': 0.0, 'xhi': 10.0, 'ylo': 0.0, 'yhi': 10.0, 'zlo': 0.0, 'zhi': 10.0}
+
+    with patch("src.builders.components.build_monolayer",
+               side_effect=[
+                   (mono_path_a, fake_dims, {'Mo': 1, 'S': 1}, 2, {}),
+                   (mono_path_b, fake_dims, {'W': 1, 'S': 1}, 2, {}),
+               ]), \
+         patch("src.builders.components.get_num_atom_types", return_value=2), \
+         patch("src.builders.components._get_lmp_atom_extents",
+               return_value={'xlo': 0, 'xhi': 10, 'ylo': 0, 'yhi': 10, 'zlo': 1.0, 'zhi': 2.0}), \
+         patch("src.builders.components._scan_hetero_registry_shift",
+               return_value=np.array([0.0, 0.0])), \
+         patch("src.builders.components.run_lammps_commands"), \
+         patch("src.builders.components.get_model_dimensions", return_value=fake_dims_out), \
+         patch("src.builders.components.cifread",
+               return_value={'elements': ['Mo', 'S'], 'lattice_system_2d': 'hexagonal',
+                             'lat_a': 3.18, 'lat_b': 3.18, 'ang_g': 90.0, 'elem_comp': {'Mo': 1, 'S': 2}}), \
+         patch("src.core.lattice_matching.find_coincidence_lattice_from_cif", return_value=None):
+        components.build_hetero_stack([cfg1, cfg2], atomsk=MagicMock(), build_dir=build_dir, settings=settings)
+
+    contents = output_path.read_text(encoding="utf-8")
+    assert "Pair Coeffs" not in contents
+
+

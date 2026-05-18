@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional, Tuple, cast
 from importlib import resources
 import re
 import subprocess
+import math as _math
 import numpy as np
 
 from ase import io as ase_io
@@ -31,7 +32,7 @@ from ..core.potential_manager import PotentialManager
 from ..core.utils import (
     cifread, count_atomtypes, get_material_path, get_model_dimensions,
     renumber_atom_types, check_potential_cif_compatibility, get_num_atom_types,
-    atomic2charge, shift_atoms_to_z_zero
+    atomic2charge, shift_atoms_to_z_zero, assign_position_based_subtypes
 )
 from ..interfaces.atomsk import AtomskWrapper
 from ..interfaces.jinja import PackageLoader
@@ -57,6 +58,306 @@ def _create_lammps_instance():
 
     return lammps(cmdargs=["-log", "none", "-screen", "none", "-nocite"])
 
+
+# =============================================================================
+# Flake Geometry and Building
+# =============================================================================
+
+def _in_equilateral_triangle(
+    x: float,
+    y: float,
+    edge_length: float,
+    center: Tuple[float, float] = (0.0, 0.0),
+) -> bool:
+    """Check if point (x, y) is inside an equilateral triangle.
+
+    Triangle is oriented with apex pointing up (base horizontal at bottom).
+
+    Args:
+        x, y: Point coordinates.
+        edge_length: Side length of triangle (Å).
+        center: (cx, cy) center of triangle.
+
+    Returns:
+        True if point is inside or on the triangle boundary.
+    """
+    cx, cy = center
+    x_rel = x - cx
+    y_rel = y - cy
+
+    # Equilateral triangle height
+    height = edge_length * _math.sqrt(3) / 2.0
+    half_base = edge_length / 2.0
+
+    # Check if inside triangle using barycentric coordinates
+    # Apex at (0, height/3), base at y = -2*height/3
+    y_apex = height / 3.0
+    y_base = -2.0 * height / 3.0
+
+    if y_rel < y_base or y_rel > y_apex:
+        return False
+
+    # Linear edges forming the triangle sides
+    left_bound = -half_base * (1.0 - (y_rel - y_base) / height)
+    right_bound = half_base * (1.0 - (y_rel - y_base) / height)
+
+    return left_bound <= x_rel <= right_bound
+
+
+def _in_square(
+    x: float,
+    y: float,
+    edge_length: float,
+    center: Tuple[float, float] = (0.0, 0.0),
+    rotation_deg: float = 0.0,
+) -> bool:
+    """Check if point (x, y) is inside a square.
+
+    Args:
+        x, y: Point coordinates.
+        edge_length: Side length of square (Å).
+        center: (cx, cy) center of square.
+        rotation_deg: Rotation angle (degrees, counter-clockwise).
+
+    Returns:
+        True if point is inside or on the square boundary.
+    """
+    cx, cy = center
+    x_rel = x - cx
+    y_rel = y - cy
+
+    # Rotate point back to axis-aligned frame
+    if rotation_deg != 0.0:
+        angle_rad = _math.radians(-rotation_deg)
+        cos_a = _math.cos(angle_rad)
+        sin_a = _math.sin(angle_rad)
+        x_rot = cos_a * x_rel - sin_a * y_rel
+        y_rot = sin_a * x_rel + cos_a * y_rel
+    else:
+        x_rot, y_rot = x_rel, y_rel
+
+    half = edge_length / 2.0
+    return -half <= x_rot <= half and -half <= y_rot <= half
+
+
+def _in_hexagon(
+    x: float,
+    y: float,
+    edge_length: float,
+    center: Tuple[float, float] = (0.0, 0.0),
+    rotation_deg: float = 0.0,
+) -> bool:
+    """Check if point (x, y) is inside a regular hexagon.
+
+    Args:
+        x, y: Point coordinates.
+        edge_length: Distance from center to vertex (Å).
+        center: (cx, cy) center of hexagon.
+        rotation_deg: Rotation angle (degrees, counter-clockwise, 0 = flat-top).
+
+    Returns:
+        True if point is inside or on the hexagon boundary.
+    """
+    cx, cy = center
+    x_rel = x - cx
+    y_rel = y - cy
+
+    # Rotate point back to standard orientation
+    if rotation_deg != 0.0:
+        angle_rad = _math.radians(-rotation_deg)
+        cos_a = _math.cos(angle_rad)
+        sin_a = _math.sin(angle_rad)
+        x_rot = cos_a * x_rel - sin_a * y_rel
+        y_rot = sin_a * x_rel + cos_a * y_rel
+    else:
+        x_rot, y_rot = x_rel, y_rel
+
+    # Regular hexagon: 6 boundary lines in standard orientation
+    # Inradius (apothem) for regular hexagon: r = edge_length * sqrt(3) / 2
+    apothem = edge_length * _math.sqrt(3) / 2.0
+
+    # Check all 6 half-planes
+    thresholds = [
+        abs(y_rot) <= apothem,
+        abs(x_rot) <= edge_length / 2.0,
+        abs(x_rot / 2.0 + _math.sqrt(3) * y_rot / 2.0) <= apothem,
+        abs(x_rot / 2.0 - _math.sqrt(3) * y_rot / 2.0) <= apothem,
+    ]
+
+    return all(thresholds)
+
+
+def build_flake(
+    base_lmp_path: Path,
+    output_path: Path,
+    shape: str = "triangle",
+    edge_length: float = 40.0,
+    rotation_deg: float = 0.0,
+    center_xy: Optional[Tuple[float, float]] = None,
+) -> Path:
+    """Extract a natural-shaped flake from a supercell LAMMPS file.
+
+    Creates a finite patch (triangle/square/hexagon) by selecting atoms within
+    the shape boundary and writing them to a new LAMMPS data file. The flake is
+    centered at the box center and can be rotated.
+
+    Args:
+        base_lmp_path: Path to source LAMMPS data file (single layer).
+        output_path: Path for output flake file.
+        shape: Flake shape ('triangle', 'square', 'hexagon').
+        edge_length: Characteristic edge length (Å). For triangle/square: side;
+            for hexagon: circumradius (vertex distance from center).
+        rotation_deg: Rotation angle (degrees, counter-clockwise).
+        center_xy: Override flake center (default: box center).
+
+    Returns:
+        Path to the output flake file.
+
+    Raises:
+        ValueError: If shape is not recognized or if base file has no atoms.
+    """
+    shape_lower = shape.lower()
+    if shape_lower not in ("triangle", "square", "hexagon"):
+        raise ValueError(f"Unknown flake shape: {shape}. Choose from: triangle, square, hexagon.")
+
+    # Parse base file
+    dims = get_model_dimensions(base_lmp_path)
+    if not all(dims[k] is not None for k in ["xlo", "xhi", "ylo", "yhi", "zlo", "zhi"]):
+        raise ValueError(f"Could not parse box dimensions from {base_lmp_path}")
+
+    xlo, xhi = float(dims["xlo"]), float(dims["xhi"])
+    ylo, yhi = float(dims["ylo"]), float(dims["yhi"])
+
+    # Center for flake
+    if center_xy is None:
+        cx, cy = 0.5 * (xlo + xhi), 0.5 * (ylo + yhi)
+    else:
+        cx, cy = center_xy
+
+    # Parse atoms
+    parsed = _parse_lmp_atoms(base_lmp_path)
+    if parsed is None or len(parsed[0]) == 0:
+        raise ValueError(f"No atoms found in {base_lmp_path}")
+
+    types, xs, ys, zs = parsed
+    natoms = len(types)
+
+    # Select atoms within flake boundary
+    boundary_check = {
+        "triangle": lambda x, y: _in_equilateral_triangle(x, y, edge_length, (cx, cy)),
+        "square": lambda x, y: _in_square(x, y, edge_length, (cx, cy), rotation_deg),
+        "hexagon": lambda x, y: _in_hexagon(x, y, edge_length, (cx, cy), rotation_deg),
+    }[shape_lower]
+
+    mask = np.array([boundary_check(xs[i], ys[i]) for i in range(natoms)], dtype=bool)
+    if not mask.any():
+        logger.warning(
+            "No atoms found within flake boundary for %s (edge=%.1f Å); "
+            "output file will be empty.",
+            shape_lower, edge_length,
+        )
+
+    # Build output file
+    selected_indices = np.where(mask)[0]
+    atom_style = "atomic"  # default; refine below if charge style found
+    lines = base_lmp_path.read_text(encoding="utf-8").splitlines()
+
+    # Detect atom style
+    for line in lines:
+        if re.match(r"^\s*Atoms\s*(#|$)", line):
+            if "charge" in line.lower():
+                atom_style = "charge"
+            break
+
+    # Parse header sections
+    atoms_start: Optional[int] = None
+    for i, line in enumerate(lines):
+        if re.match(r"^\s*Atoms\s*(#|$)", line):
+            atoms_start = i + 2
+            break
+
+    if atoms_start is None:
+        raise ValueError(f"Could not find Atoms section in {base_lmp_path}")
+
+    # Collect atom lines for selected atoms
+    atom_lines: List[str] = []
+    atom_id_map: Dict[int, int] = {}  # old_id -> new_id
+    new_id = 1
+
+    for idx in selected_indices:
+        old_id = idx + 1
+        atom_lines.append(lines[atoms_start + idx])
+        atom_id_map[old_id] = new_id
+        new_id += 1
+
+    # Renumber atom IDs in the lines
+    for i, line in enumerate(atom_lines):
+        parts = line.strip().split()
+        if parts and parts[0].isdigit():
+            old_id = int(parts[0])
+            parts[0] = str(atom_id_map[old_id])
+            atom_lines[i] = "  ".join(parts)
+
+    # Find min/max z for flake
+    selected_z = zs[selected_indices]
+    z_min, z_max = float(np.min(selected_z)), float(np.max(selected_z))
+
+    # Build output file header
+    output_lines: List[str] = []
+    output_lines.append(f"Flake ({shape_lower}, edge={edge_length:.1f} Å)")
+    output_lines.append("")
+    output_lines.append(f"{len(selected_indices)} atoms")
+    output_lines.append("0 bonds")
+    output_lines.append("0 angles")
+    output_lines.append("0 dihedrals")
+    output_lines.append("")
+
+    # Determine number of types
+    num_types = int(np.max(types[selected_indices]))
+    output_lines.append(f"{num_types} atom types")
+    output_lines.append("")
+
+    # Box dimensions: match x/y extent, contract z slightly to exclude flake padding
+    output_lines.append(f"{xlo:.6f} {xhi:.6f} xlo xhi")
+    output_lines.append(f"{ylo:.6f} {yhi:.6f} ylo yhi")
+    output_lines.append(f"{z_min - 1.0:.6f} {z_max + 1.0:.6f} zlo zhi")
+    output_lines.append("")
+
+    # Masses section (extract from original)
+    masses_section: List[str] = []
+    in_masses = False
+    for line in lines:
+        if line.strip() == "Masses":
+            in_masses = True
+            masses_section.append(line)
+            continue
+        if in_masses:
+            if not line.strip():
+                masses_section.append(line)
+                break
+            if line.strip() and line.strip()[0].isalpha():
+                break
+            masses_section.append(line)
+
+    if masses_section:
+        output_lines.extend(masses_section)
+        output_lines.append("")
+
+    # Atoms section
+    output_lines.append(f"Atoms # {atom_style}")
+    output_lines.append("")
+    output_lines.extend(atom_lines)
+    output_lines.append("")
+
+    output_path.write_text("\n".join(output_lines), encoding="utf-8")
+    logger.info(
+        "[flake] Created %s flake at (%.1f, %.1f) with %d atoms",
+        shape_lower, cx, cy, len(selected_indices),
+    )
+
+    return output_path
+
+
 def calculate_layer_shifts(
     lattice_system: str,
     dims: Dict[str, float],
@@ -80,7 +381,7 @@ def calculate_layer_shifts(
     Returns:
         List of (shift_x, shift_y) tuples per layer.
     """
-    import math as _math
+    
 
     if stacking_type.upper() == 'AA':
         return [(0.0, 0.0) for _ in range(n_layers)]
@@ -95,9 +396,6 @@ def calculate_layer_shifts(
     elif lattice == 'monoclinic':
         if lat_b is not None and ang_gamma is not None:
             gamma_rad = _math.radians(ang_gamma)
-            # In the orthogonalized frame the b-vector maps to:
-            #   b_x = lat_b * cos(gamma),  b_y = lat_b * sin(gamma)
-            # The AB shift is half of the b-vector in Cartesian coords.
             base_shift_x = lat_b * _math.cos(gamma_rad) / 2.0
             base_shift_y = lat_b * _math.sin(gamma_rad) / 2.0
         else:
@@ -368,7 +666,7 @@ def _create_base_slab(
     atomsk: AtomskWrapper
 ) -> None:
     """Create base slab (amorphous or crystalline).
-    
+
     Args:
         config: TipConfig or SubstrateConfig.
         cif_path: CIF file path.
@@ -966,66 +1264,51 @@ def _scan_hetero_registry_shift(
 
     return ab_shift
 
+def _strip_pair_coeff_sections(lmp_path: Path) -> None:
+    """Remove Pair Coeffs blocks from a LAMMPS data file in-place.
 
-def _wrap_lammps_xy_into_box(lmp_path: Path, box_dims: Dict[str, float]) -> None:
-    """Wrap atom x/y coordinates into a target periodic box in-place."""
+    This avoids forcing downstream ``read_data`` users to define ``pair_style``
+    before loading geometry-only stack files.
+    """
+    if not lmp_path.exists():
+        logger.warning("Could not strip Pair Coeffs; file not found: %s", lmp_path)
+        return
+
     lines = lmp_path.read_text(encoding='utf-8').splitlines()
+    out: List[str] = []
+    idx = 0
+    removed = False
 
-    atom_style = 'charge'
-    atoms_start: Optional[int] = None
-    x_line_idx: Optional[int] = None
-    y_line_idx: Optional[int] = None
-
-    for i, line in enumerate(lines):
-        if ' xlo xhi' in line:
-            x_line_idx = i
-        elif ' ylo yhi' in line:
-            y_line_idx = i
-        elif re.match(r'^\s*Atoms\s*(#|$)', line):
-            header_lower = line.lower()
-            if 'atomic' in header_lower:
-                atom_style = 'atomic'
-            elif 'charge' in header_lower:
-                atom_style = 'charge'
-            atoms_start = i + 2
-            break
-
-    if atoms_start is None or x_line_idx is None or y_line_idx is None:
-        raise ValueError(f"Could not locate box or atom records in {lmp_path}")
-
-    xlo = float(box_dims['xlo'])
-    xhi = float(box_dims['xhi'])
-    ylo = float(box_dims['ylo'])
-    yhi = float(box_dims['yhi'])
-    lx = xhi - xlo
-    ly = yhi - ylo
-    x_idx = 2 if atom_style == 'atomic' else 3
-    y_idx = 3 if atom_style == 'atomic' else 4
-
-    for i in range(atoms_start, len(lines)):
-        stripped = lines[i].strip()
-        if not stripped or stripped.startswith('#'):
+    while idx < len(lines):
+        stripped = lines[idx].strip()
+        if re.match(r'^Pair(?:IJ)?\s+Coeffs\b', stripped):
+            removed = True
+            idx += 1
+            # Skip blank lines/comments right after the section header.
+            while idx < len(lines) and (not lines[idx].strip() or lines[idx].lstrip().startswith('#')):
+                idx += 1
+            # Skip coefficient records until the next blank separator.
+            while idx < len(lines) and lines[idx].strip():
+                idx += 1
+            # Consume following blank separators to avoid double spacing.
+            while idx < len(lines) and not lines[idx].strip():
+                idx += 1
             continue
-        parts = stripped.split()
-        try:
-            x = float(parts[x_idx])
-            y = float(parts[y_idx])
-        except (IndexError, ValueError):
-            break
 
-        parts[x_idx] = f"{((x - xlo) % lx) + xlo:.16f}"
-        parts[y_idx] = f"{((y - ylo) % ly) + ylo:.16f}"
-        if len(parts) >= y_idx + 4:
-            parts[y_idx + 2] = '0'
-            parts[y_idx + 3] = '0'
-        lines[i] = " ".join(parts)
+        out.append(lines[idx])
+        idx += 1
 
-    lines[x_line_idx] = f"{xlo} {xhi} xlo xhi"
-    lines[y_line_idx] = f"{ylo} {yhi} ylo yhi"
-    lmp_path.write_text("\n".join(lines) + "\n", encoding='utf-8')
+    if removed:
+        lmp_path.write_text("\n".join(out).rstrip() + "\n", encoding='utf-8')
+        logger.info("[hetero] Removed Pair Coeffs from %s", lmp_path.name)
 
 
 def _match_point_sets(pts_a: np.ndarray, pts_b: np.ndarray, tol: float) -> bool:
+    """Return whether two 2D point clouds match within tolerance.
+
+    Points are compared order-independently by lexicographically sorting x/y
+    coordinates before applying an absolute-tolerance allclose check.
+    """
     if pts_a.shape != pts_b.shape:
         return False
     idx_a = np.lexsort((pts_a[:, 1], pts_a[:, 0]))
@@ -1041,6 +1324,11 @@ def _point_set_matches_expected_shift(
     expected_y: float,
     tol: float,
 ) -> bool:
+    """Check whether *after_xy* equals *before_xy* displaced by expected shift.
+
+    The expected displacement is wrapped into the periodic x/y simulation box
+    defined by *dims* and then compared to *after_xy* order-independently.
+    """
     before_xy = np.asarray(before_xy, dtype=float)
     after_xy = np.asarray(after_xy, dtype=float)
 
@@ -1054,6 +1342,14 @@ def _point_set_matches_expected_shift(
 
 
 def _extract_lammps_group_xy(lmp, group_name: str) -> np.ndarray:
+    """Extract Cartesian x/y coordinates for atoms in a LAMMPS group.
+
+    Temporary per-atom LAMMPS variables are created to read x, y, and group
+    mask values for all atoms, then filtered to the requested group.
+
+    Raises:
+        RuntimeError: If the target group contains no atoms.
+    """
     natoms = int(lmp.extract_global("natoms"))
     suffix = uuid.uuid4().hex[:8]
     x_var = f"fs2d_x_{suffix}"
@@ -1082,84 +1378,98 @@ def _extract_lammps_group_xy(lmp, group_name: str) -> np.ndarray:
     return np.column_stack([xs[indices], ys[indices]])
 
 
-def _verify_layer_shift_application(
-    material_name: str,
-    lattice_system: str,
-    base_layer_path: Path,
+def _verify_hetero_layer_shift_application(
+    material_names: List[str],
+    source_layer_paths: List[Path],
     stacked_path: Path,
     dims: Dict[str, float],
     layer_shifts_x: List[float],
     layer_shifts_y: List[float],
     tol: float = 5e-3,
 ) -> bool:
-    """Verify that stacked layers were actually displaced in x and y.
+    """Verify per-layer in-plane shifts for a heterostructure stack.
 
-    Prints a short status line for batch runs and returns True/False instead of
-    raising so a failed check only warns.
+    Each physical layer in *stacked_path* is compared against its source
+    monolayer in *source_layer_paths* after applying the requested shift for
+    that layer. Layers are assigned by sorting stacked atoms in z and slicing
+    by the known source-layer atom counts.
+
+    Returns:
+        True when every layer matches its expected in-plane displacement,
+        otherwise False.
     """
-    base_atoms = _parse_lmp_atoms(base_layer_path)
-    stacked_atoms = _parse_lmp_atoms(stacked_path)
-    if base_atoms is None or stacked_atoms is None:
+    mat_label = "+".join(material_names) if material_names else stacked_path.stem
+
+    n_layers = len(source_layer_paths)
+    if not (
+        len(material_names) == n_layers
+        and len(layer_shifts_x) == n_layers
+        and len(layer_shifts_y) == n_layers
+    ):
         logger.warning(
-            "Could not parse atoms from '%s' or '%s'; skipping layer shift check.",
-            base_layer_path.name,
+            "Hetero layer shift check received mismatched inputs for '%s'.",
             stacked_path.name,
         )
-        logger.warning("[stack-check] %s: lattice=%s shift=unknown (parse failed)", material_name, lattice_system)
+        logger.warning("[stack-check] %s: lattice=hetero shift=unknown (invalid inputs)", mat_label)
         return False
 
-    _, base_x, base_y, _ = base_atoms
+    stacked_atoms = _parse_lmp_atoms(stacked_path)
+    if stacked_atoms is None:
+        logger.warning("Could not parse atoms from '%s'; skipping hetero shift check.", stacked_path.name)
+        logger.warning("[stack-check] %s: lattice=hetero shift=unknown (parse failed)", mat_label)
+        return False
+
     _, stacked_x, stacked_y, stacked_z = stacked_atoms
 
-    layer_size = len(base_x)
-    n_layers = len(layer_shifts_x)
-    required_atoms = layer_size * n_layers
-    if len(stacked_x) != required_atoms or len(stacked_y) != required_atoms:
+    source_xys: List[np.ndarray] = []
+    source_counts: List[int] = []
+    for src in source_layer_paths:
+        parsed = _parse_lmp_atoms(src)
+        if parsed is None:
+            logger.warning("Could not parse atoms from '%s'; skipping hetero shift check.", src.name)
+            logger.warning("[stack-check] %s: lattice=hetero shift=unknown (parse failed)", mat_label)
+            return False
+        _types, xs, ys, _zs = parsed
+        source_xys.append(np.column_stack([xs, ys]))
+        source_counts.append(len(xs))
+
+    expected_atoms = sum(source_counts)
+    if len(stacked_x) != expected_atoms or len(stacked_y) != expected_atoms:
         logger.warning(
-            "Stacked file '%s' atom count (%d) does not match expected %d for %d layers.",
+            "Hetero stacked file '%s' atom count (%d) does not match expected %d.",
             stacked_path.name,
             len(stacked_x),
-            required_atoms,
-            n_layers,
+            expected_atoms,
         )
-        logger.warning("[stack-check] %s: lattice=%s shift=failed", material_name, lattice_system)
+        logger.warning("[stack-check] %s: lattice=hetero shift=failed", mat_label)
         return False
 
-    base_xy = np.column_stack([base_x, base_y])
-
-    # Assign atoms to layers by sorted z and fixed layer_size.
-    # This is robust to buckled layers that contain multiple internal z-planes.
     sorted_idx = np.argsort(stacked_z)
-    layer_indices: List[np.ndarray] = [
-        sorted_idx[i * layer_size:(i + 1) * layer_size]
-        for i in range(n_layers)
-    ]
-
-    for layer_idx in range(1, n_layers):
-        idx = layer_indices[layer_idx]
+    cursor = 0
+    for layer_idx, count in enumerate(source_counts):
+        idx = sorted_idx[cursor:cursor + count]
+        cursor += count
         layer_xy = np.column_stack([stacked_x[idx], stacked_y[idx]])
-        expected_x = layer_shifts_x[layer_idx]
-        expected_y = layer_shifts_y[layer_idx]
-
         if not _point_set_matches_expected_shift(
-            base_xy,
+            source_xys[layer_idx],
             layer_xy,
             dims,
-            expected_x,
-            expected_y,
+            layer_shifts_x[layer_idx],
+            layer_shifts_y[layer_idx],
             tol,
         ):
             logger.warning(
-                "Layer shift check failed for '%s' at layer %d: expected shift (%.4g, %.4g) did not match atom coordinates.",
+                "Hetero shift check failed for '%s' layer %d (%s): expected shift (%.4g, %.4g).",
                 stacked_path.name,
                 layer_idx + 1,
-                expected_x,
-                expected_y,
+                material_names[layer_idx],
+                layer_shifts_x[layer_idx],
+                layer_shifts_y[layer_idx],
             )
-            logger.warning("[stack-check] %s: lattice=%s shift=failed", material_name, lattice_system)
+            logger.warning("[stack-check] %s: lattice=hetero shift=failed", mat_label)
             return False
 
-    logger.info("[stack-check] %s: lattice=%s shift=successful", material_name, lattice_system)
+    logger.info("[stack-check] %s: lattice=hetero shift=successful", mat_label)
     return True
 
 
@@ -1419,8 +1729,9 @@ def build_sheet(
         )
         return stacked_path, dims, lat_c
 
-    if n_layers == 1:
-        shutil.copy(base_path, stacked_path)
+    # Stacking disabled: materialize requested output path as a monolayer copy
+    # so downstream workflows always receive an existing sheet file.
+    shutil.copy(base_path, stacked_path)
     return stacked_path, dims, lat_c
 
 
@@ -1472,7 +1783,6 @@ def _rotate_monolayer(lmp_path: Path, angle_deg: float, build_dir: Path) -> Path
     Returns:
         Path to the rotated file.
     """
-    import math as _math
 
     if abs(angle_deg) < 1e-6:
         return lmp_path
@@ -1539,6 +1849,7 @@ def build_hetero_stack(
     settings: GlobalSettings,
     stacking_order: str = 'grouped',
     stacking: str = 'AB',
+    match_xy_to_first: bool = False,
 ) -> Tuple[Path, Dict[str, float], List[Dict[str, Any]]]:
     """Build a heterostructure from multiple 2D material monolayers.
 
@@ -1569,8 +1880,16 @@ def build_hetero_stack(
         ``(merged_path, box_dims, layer_specs)`` with one *layer_specs* entry
         per physical layer (``n_layers=1`` for each entry), enabling distinct
         groups/types for each sheet.
+
+    Notes:
+        Full-stack translational periodicity is intentionally not enforced for
+        heterostructures. In general, multi-material/twisted stacks are only
+        approximately commensurate (or explicitly incommensurate), so forcing a
+        strict periodicity pass/fail on the merged stack would be unphysical.
+        The validation strategy is therefore:
+        1) strict periodicity on each source monolayer,
+        2) shift/layer-placement consistency on the merged heterostructure.
     """
-    import math as _math
 
     if not sheet_configs:
         raise ValueError("At least one [2D-*] section is required.")
@@ -1593,24 +1912,116 @@ def build_hetero_stack(
         }]
 
     # -----------------------------------------------------------------------
-    # 1. Build one monolayer per material (matched to first material's x/y)
+    # 0. Lattice matching — AA only
+    #
+    # AA stacking seeks the most commensurate configuration: Zur-McGill finds
+    # the smallest supercell where both materials can share a common cell with
+    # minimal strain, and the resulting rotation is applied to material B.
+    #
+    # AB stacking seeks the most incommensurate configuration.  Different
+    # materials inherently have different lattice constants; as long as no
+    # matching rotation is applied the interface is already incommensurate.
+    # No lattice-matching step is needed or desired for AB.
     # -----------------------------------------------------------------------
-    base_x: Optional[float] = None
-    base_y: Optional[float] = None
+    _zm_match = None
+    rotation_angle_deg = 0.0
+    _use_aa_matching = stacking.upper() == 'AA'
+
+    if _use_aa_matching and len(sheet_configs) >= 2:
+        try:
+            from ..core.lattice_matching import (  # pylint: disable=import-outside-toplevel
+                find_coincidence_lattice_from_cif,
+                rotation_angle_from_match,
+            )
+            _zm_match = find_coincidence_lattice_from_cif(
+                cif_a=sheet_configs[0].cif_path,
+                cif_b=sheet_configs[1].cif_path,
+                strain_tol=0.05,
+                max_supercell=10,
+            )
+            if _zm_match is not None:
+                rotation_angle_deg = rotation_angle_from_match(_zm_match)
+                logger.info(
+                    "[hetero] Zur-McGill (AA): M_A=%s M_B=%s area=%.1f Å² "
+                    "mean_strain=%.3f rotation=%.2f°",
+                    _zm_match.matrix_a.tolist(), _zm_match.matrix_b.tolist(),
+                    _zm_match.area, _zm_match.mean_strain, rotation_angle_deg,
+                )
+        except (ImportError, RuntimeError, ValueError, OSError) as exc:
+            logger.debug("[hetero] AA lattice matching skipped: %s", exc)
+
+    def _unit_ortho_dims(cif_path: str) -> Tuple[float, float]:
+        """Estimate atomsk-orthogonalised unit cell x/y from CIF data.
+
+        For hexagonal/trigonal systems atomsk produces a rectangular cell with
+        dimensions (a, a√3).  For all other systems it uses (a, b).
+        """
+        try:
+            _d = cifread(cif_path)
+            _a = float(_d['lat_a'])
+            _sys = str(_d.get('lattice_system_2d', 'hexagonal')).lower()
+            if 'hex' in _sys or 'trig' in _sys:
+                return _a, _a * _math.sqrt(3)
+            return _a, float(_d.get('lat_b', _a))
+        except (OSError, KeyError, ValueError):
+            return 3.16, 3.16 * _math.sqrt(3)  # safe fallback
+
+    # Compute per-material target (x, y) sizes.
+    #
+    # AA: Zur-McGill HNF diagonals scale each material's repeat counts so both
+    #   occupy the same physical area with minimal strain.
+    # AB: All materials are built at the first material's config dimensions.
+    #   No alignment is applied; natural lattice-constant differences between
+    #   the materials produce the incommensurate interface.
+    # Fallback: same as AB.
+    _target_sizes: List[Tuple[float, float]] = []
+    _cfg0 = sheet_configs[0]
+    _ref_x = float(_cfg0.x[0] if isinstance(_cfg0.x, list) else _cfg0.x)
+    _ref_y = float(_cfg0.y[0] if isinstance(_cfg0.y, list) else _cfg0.y)
+
+    if _zm_match is not None and len(sheet_configs) == 2:
+        # AA: use Zur-McGill HNF diagonals for both x and y
+        _matrices = [_zm_match.matrix_a, _zm_match.matrix_b]
+        for _k, _cfg in enumerate(sheet_configs):
+            _mat = _matrices[_k]
+            _na_x = max(1, int(_mat[0, 0]))
+            _na_y = max(1, int(_mat[1, 1]))
+            _ux, _uy = _unit_ortho_dims(_cfg.cif_path)
+            _kx = max(1, round(_ref_x / (_na_x * _ux)))
+            _ky = max(1, round(_ref_y / (_na_y * _uy)))
+            _target_sizes.append((_kx * _na_x * _ux, _ky * _na_y * _uy))
+            logger.info(
+                "[hetero] %s AA target: %.2f × %.2f Å (%d×%d ortho cells)",
+                _cfg.mat, _kx * _na_x * _ux, _ky * _na_y * _uy,
+                _kx * _na_x, _ky * _na_y,
+            )
+    else:
+        # AB or no match: use the first material's config dimensions for all
+        _target_sizes = [(_ref_x, _ref_y)] * len(sheet_configs)
+
+    # -----------------------------------------------------------------------
+    # 1. Build one monolayer per material at its Zur-McGill-derived target size
+    # -----------------------------------------------------------------------
     # list of (mono_path, dims, pot_counts, total_pot_types)
     monolayers: List[Tuple[Path, Dict[str, float], Dict[str, int], int]] = []
 
     for idx, cfg in enumerate(sheet_configs):
-        work_cfg = cfg if base_x is None else cfg.model_copy(update={'x': base_x, 'y': base_y})
+        _tx, _ty = _target_sizes[idx]
+        work_cfg = cfg.model_copy(update={'x': _tx, 'y': _ty})
         mono_path, dims, pot_counts, total_pot_types, _sc_dims = build_monolayer(work_cfg, atomsk)
+
+        try:
+            cif_data = cifread(cfg.cif_path)
+            lattice_system = str(cif_data.get('lattice_system_2d', 'unknown'))
+            sg_symbol = str(cif_data.get('space_group_symbol', 'unknown'))
+        except (OSError, KeyError, ValueError):
+            lattice_system = 'unknown'
+            sg_symbol = 'unknown'
+        logger.info("[lattice] %s: lattice=%s spacegroup=%s", cfg.mat, lattice_system, sg_symbol)
 
         stable_mono = build_dir / f"{work_cfg.mat}_mono.lmp"
         shutil.copy(mono_path, stable_mono)
         mono_path.unlink(missing_ok=True)
-
-        if base_x is None:
-            base_x = float(dims['xhi']) - float(dims['xlo'])
-            base_y = float(dims['yhi']) - float(dims['ylo'])
 
         monolayers.append((stable_mono, {k: float(v) for k, v in dims.items()}, pot_counts, total_pot_types))
 
@@ -1629,41 +2040,25 @@ def build_hetero_stack(
     ]
 
     # -----------------------------------------------------------------------
-    # 4. Zur-McGill rotation (applied to materials 2..N when significant)
+    # 4. Rotation (AA only)
+    #
+    # For AA stacking the Zur-McGill rotation aligns material B to the common
+    # commensurate cell.  For AB stacking no rotation is applied: the two
+    # materials are kept in their natural orientation so that the x-direction
+    # remains incommensurate.
     # -----------------------------------------------------------------------
-    rotation_angle_deg = 0.0
-    try:
-        from ..core.lattice_matching import (  # pylint: disable=import-outside-toplevel
-            find_coincidence_lattice_from_cif,
-            rotation_angle_from_match,
-        )
-        match = find_coincidence_lattice_from_cif(
-            cif_a=sheet_configs[0].cif_path,
-            cif_b=sheet_configs[1].cif_path,
-            strain_tol=0.05,
-            max_supercell=10,
-        )
-        if match is not None:
-            rotation_angle_deg = rotation_angle_from_match(match)
-            logger.info(
-                "[hetero] Zur-McGill: area=%.1f Å², mean_strain=%.3f, rotation=%.2f°",
-                match.area, match.mean_strain, rotation_angle_deg,
-            )
-    except (ImportError, RuntimeError, ValueError, OSError) as exc:
-        logger.debug("[hetero] Lattice matching skipped: %s", exc)
-
     _ROTATION_THRESHOLD_DEG = 0.5
-    if abs(rotation_angle_deg) > _ROTATION_THRESHOLD_DEG:
+    if _use_aa_matching and abs(rotation_angle_deg) > _ROTATION_THRESHOLD_DEG:
         for k in range(1, len(monolayers)):
             old_path, dims_k, pc_k, tp_k = monolayers[k]
             rotated = _rotate_monolayer(old_path, rotation_angle_deg, build_dir)
             if rotated != old_path:
                 old_path.unlink(missing_ok=True)
             monolayers[k] = (rotated, dims_k, pc_k, tp_k)
-            logger.info("[hetero] Rotated %s by %.2f°", sheet_configs[k].mat, rotation_angle_deg)
+            logger.info("[hetero] Rotated %s by %.2f° (AA commensurate)", sheet_configs[k].mat, rotation_angle_deg)
 
     # -----------------------------------------------------------------------
-    # 5. Hod RI scan for the A→B interface shift
+    # 5. RI scan for the A→B interface shift, applied to interface material
     # -----------------------------------------------------------------------
     ab_shift = _scan_hetero_registry_shift(
         monolayers[0][0],
@@ -1671,6 +2066,62 @@ def build_hetero_stack(
         monolayers[0][1],
         stacking,
     )
+    
+    logger.debug("[hetero] ab_shift computed: (%.3f, %.3f), stacking=%s, len(monolayers)=%d",
+        float(ab_shift[0]), float(ab_shift[1]), stacking, len(monolayers))
+    
+    # Pre-apply RI shift to the interface material's monolayer so that
+    # centering in finite-sheet mode doesn't interfere with registry physics.
+    if len(monolayers) > 1 and (abs(float(ab_shift[0])) > 1e-8 or abs(float(ab_shift[1])) > 1e-8):
+        logger.info("[hetero] Applying RI shift condition met: ab_shift=(%.3f, %.3f)",
+                    float(ab_shift[0]), float(ab_shift[1]))
+        old_path = monolayers[1][0]
+        shifted_path = old_path.parent / f"{old_path.stem}_ri_shifted{old_path.suffix}"
+        
+        # Read, shift, and write interface material
+        def shift_monolayer_coords(src: Path, dst: Path, shift_x: float, shift_y: float) -> None:
+            """Apply in-plane shift to monolayer atom coordinates."""
+            with open(src, 'r', encoding='utf-8') as f:
+                lines = f.readlines()
+            
+            output = []
+            in_atoms = False
+            for line in lines:
+                if line.startswith('Atoms'):
+                    in_atoms = True
+                    output.append(line)
+                elif in_atoms:
+                    if any(line.startswith(s) for s in ['Bonds', 'Velocities', 'Ellipsoids', 'Masses']) and line.strip():
+                        in_atoms = False
+                        output.append(line)
+                    else:
+                        # Shift x, y coordinates
+                        parts = line.split()
+                        if len(parts) >= 5:
+                            try:
+                                parts[2] = str(float(parts[2]) + shift_x)
+                                parts[3] = str(float(parts[3]) + shift_y)
+                                output.append(' '.join(parts) + '\n')
+                            except (ValueError, IndexError):
+                                output.append(line)
+                        else:
+                            output.append(line)
+                else:
+                    output.append(line)
+            
+            with open(dst, 'w', encoding='utf-8') as f:
+                f.writelines(output)
+        
+        shift_monolayer_coords(old_path, shifted_path, float(ab_shift[0]), float(ab_shift[1]))
+        monolayers[1] = (shifted_path, monolayers[1][1], monolayers[1][2], monolayers[1][3])
+        logger.info(
+            "[hetero] Pre-applied RI shift (%.3f, %.3f) Å to %s monolayer",
+            float(ab_shift[0]),
+            float(ab_shift[1]),
+            sheet_configs[1].mat,
+        )
+    else:
+        logger.debug("[hetero] RI shift NOT applied: condition failed or ab_shift is zero")
 
     # -----------------------------------------------------------------------
     # 6. Layer sequence
@@ -1704,6 +2155,33 @@ def build_hetero_stack(
         for m in monolayers
     ]
 
+    # Inherent XY centres of each monolayer; used to compute exact shift anchors
+    # in Cartesian coordinates instead of chaining relative offsets.
+    mono_centers_xy: List[Tuple[float, float]] = []
+    mono_extents_xy: List[Tuple[float, float, float, float]] = []
+    _ref_ext = _get_lmp_atom_extents(monolayers[0][0])
+    _ref_cx = 0.5 * (_ref_ext['xlo'] + _ref_ext['xhi'])
+    _ref_cy = 0.5 * (_ref_ext['ylo'] + _ref_ext['yhi'])
+    for mono_path, _dims_m, _pc_m, _tp_m in monolayers:
+        _ext = _get_lmp_atom_extents(mono_path)
+        _cx = 0.5 * (_ext['xlo'] + _ext['xhi'])
+        _cy = 0.5 * (_ext['ylo'] + _ext['yhi'])
+        mono_centers_xy.append((_cx, _cy))
+        mono_extents_xy.append((_ext['xlo'], _ext['xhi'], _ext['ylo'], _ext['yhi']))
+
+    if match_xy_to_first:
+        for _m_idx, (_cx, _cy) in enumerate(mono_centers_xy):
+            dx = _ref_cx - _cx
+            dy = _ref_cy - _cy
+            # Only log centering for materials other than the first in finite-sheet mode.
+            # The first material is the reference; others are centered to previous material's footprint.
+            if _m_idx > 0 and (abs(dx) > 1e-8 or abs(dy) > 1e-8):
+                logger.info(
+                    "[hetero] Interface %s monolayer shifted by RI; "
+                    "will be centered over previous layer footprint",
+                    sheet_configs[_m_idx].mat,
+                )
+
     # Within-material AB shifts
     within_mat_shifts: List[List[Tuple[float, float]]] = []
     for mat_idx, cfg in enumerate(sheet_configs):
@@ -1730,6 +2208,9 @@ def build_hetero_stack(
     layer_within_mat_count: List[int] = [0] * len(sheet_configs)
     layers_for_template: List[Dict[str, Any]] = []
 
+    material_anchor_shift: List[Optional[Tuple[float, float]]] = [None] * len(sheet_configs)
+    placed_layer_centers_xy: List[Tuple[float, float]] = []
+    material_footprint_bounds: List[Optional[Tuple[float, float, float, float]]] = [None] * len(sheet_configs)
     for seq_idx, (mat_idx, layer_k) in enumerate(layer_sequence):
         if seq_idx == 0:
             target_z = 0.0
@@ -1743,21 +2224,71 @@ def build_hetero_stack(
 
         # In-plane shift for this layer
         count_so_far = layer_within_mat_count[mat_idx]
-        if seq_idx == 0:
-            shift_x, shift_y = 0.0, 0.0
-        elif layer_sequence[seq_idx - 1][0] != mat_idx:
-            # First layer of a different material: use RI shift
-            shift_x, shift_y = float(ab_shift[0]), float(ab_shift[1])
+        mat_shifts = within_mat_shifts[mat_idx]
+        k = count_so_far
+        this_s = mat_shifts[k] if k < len(mat_shifts) else (0.0, 0.0)
+
+        # In finite-sheet mode, don't apply within-material shifts at material
+        # interfaces; only centering matters.
+        if match_xy_to_first and material_anchor_shift[mat_idx] is None and seq_idx > 0:
+            this_s = (0.0, 0.0)
+        mono_cx, mono_cy = mono_centers_xy[mat_idx]
+
+        if material_anchor_shift[mat_idx] is None:
+            # First occurrence of this material in the global sequence.
+            if seq_idx == 0:
+                # Bottom layer: center to reference.
+                desired_cx, desired_cy = mono_centers_xy[0]
+            else:
+                # Interface layer (new material).
+                if match_xy_to_first:
+                    # Finite-sheet mode: center interface material to the REFERENCE center
+                    # (same as bottom material), preserving RI registry within the interface.
+                    desired_cx, desired_cy = mono_centers_xy[0]
+                else:
+                    # Periodic mode: use previous layer's center (no extra shift needed;
+                    # RI is already in the monolayer).
+                    prev_cx, prev_cy = placed_layer_centers_xy[-1]
+                    desired_cx, desired_cy = prev_cx, prev_cy
+            anchor_x = desired_cx - mono_cx
+            anchor_y = desired_cy - mono_cy
+            material_anchor_shift[mat_idx] = (anchor_x, anchor_y)
+
+        anchor_x, anchor_y = material_anchor_shift[mat_idx] or (0.0, 0.0)
+        shift_x = anchor_x + float(this_s[0])
+        shift_y = anchor_y + float(this_s[1])
+        placed_layer_centers_xy.append((mono_cx + shift_x, mono_cy + shift_y))
+
+        # Track material-specific footprint bounds for finite-sheet centering.
+        ex_xlo, ex_xhi, ex_ylo, ex_yhi = mono_extents_xy[mat_idx]
+        lx0 = float(ex_xlo) + shift_x
+        lx1 = float(ex_xhi) + shift_x
+        ly0 = float(ex_ylo) + shift_y
+        ly1 = float(ex_yhi) + shift_y
+        mat_bounds = material_footprint_bounds[mat_idx]
+        if mat_bounds is None:
+            material_footprint_bounds[mat_idx] = (lx0, lx1, ly0, ly1)
         else:
-            # Same material — incremental AB shift
-            mat_shifts = within_mat_shifts[mat_idx]
-            k = count_so_far
-            this_s = mat_shifts[k] if k < len(mat_shifts) else (0.0, 0.0)
-            prev_s = mat_shifts[k - 1] if k > 0 else (0.0, 0.0)
-            shift_x = this_s[0] - prev_s[0]
-            shift_y = this_s[1] - prev_s[1]
+            px_min, px_max, py_min, py_max = mat_bounds
+            material_footprint_bounds[mat_idx] = (
+                min(px_min, lx0),
+                max(px_max, lx1),
+                min(py_min, ly0),
+                max(py_max, ly1),
+            )
 
         z_shift_lammps = target_z - inherent_z[mat_idx]
+
+        if match_xy_to_first:
+            logger.info(
+                "[hetero] layer placement: %s L%d shift=(%.3f, %.3f) center=(%.3f, %.3f)",
+                sheet_configs[mat_idx].mat,
+                layer_k,
+                shift_x,
+                shift_y,
+                mono_cx + shift_x,
+                mono_cy + shift_y,
+            )
 
         layers_for_template.append({
             'material': sheet_configs[mat_idx].mat,
@@ -1842,6 +2373,7 @@ def build_hetero_stack(
             if c.strip() and not c.strip().startswith('#')
         ]
         run_lammps_commands(commands)
+        _strip_pair_coeff_sections(output_path)
     finally:
         pot_file.unlink(missing_ok=True)
 
@@ -1849,6 +2381,22 @@ def build_hetero_stack(
     # 10. Build output layer_specs (one entry per physical layer)
     # -----------------------------------------------------------------------
     out_dims = get_model_dimensions(output_path)
+    out_dims_typed: Dict[str, float] = {k: float(v) for k, v in out_dims.items()}
+
+    logger.info(
+        "[periodicity-check] %s: skipped for merged heterostructure (incommensurate/interfacial stacking)",
+        output_path.stem,
+    )
+
+    _verify_hetero_layer_shift_application(
+        material_names=[str(layer['material']) for layer in layers_for_template],
+        source_layer_paths=[Path(str(layer['path'])) for layer in layers_for_template],
+        stacked_path=output_path,
+        dims=out_dims_typed,
+        layer_shifts_x=[float(layer['shift_x']) for layer in layers_for_template],
+        layer_shifts_y=[float(layer['shift_y']) for layer in layers_for_template],
+    )
+
     layer_specs: List[Dict[str, Any]] = []
     for seq_idx, (mat_idx, layer_k) in enumerate(layer_sequence, start=1):
         cfg = sheet_configs[mat_idx]
@@ -1862,7 +2410,6 @@ def build_hetero_stack(
             'source_layer': layer_k,
         })
 
-    out_dims_typed: Dict[str, float] = {k: float(v) for k, v in out_dims.items()}
     logger.info(
         "[hetero] Built %s → %s (%d types, %d total layers)",
         " + ".join(cfg.mat for cfg in sheet_configs),
@@ -1954,6 +2501,7 @@ def _run_merge_hetero(
                 if c.strip() and not c.strip().startswith('#')]
     try:
         run_lammps_commands(commands)
+        _strip_pair_coeff_sections(output_path)
     finally:
         pot_file.unlink(missing_ok=True)
 
@@ -2017,6 +2565,7 @@ def build_multimaterial_stack(
             settings=settings,
             stacking_order=stacking_order,
             stacking=stacking,
+            match_xy_to_first=match_xy_to_first,
         )
 
     # Single material: use original stacking logic

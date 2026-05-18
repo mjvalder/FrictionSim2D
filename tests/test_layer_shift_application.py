@@ -6,7 +6,11 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from src.builders.components import _verify_layer_shift_application, stack_multilayer_sheet
+from src.builders.components import (
+    _verify_hetero_layer_shift_application,
+    _verify_layer_shift_application,
+    stack_multilayer_sheet,
+)
 
 
 def _write_lammps_charge_file(
@@ -232,6 +236,130 @@ def test_verify_layer_shift_application_ignores_layer_type_renumbering(
     assert success is True
     assert "renumbered_types_mat" in captured
     assert "shift=successful" in captured
+
+
+def test_verify_hetero_layer_shift_application_passes(tmp_path: Path, caplog) -> None:
+    src_a = tmp_path / "src_a.lmp"
+    src_b = tmp_path / "src_b.lmp"
+    stacked = tmp_path / "hetero_ok.lmp"
+
+    caplog.set_level(logging.INFO, logger="src.builders.components")
+
+    _write_lammps_charge_file(
+        src_a,
+        xhi=2.0,
+        yhi=2.0,
+        atoms=[
+            (1, 1, 0.25, 0.25, 0.0),
+            (2, 1, 0.75, 0.25, 0.0),
+        ],
+        atom_style="atomic",
+        with_images=True,
+    )
+    _write_lammps_charge_file(
+        src_b,
+        xhi=2.0,
+        yhi=2.0,
+        atoms=[
+            (1, 1, 0.20, 0.30, 0.0),
+            (2, 1, 0.60, 0.30, 0.0),
+            (3, 1, 1.00, 0.30, 0.0),
+        ],
+        atom_style="atomic",
+        with_images=True,
+    )
+    _write_lammps_charge_file(
+        stacked,
+        xhi=2.0,
+        yhi=2.0,
+        atoms=[
+            (1, 1, 0.25, 0.25, 0.00),
+            (2, 1, 0.75, 0.25, 0.00),
+            (3, 1, 0.70, 0.80, 1.00),
+            (4, 1, 1.10, 0.80, 1.00),
+            (5, 1, 1.50, 0.80, 1.00),
+        ],
+        atom_style="atomic",
+        with_images=True,
+    )
+
+    success = _verify_hetero_layer_shift_application(
+        material_names=["A", "B"],
+        source_layer_paths=[src_a, src_b],
+        stacked_path=stacked,
+        dims={'xlo': 0.0, 'xhi': 2.0, 'ylo': 0.0, 'yhi': 2.0},
+        layer_shifts_x=[0.0, 0.5],
+        layer_shifts_y=[0.0, 0.5],
+    )
+
+    captured = caplog.text
+    assert success is True
+    assert "lattice=hetero" in captured
+    assert "shift=successful" in captured
+
+
+def test_verify_hetero_layer_shift_application_fails_when_unshifted(
+    tmp_path: Path,
+    caplog,
+) -> None:
+    src_a = tmp_path / "src_a_bad.lmp"
+    src_b = tmp_path / "src_b_bad.lmp"
+    stacked = tmp_path / "hetero_bad.lmp"
+
+    caplog.set_level(logging.WARNING, logger="src.builders.components")
+
+    _write_lammps_charge_file(
+        src_a,
+        xhi=2.0,
+        yhi=2.0,
+        atoms=[
+            (1, 1, 0.25, 0.25, 0.0),
+            (2, 1, 0.75, 0.25, 0.0),
+        ],
+        atom_style="atomic",
+        with_images=True,
+    )
+    _write_lammps_charge_file(
+        src_b,
+        xhi=2.0,
+        yhi=2.0,
+        atoms=[
+            (1, 1, 0.20, 0.30, 0.0),
+            (2, 1, 0.60, 0.30, 0.0),
+            (3, 1, 1.00, 0.30, 0.0),
+        ],
+        atom_style="atomic",
+        with_images=True,
+    )
+    # Second layer is intentionally not shifted.
+    _write_lammps_charge_file(
+        stacked,
+        xhi=2.0,
+        yhi=2.0,
+        atoms=[
+            (1, 1, 0.25, 0.25, 0.00),
+            (2, 1, 0.75, 0.25, 0.00),
+            (3, 1, 0.20, 0.30, 1.00),
+            (4, 1, 0.60, 0.30, 1.00),
+            (5, 1, 1.00, 0.30, 1.00),
+        ],
+        atom_style="atomic",
+        with_images=True,
+    )
+
+    success = _verify_hetero_layer_shift_application(
+        material_names=["A", "B"],
+        source_layer_paths=[src_a, src_b],
+        stacked_path=stacked,
+        dims={'xlo': 0.0, 'xhi': 2.0, 'ylo': 0.0, 'yhi': 2.0},
+        layer_shifts_x=[0.0, 0.5],
+        layer_shifts_y=[0.0, 0.5],
+    )
+
+    captured = caplog.text
+    assert success is False
+    assert "lattice=hetero" in captured
+    assert "shift=failed" in captured
 
 
 class _FakeTemplate:

@@ -36,10 +36,12 @@ class AFMSimulation(SimulationBase):
         self.z_positions: Dict[int, Dict[str, float]] = {}
         self.groups: Dict[int, Dict[str, str]] = {}
         self.pm: Dict[int, PotentialManager] = {}
+        self.layer_specs: Dict[int, List[Dict[str, Any]]] = {}
         self.lat_c: Optional[float] = None
         self.sheet_dims: Dict[str, float] = {}
         self.output_dir_layer: Dict[int, Path] = {}
         self.relative_run_dir_layer: Dict[int, Path] = {}
+        self._substrate_target_dims: Optional[Dict[str, float]] = None
 
     @staticmethod
     def _normalized_pot_type(value: str) -> str:
@@ -79,13 +81,42 @@ class AFMSimulation(SimulationBase):
             if use_multi_sheet_stack:
                 stack_type = getattr(self.config.sheets[0], 'stack_type', 'AB')
                 hetero_stacking = getattr(self.config.general, 'hetero_stacking', 'grouped')
+
+                # For finite-sheet AFM, keep the sheet size exactly as requested
+                # in config and expand the substrate footprint by the configured
+                # margins to avoid periodic edge interactions.
+                use_finite = bool(getattr(self.config.general, 'finite_sheet', False))
+                if use_finite:
+                    finite_cfg = self.config.settings.finite_sheet
+                    _cfg0 = self.config.sheets[0]
+                    _sheet_x = float(_cfg0.x[0] if isinstance(_cfg0.x, list) else _cfg0.x)
+                    _sheet_y = float(_cfg0.y[0] if isinstance(_cfg0.y, list) else _cfg0.y)
+                    _sub_x = _sheet_x + 2.0 * float(finite_cfg.margin_x)
+                    _sub_y = _sheet_y + 2.0 * float(finite_cfg.margin_y)
+                    _stack_configs = self.config.sheets
+                    # Store substrate target dims; zlo/zhi filled after sheet build
+                    self._substrate_target_dims: Optional[Dict[str, float]] = {
+                        'xlo': 0.0, 'xhi': _sub_x,
+                        'ylo': 0.0, 'yhi': _sub_y,
+                        'zlo': -5.0, 'zhi': 0.0,
+                    }
+                    logger.info(
+                        "[hetero] finite_sheet: stack %.1f×%.1f Å, "
+                        "substrate %.1f×%.1f Å (margin %.1f/%.1f)",
+                        _sheet_x, _sheet_y, _sub_x, _sub_y,
+                        finite_cfg.margin_x, finite_cfg.margin_y,
+                    )
+                else:
+                    _stack_configs = self.config.sheets
+                    self._substrate_target_dims = None
+
                 sheet_path, sheet_dims, layer_specs = components.build_multimaterial_stack(
-                    sheet_configs=self.config.sheets,
+                    sheet_configs=_stack_configs,
                     atomsk=self.atomsk,
                     build_dir=build_dir,
                     settings=self.config.settings,
                     stacking=stack_type,
-                    match_xy_to_first=True,
+                    match_xy_to_first=use_finite,
                     stacking_order=hetero_stacking,
                 )
                 lat_c = float(layer_specs[0]['lat_c']) if layer_specs else self.config.settings.geometry.lat_c_default
@@ -152,8 +183,9 @@ class AFMSimulation(SimulationBase):
         )
         logger.debug("Built tip: %s", tip_path.name)
 
+        _sub_dims = getattr(self, '_substrate_target_dims', None) or self.sheet_dims
         sub_path = components.build_substrate(
-            self.config.sub, self.atomsk, build_dir, self.sheet_dims,
+            self.config.sub, self.atomsk, build_dir, _sub_dims,
             settings=self.config.settings
         )
         logger.debug("Built substrate: %s", sub_path.name)
