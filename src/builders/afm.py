@@ -112,7 +112,6 @@ class AFMSimulation(SimulationBase):
 
                 sheet_path, sheet_dims, layer_specs = components.build_multimaterial_stack(
                     sheet_configs=_stack_configs,
-                    atomsk=self.atomsk,
                     build_dir=build_dir,
                     settings=self.config.settings,
                     stacking=stack_type,
@@ -124,7 +123,7 @@ class AFMSimulation(SimulationBase):
             else:
                 stacking_type = getattr(self.config.sheet, 'stack_type', 'AB')
                 sheet_path, sheet_dims, lat_c = components.build_sheet(
-                    self.config.sheet, self.atomsk, build_dir,
+                    self.config.sheet, build_dir,
                     stack_if_multi=True, settings=self.config.settings,
                     n_layers_override=n_layers, stacking_type=stacking_type
                 )
@@ -179,13 +178,13 @@ class AFMSimulation(SimulationBase):
             Tuple of (tip_path, tip_radius, sub_path).
         """
         tip_path, tip_radius = components.build_tip(
-            self.config.tip, self.atomsk, build_dir, self.config.settings
+            self.config.tip, build_dir, self.config.settings
         )
         logger.debug("Built tip: %s", tip_path.name)
 
         _sub_dims = getattr(self, '_substrate_target_dims', None) or self.sheet_dims
         sub_path = components.build_substrate(
-            self.config.sub, self.atomsk, build_dir, _sub_dims,
+            self.config.sub, build_dir, self.sheet_dims,
             settings=self.config.settings
         )
         logger.debug("Built substrate: %s", sub_path.name)

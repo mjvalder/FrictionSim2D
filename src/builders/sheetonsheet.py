@@ -12,7 +12,7 @@ Constraint modes control interlayer bonding and ghost interactions:
     - com_spring: COM spring between top 2 layers, ghost LJ for non-adjacent
         layers, no constraints on bottom layers.
     - none: No bonds or springs, real LJ for all layer pairs.
-""" 
+"""
 
 import logging
 from pathlib import Path
