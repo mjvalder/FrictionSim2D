@@ -50,6 +50,7 @@ class FrictionWorkChain(WorkChain):
         """Define the WorkChain specification."""
         super_cls = cast(Any, super())
         super_cls.define(spec)
+        spec = cast(Any, spec)
 
         # Inputs
         spec.input(

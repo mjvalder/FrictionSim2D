@@ -63,7 +63,10 @@ class FrictionSimulationSetData(Data):
         # Always sync to the native db_dbnode.label column (mutable even when
         # stored) so it is visible in DBeaver and ``verdi node list``.
         from aiida.orm import Node as _Node  # pylint: disable=import-outside-toplevel
-        _Node.label.fset(self, cleaned)
+        label_setter = _Node.label.fset
+        if label_setter is None:
+            raise AttributeError("Node.label setter is unavailable")
+        label_setter(self, cleaned)
 
     @property
     def simulation_type(self) -> str:
@@ -91,7 +94,10 @@ class FrictionSimulationSetData(Data):
         if not self.is_stored:
             self.base.attributes.set('description', text)
         from aiida.orm import Node as _Node  # pylint: disable=import-outside-toplevel
-        _Node.description.fset(self, text)
+        description_setter = _Node.description.fset
+        if description_setter is None:
+            raise AttributeError("Node.description setter is unavailable")
+        description_setter(self, text)
 
     @property
     def run_folder(self) -> str:

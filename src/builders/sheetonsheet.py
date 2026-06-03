@@ -41,8 +41,12 @@ class SheetOnSheetSimulation(SimulationBase):
         - Layer N: Driven top layer (rigid body)
     """
 
-    def __init__(self, config: SheetOnSheetSimulationConfig, output_dir: str,
-                 config_path: Optional[str] = None):
+    def __init__(
+        self,
+        config: SheetOnSheetSimulationConfig,
+        output_dir: str | Path,
+        config_path: Optional[str | Path] = None,
+    ):
         super().__init__(config, output_dir, config_path=config_path)
         self.config: SheetOnSheetSimulationConfig = config
         self.structure_paths: Dict[str, Path] = {}
@@ -108,6 +112,7 @@ class SheetOnSheetSimulation(SimulationBase):
             )
 
         logger.info("Starting Sheet-vs-Sheet Build (%d-layer model)...", n_layers)
+        logger.warning("[checkpoint] sheetonsheet.build: start")
         self._create_directories()
 
         build_dir = self.output_dir / "build"
@@ -136,22 +141,22 @@ class SheetOnSheetSimulation(SimulationBase):
 
             bottom_path, bottom_dims, lat_c_bottom = components.build_sheet(
                 bottom_cfg_eff,
-                self.atomsk,
                 build_dir,
                 stack_if_multi=True,
                 settings=self.config.settings,
                 n_layers_override=n_bot,
                 stacking_type=getattr(bottom_cfg_eff, 'stack_type', 'AB'),
             )
+            logger.warning("[checkpoint] sheetonsheet.build: bottom sheet built")
             top_path, top_dims, lat_c_top = components.build_sheet(
                 top_cfg,
-                self.atomsk,
                 build_dir,
                 stack_if_multi=True,
                 settings=self.config.settings,
                 n_layers_override=n_top,
                 stacking_type=getattr(top_cfg, 'stack_type', 'AB'),
             )
+            logger.warning("[checkpoint] sheetonsheet.build: top sheet built")
 
             n_types_bottom = count_total_types_for_config(bottom_cfg_eff, n_bot)
             n_types_top = count_total_types_for_config(top_cfg, n_top)
@@ -171,6 +176,7 @@ class SheetOnSheetSimulation(SimulationBase):
             z_interface = (n_bot - 1) * lat_c_bottom + lat_c_top
 
             merged_path = build_dir / f"sheetonsheet_{bottom_cfg_eff.mat}_{top_cfg.mat}_{n_bot}_{n_top}.lmp"
+            logger.warning("[checkpoint] sheetonsheet.build: merging layers")
             run_merge_hetero(
                 bottom_path=bottom_path,
                 top_path=top_path,
@@ -184,6 +190,7 @@ class SheetOnSheetSimulation(SimulationBase):
                 atom_style='atomic',
                 settings=self.config.settings,
             )
+            logger.warning("[checkpoint] sheetonsheet.build: merge complete")
 
             self.structure_paths['sheet'] = merged_path
             self.sheet_dims = bottom_dims
@@ -221,11 +228,12 @@ class SheetOnSheetSimulation(SimulationBase):
             logger.info("Building %d-layer sheet stack...", n_layers)
             stacking_type = getattr(self.config.sheet, 'stack_type', 'AB')
             sheet_path, dims, lat_c = components.build_sheet(
-                self.config.sheet, self.atomsk, build_dir,
+                self.config.sheet, build_dir,
                 stack_if_multi=True, settings=self.config.settings,
                 n_layers_override=n_layers, use_pair_bonding=use_pair_bonding,
                 stacking_type=stacking_type
             )
+            logger.warning("[checkpoint] sheetonsheet.build: single-sheet stack built")
             self.structure_paths['sheet'] = sheet_path
             self.sheet_dims = dims
             self.lat_c = lat_c
@@ -241,6 +249,7 @@ class SheetOnSheetSimulation(SimulationBase):
         self.write_inputs()
         self._generate_hpc_scripts()
         logger.info("Build complete.")
+        logger.warning("[checkpoint] sheetonsheet.build: done")
 
     def _get_hpc_job_name(self) -> str:
         """Get sheet-on-sheet specific job name."""

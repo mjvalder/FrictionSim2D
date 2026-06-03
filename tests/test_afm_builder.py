@@ -266,3 +266,32 @@ def test_afm_scan_angle_force_accepts_multiple_targets(tmp_path: Path) -> None:
     assert "variable        scan_angle_force index 10.0 30.0" in slide_script
     assert "abs(v_find-v_scan_angle_force) < 1.0e-12" in slide_script
     assert "then \"next scan_angle_force\"" in slide_script
+
+
+    def test_afm_tip_xy_override_is_rendered_in_system_init(tmp_path: Path) -> None:
+        """Explicit tip_x/tip_y should override center placement in system.in."""
+        config = _make_afm_config(tmp_path, layers=[1])
+        config.general.tip_x = 12.5
+        config.general.tip_y = 77.5
+
+        builder = AFMSimulation(config, output_dir=str(tmp_path / "out"))
+        _prepare_builder_for_slide_write(builder, tmp_path)
+        system_path = tmp_path / "out" / "L1" / "lammps" / "system.in"
+        system_script = system_path.read_text(encoding="utf-8")
+
+        assert "read_data       out/build/tip.lmp add append shift 12.5 77.5 40.0" in system_script
+
+
+    def test_afm_tip_xy_offsets_are_applied(tmp_path: Path) -> None:
+        """tip_x_offset/tip_y_offset should shift the default center placement."""
+        config = _make_afm_config(tmp_path, layers=[1])
+        config.general.tip_x_offset = -10.0
+        config.general.tip_y_offset = 5.0
+
+        builder = AFMSimulation(config, output_dir=str(tmp_path / "out"))
+        _prepare_builder_for_slide_write(builder, tmp_path)
+        system_path = tmp_path / "out" / "L1" / "lammps" / "system.in"
+        system_script = system_path.read_text(encoding="utf-8")
+
+        # Default center is (50, 50) from _prepare_builder_for_slide_write fixture state.
+        assert "read_data       out/build/tip.lmp add append shift 40.0 55.0 40.0" in system_script

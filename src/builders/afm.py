@@ -26,8 +26,12 @@ class AFMSimulation(SimulationBase):
     builds common components once and iterates over layer counts.
     """
 
-    def __init__(self, config: AFMSimulationConfig, output_dir: str,
-                    config_path: Optional[str] = None):
+    def __init__(
+        self,
+        config: AFMSimulationConfig,
+        output_dir: str | Path,
+        config_path: Optional[str | Path] = None,
+    ):
         super().__init__(config, output_dir, config_path=config_path)
         self.config: AFMSimulationConfig = config
         self.sheet_paths: Dict[int, Path] = {}
@@ -54,6 +58,7 @@ class AFMSimulation(SimulationBase):
         If config.sheet.layers is a list, iterates over layer counts.
         """
         logger.debug("Starting AFM Simulation Build...")
+        logger.warning("[checkpoint] afm.build: start")
 
         build_dir = self.output_dir / "build"
         build_dir.mkdir(parents=True, exist_ok=True)
@@ -73,6 +78,7 @@ class AFMSimulation(SimulationBase):
 
         for n_layers in layer_keys:
             logger.debug("--- Building for %s layer(s) ---", n_layers)
+            logger.warning("[checkpoint] afm.build: preparing layer key %s", n_layers)
 
             self.output_dir_layer[n_layers] = self.output_dir / f"L{n_layers}"
             self.relative_run_dir_layer[n_layers] = self.relative_run_dir / f"L{n_layers}"
@@ -114,10 +120,12 @@ class AFMSimulation(SimulationBase):
                     sheet_configs=_stack_configs,
                     build_dir=build_dir,
                     settings=self.config.settings,
+                    atomsk=self.atomsk,
                     stacking=stack_type,
                     match_xy_to_first=use_finite,
                     stacking_order=hetero_stacking,
                 )
+                logger.warning("[checkpoint] afm.build: multimaterial stack built for %s layer(s)", n_layers)
                 lat_c = float(layer_specs[0]['lat_c']) if layer_specs else self.config.settings.geometry.lat_c_default
                 self.layer_specs[n_layers] = layer_specs
             else:
@@ -127,6 +135,7 @@ class AFMSimulation(SimulationBase):
                     stack_if_multi=True, settings=self.config.settings,
                     n_layers_override=n_layers, stacking_type=stacking_type
                 )
+                logger.warning("[checkpoint] afm.build: single-material sheet built for %s layer(s)", n_layers)
                 self.layer_specs[n_layers] = [{
                     'name': 'sheet_1',
                     'config': self.config.sheet,
@@ -139,14 +148,18 @@ class AFMSimulation(SimulationBase):
                 self.sheet_dims = sheet_dims
 
         self.tip_path, tip_radius, self.sub_path = self._build_components(build_dir)
+        logger.warning("[checkpoint] afm.build: tip/substrate built")
 
         for n_layers in layer_keys:
+            logger.warning("[checkpoint] afm.build: potentials+inputs for layer %s", n_layers)
             self.pm[n_layers] = self._generate_potentials(n_layers)
             self._calculate_z_positions(n_layers, tip_radius)
             self.write_inputs(n_layers)
+            logger.warning("[checkpoint] afm.build: inputs ready for layer %s", n_layers)
 
         self._generate_hpc_scripts()
         logger.debug("Build complete for all layer configurations.")
+        logger.warning("[checkpoint] afm.build: done")
 
     def _get_hpc_job_name(self) -> str:
         """Get AFM-specific job name."""
@@ -184,7 +197,7 @@ class AFMSimulation(SimulationBase):
 
         _sub_dims = getattr(self, '_substrate_target_dims', None) or self.sheet_dims
         sub_path = components.build_substrate(
-            self.config.sub, build_dir, self.sheet_dims,
+            self.config.sub, build_dir, _sub_dims,
             settings=self.config.settings
         )
         logger.debug("Built substrate: %s", sub_path.name)
@@ -361,8 +374,18 @@ class AFMSimulation(SimulationBase):
         ylo, yhi = self.sheet_dims['ylo'], self.sheet_dims['yhi']
         zhi_box = z_positions['tip'] + 50.0
 
-        tip_x = (xlo + xhi) / 2.0
-        tip_y = (ylo + yhi) / 2.0
+        default_tip_x = (xlo + xhi) / 2.0
+        default_tip_y = (ylo + yhi) / 2.0
+        tip_x = (
+            float(self.config.general.tip_x)
+            if self.config.general.tip_x is not None
+            else default_tip_x
+        ) + float(self.config.general.tip_x_offset)
+        tip_y = (
+            float(self.config.general.tip_y)
+            if self.config.general.tip_y is not None
+            else default_tip_y
+        ) + float(self.config.general.tip_y_offset)
         tip_z = z_positions['tip']
 
         sub_natypes = len(groups['sub_types'].split())

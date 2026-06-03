@@ -31,6 +31,7 @@ from ..core.config import GlobalSettings, SheetConfig, SubstrateConfig, TipConfi
 from ..core.potential_manager import PotentialManager
 from ..core.utils import (
     cifread, get_material_path, get_model_dimensions,
+    count_atomtypes,
     renumber_atom_types, check_potential_cif_compatibility, get_num_atom_types,
     atomic2charge, charge2atom, shift_atoms_to_z_zero, get_potential_element_order
 )
@@ -57,6 +58,33 @@ def _create_lammps_instance():
     from lammps import lammps  # pylint: disable=import-outside-toplevel
 
     return lammps(cmdargs=["-log", "none", "-screen", "none", "-nocite"])
+
+
+def _require_box_dims(
+    dims: Dict[str, Optional[float]],
+    *,
+    context: str,
+) -> Dict[str, float]:
+    """Validate and narrow parsed box dimensions to floats.
+
+    Args:
+        dims: Mapping returned by get_model_dimensions.
+        context: Text included in ValueError when a key is missing.
+
+    Returns:
+        Dictionary with fully-typed float values for x/y/z bounds.
+    """
+    keys = ("xlo", "xhi", "ylo", "yhi", "zlo", "zhi")
+    missing = [k for k in keys if dims.get(k) is None]
+    if missing:
+        raise ValueError(f"Could not parse box dimensions ({missing}) from {context}")
+    out: Dict[str, float] = {}
+    for key in keys:
+        value = dims[key]
+        if value is None:
+            raise ValueError(f"Missing required box dimension '{key}' in {context}")
+        out[key] = float(value)
+    return out
 
 
 # =============================================================================
@@ -221,12 +249,9 @@ def build_flake(
         raise ValueError(f"Unknown flake shape: {shape}. Choose from: triangle, square, hexagon.")
 
     # Parse base file
-    dims = get_model_dimensions(base_lmp_path)
-    if not all(dims[k] is not None for k in ["xlo", "xhi", "ylo", "yhi", "zlo", "zhi"]):
-        raise ValueError(f"Could not parse box dimensions from {base_lmp_path}")
-
-    xlo, xhi = float(dims["xlo"]), float(dims["xhi"])
-    ylo, yhi = float(dims["ylo"]), float(dims["yhi"])
+    dims = _require_box_dims(get_model_dimensions(base_lmp_path), context=str(base_lmp_path))
+    xlo, xhi = dims["xlo"], dims["xhi"]
+    ylo, yhi = dims["ylo"], dims["yhi"]
 
     # Center for flake
     if center_xy is None:
@@ -285,8 +310,14 @@ def build_flake(
     new_id = 1
 
     for idx in selected_indices:
-        old_id = idx + 1
-        atom_lines.append(lines[atoms_start + idx])
+        raw_line = lines[atoms_start + idx]
+        parts = raw_line.strip().split()
+        if not parts or not parts[0].isdigit():
+            raise ValueError(
+                f"Malformed Atoms entry while building flake at line {atoms_start + idx + 1}: '{raw_line}'"
+            )
+        old_id = int(parts[0])
+        atom_lines.append(raw_line)
         atom_id_map[old_id] = new_id
         new_id += 1
 
@@ -326,17 +357,27 @@ def build_flake(
     # Masses section (extract from original)
     masses_section: List[str] = []
     in_masses = False
+    seen_mass_values = False
     for line in lines:
         if line.strip() == "Masses":
             in_masses = True
             masses_section.append(line)
             continue
         if in_masses:
-            if not line.strip():
+            # Keep the blank separator after "Masses".
+            if not line.strip() and not seen_mass_values:
+                masses_section.append(line)
+                continue
+
+            # End section when we hit a blank after mass values.
+            if not line.strip() and seen_mass_values:
                 masses_section.append(line)
                 break
+
             if line.strip() and line.strip()[0].isalpha():
                 break
+
+            seen_mass_values = True
             masses_section.append(line)
 
     if masses_section:
@@ -405,7 +446,6 @@ def _write_cif_as_lammps_atomic(
     masses_block += "\n"
 
     content = output_path.read_text(encoding='utf-8')
-    import re  # pylint: disable=import-outside-toplevel
     # Insert the Masses block immediately before the "Atoms" section header
     content = re.sub(
         r'(Atoms\s)',
@@ -428,7 +468,6 @@ def _orthogonalize_lammps_data(input_path: Path, output_path: Path) -> None:
         input_path: Input LAMMPS data path.
         output_path: Orthogonalized output path.
     """
-    import re as _re  # pylint: disable=import-outside-toplevel
     from ase.build import make_supercell as _make_supercell  # pylint: disable=import-outside-toplevel
 
     if output_path.exists():
@@ -436,7 +475,7 @@ def _orthogonalize_lammps_data(input_path: Path, output_path: Path) -> None:
 
     # Check whether the box is already orthogonal (no xy xz yz line with non-zero values)
     content = input_path.read_text(encoding='utf-8')
-    tilt_match = _re.search(
+    tilt_match = re.search(
         r'([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s+'
         r'([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s+'
         r'([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s+xy xz yz',
@@ -514,7 +553,7 @@ def _orthogonalize_lammps_data(input_path: Path, output_path: Path) -> None:
             masses_block += f"{idx} {mass:.6f}  # {element}\n"
         masses_block += "\n"
         out_content = output_path.read_text(encoding='utf-8')
-        out_content = _re.sub(r'(Atoms\s)', masses_block + r'\1', out_content, count=1)
+        out_content = re.sub(r'(Atoms\s)', masses_block + r'\1', out_content, count=1)
         output_path.write_text(out_content, encoding='utf-8')
 
 
@@ -692,7 +731,6 @@ def calculate_layer_shifts(
     Returns:
         List of (shift_x, shift_y) tuples per layer.
     """
-    
 
     if stacking_type.upper() == 'AA':
         return [(0.0, 0.0) for _ in range(n_layers)]
@@ -1689,6 +1727,80 @@ def _extract_lammps_group_xy(lmp, group_name: str) -> np.ndarray:
     return np.column_stack([xs[indices], ys[indices]])
 
 
+def _verify_layer_shift_application(
+    material_name: str,
+    lattice_system: str,
+    base_layer_path: Path,
+    stacked_path: Path,
+    dims: Dict[str, float],
+    layer_shifts_x: List[float],
+    layer_shifts_y: List[float],
+    tol: float = 5e-3,
+) -> bool:
+    """Verify per-layer in-plane shifts for homogeneous multi-layer stacks.
+
+    This compatibility helper validates that each layer in ``stacked_path`` is
+    a shifted copy of ``base_layer_path`` according to ``layer_shifts_x/y``.
+    Layers are identified by sorting atoms by z and slicing by base atom count.
+    """
+    n_layers = len(layer_shifts_x)
+    if n_layers == 0 or len(layer_shifts_y) != n_layers:
+        logger.warning("Layer shift check received invalid shift arrays for '%s'.", stacked_path.name)
+        logger.warning("[stack-check] %s: lattice=%s shift=unknown (invalid inputs)", material_name, lattice_system)
+        return False
+
+    base_atoms = _parse_lmp_atoms(base_layer_path)
+    stacked_atoms = _parse_lmp_atoms(stacked_path)
+    if base_atoms is None or stacked_atoms is None:
+        logger.warning("Could not parse atoms for layer shift check on '%s'.", stacked_path.name)
+        logger.warning("[stack-check] %s: lattice=%s shift=unknown (parse failed)", material_name, lattice_system)
+        return False
+
+    _base_types, base_x, base_y, _base_z = base_atoms
+    _stack_types, stack_x, stack_y, stack_z = stacked_atoms
+
+    base_count = len(base_x)
+    expected_total = base_count * n_layers
+    if base_count == 0 or len(stack_x) != expected_total:
+        logger.warning(
+            "Layer shift check atom count mismatch for '%s': expected %d, found %d.",
+            stacked_path.name,
+            expected_total,
+            len(stack_x),
+        )
+        logger.warning("[stack-check] %s: lattice=%s shift=failed", material_name, lattice_system)
+        return False
+
+    base_xy = np.column_stack([base_x, base_y])
+    sorted_idx = np.argsort(stack_z)
+
+    for layer_idx in range(n_layers):
+        start = layer_idx * base_count
+        end = start + base_count
+        idx = sorted_idx[start:end]
+        layer_xy = np.column_stack([stack_x[idx], stack_y[idx]])
+        if not _point_set_matches_expected_shift(
+            base_xy,
+            layer_xy,
+            dims,
+            layer_shifts_x[layer_idx],
+            layer_shifts_y[layer_idx],
+            tol,
+        ):
+            logger.warning(
+                "Layer shift check failed for '%s' layer %d: expected shift (%.4g, %.4g).",
+                stacked_path.name,
+                layer_idx + 1,
+                layer_shifts_x[layer_idx],
+                layer_shifts_y[layer_idx],
+            )
+            logger.warning("[stack-check] %s: lattice=%s shift=failed", material_name, lattice_system)
+            return False
+
+    logger.info("[stack-check] %s: lattice=%s shift=successful", material_name, lattice_system)
+    return True
+
+
 def _verify_hetero_layer_shift_application(
     material_names: List[str],
     source_layer_paths: List[Path],
@@ -1901,6 +2013,8 @@ def build_monolayer(
     pot_path = get_material_path(config.pot_path)
     base_path = Path(tempfile.gettempdir()) / f"{config.mat}_1_{uuid.uuid4().hex[:8]}.lmp"
 
+    logger.warning("[checkpoint] build_monolayer(%s): start", config.mat)
+
     cif_data = cifread(cif_path)
     cif_elements = cif_data['elements']
 
@@ -1927,6 +2041,7 @@ def build_monolayer(
     ortho_cell = Path(tempfile.gettempdir()) / f"{config.mat}_{uuid.uuid4().hex[:8]}_ortho.lmp"
     _orthogonalize_lammps_data(temp_unit_cell, ortho_cell)
     temp_unit_cell.unlink()
+    logger.warning("[checkpoint] build_monolayer(%s): orthogonalized", config.mat)
 
     if any(v != 1 for v in pot_counts.values()) or type_multiplier != 1:
         renumber_atom_types(ortho_cell, pot=pot_element_order)
@@ -1989,19 +2104,16 @@ def build_monolayer(
     else:
         _duplicate_lammps_data(ortho_cell, base_path, dup_x, dup_y, 1)
     ortho_cell.unlink()
+    logger.warning("[checkpoint] build_monolayer(%s): duplicated to target size", config.mat)
 
-    # Apply subtype assignment AFTER both duplications complete
-    if multiplier != 1:
-        if any(v > 1 for v in pot_counts.values()):
-            assign_position_based_subtypes(base_path, pot_counts)
-        else:
-            renumber_atom_types(base_path, pot=list(pot_counts.keys()))
+    # Type assignment is finalized before this point during renumber/duplication.
 
     dims = get_model_dimensions(base_path)
 
     shift_atoms_to_z_zero(base_path)
     dims = get_model_dimensions(base_path)
     dims_typed: Dict[str, float] = {k: cast(float, v) for k, v in dims.items()}
+    logger.warning("[checkpoint] build_monolayer(%s): before periodicity check", config.mat)
     _verify_monolayer_periodicity(base_path, dims_typed, dup_x, dup_y)
 
     if config.pot_type in ['tersoff', 'sw', 'rebo', 'airebo']:
@@ -2021,6 +2133,7 @@ def build_monolayer(
         "Built %s monolayer: %d atom types, mapping %s",
         config.mat, total_pot_types, pot_counts
     )
+    logger.warning("[checkpoint] build_monolayer(%s): done", config.mat)
 
     return base_path, dims, pot_counts, total_pot_types, supercell_dims
 
@@ -2047,6 +2160,7 @@ def build_sheet(
     Returns:
         Tuple of (path, box_dims, lat_c).
     """
+    logger.warning("[checkpoint] build_sheet(%s): start", config.mat)
     key = _sheet_cache_key(config)
     cached = _MONOLAYER_CACHE.get(key)
     if cached is not None and cached[0].exists():
@@ -2054,20 +2168,23 @@ def build_sheet(
         dims = dict(dims)
         pot_counts = dict(pot_counts)
         supercell_dims = dict(supercell_dims)
+        logger.warning("[checkpoint] build_sheet(%s): monolayer cache hit", config.mat)
     else:
-        base_path, dims, pot_counts, total_pot_types, supercell_dims = build_monolayer(
-            config, atomsk
-        )
+        logger.warning("[checkpoint] build_sheet(%s): building monolayer", config.mat)
+        base_path, dims, pot_counts, total_pot_types, supercell_dims = build_monolayer(config)
         _MONOLAYER_CACHE[key] = (base_path, dict(dims), dict(pot_counts), total_pot_types, dict(supercell_dims))
+        logger.warning("[checkpoint] build_sheet(%s): monolayer built", config.mat)
 
     n_layers = n_layers_override or (max(config.layers) if config.layers else 1)
     stacked_path = build_dir / f"{config.mat}_{n_layers}.lmp"
     lat_c = config.lat_c
     if not stack_if_multi:
         shutil.copy(base_path, stacked_path)
+        logger.warning("[checkpoint] build_sheet(%s): single-layer copy complete", config.mat)
         return stacked_path, dims, lat_c
 
     if stack_if_multi and n_layers > 1:
+        logger.warning("[checkpoint] build_sheet(%s): stacking %d layer(s)", config.mat, n_layers)
         cif_path_resolved = get_material_path(config.cif_path)
         cif_data = cifread(cif_path_resolved)
         lattice_system = cif_data.get('lattice_system_2d', 'hexagonal')
@@ -2093,11 +2210,13 @@ def build_sheet(
             lat_b=sheet_lat_b,
             ang_gamma=sheet_ang_gamma,
         )
+        logger.warning("[checkpoint] build_sheet(%s): stacking complete", config.mat)
         return stacked_path, dims, lat_c
 
     # Stacking disabled: materialize requested output path as a monolayer copy
     # so downstream workflows always receive an existing sheet file.
     shutil.copy(base_path, stacked_path)
+    logger.warning("[checkpoint] build_sheet(%s): output copy complete", config.mat)
     return stacked_path, dims, lat_c
 
 
@@ -2154,9 +2273,9 @@ def _rotate_monolayer(lmp_path: Path, angle_deg: float, build_dir: Path) -> Path
         return lmp_path
 
     lines = lmp_path.read_text(encoding='utf-8').splitlines()
-    dims = get_model_dimensions(lmp_path)
-    xlo, xhi = float(dims['xlo']), float(dims['xhi'])
-    ylo, yhi = float(dims['ylo']), float(dims['yhi'])
+    dims = _require_box_dims(get_model_dimensions(lmp_path), context=str(lmp_path))
+    xlo, xhi = dims['xlo'], dims['xhi']
+    ylo, yhi = dims['ylo'], dims['yhi']
     Lx, Ly = xhi - xlo, yhi - ylo
     cx, cy = 0.5 * (xlo + xhi), 0.5 * (ylo + yhi)
 
@@ -2210,9 +2329,9 @@ def _rotate_monolayer(lmp_path: Path, angle_deg: float, build_dir: Path) -> Path
 
 def build_hetero_stack(
     sheet_configs: List[SheetConfig],
-    atomsk: AtomskWrapper,
     build_dir: Path,
     settings: GlobalSettings,
+    atomsk: Optional[AtomskWrapper] = None,
     stacking_order: str = 'grouped',
     stacking: str = 'AB',
     match_xy_to_first: bool = False,
@@ -2236,7 +2355,7 @@ def build_hetero_stack(
     Args:
         sheet_configs: One :class:`SheetConfig` per material.  Each must have
             exactly one entry in ``layers``.
-        atomsk: :class:`AtomskWrapper` instance.
+        atomsk: Optional :class:`AtomskWrapper` instance (currently unused).
         build_dir: Directory where intermediate and final files are written.
         settings: Global simulation settings.
         stacking_order: ``'grouped'`` or ``'alternating'``.
@@ -2257,14 +2376,18 @@ def build_hetero_stack(
         2) shift/layer-placement consistency on the merged heterostructure.
     """
 
+    logger.warning("[checkpoint] build_hetero_stack: start (%d materials)", len(sheet_configs))
+
     if not sheet_configs:
         raise ValueError("At least one [2D-*] section is required.")
+
+    _ = atomsk
 
     if len(sheet_configs) == 1:
         cfg = sheet_configs[0]
         n_layers = int(cfg.layers[0]) if cfg.layers else 1
         sheet_path, dims, lat_c = build_sheet(
-            cfg, atomsk, build_dir,
+            cfg, build_dir,
             stack_if_multi=True, settings=settings,
             n_layers_override=n_layers,
         )
@@ -2374,7 +2497,7 @@ def build_hetero_stack(
     for idx, cfg in enumerate(sheet_configs):
         _tx, _ty = _target_sizes[idx]
         work_cfg = cfg.model_copy(update={'x': _tx, 'y': _ty})
-        mono_path, dims, pot_counts, total_pot_types, _sc_dims = build_monolayer(work_cfg, atomsk)
+        mono_path, dims, pot_counts, total_pot_types, _sc_dims = build_monolayer(work_cfg)
 
         try:
             cif_data = cifread(cfg.cif_path)
@@ -2390,6 +2513,9 @@ def build_hetero_stack(
         mono_path.unlink(missing_ok=True)
 
         monolayers.append((stable_mono, {k: float(v) for k, v in dims.items()}, pot_counts, total_pot_types))
+        logger.warning("[checkpoint] build_hetero_stack: monolayer ready for %s", cfg.mat)
+
+    logger.warning("[checkpoint] build_hetero_stack: all monolayers ready")
 
     # -----------------------------------------------------------------------
     # 2. Actual type counts from the built files
@@ -2432,6 +2558,7 @@ def build_hetero_stack(
         monolayers[0][1],
         stacking,
     )
+    logger.warning("[checkpoint] build_hetero_stack: RI scan complete")
     
     logger.debug("[hetero] ab_shift computed: (%.3f, %.3f), stacking=%s, len(monolayers)=%d",
         float(ab_shift[0]), float(ab_shift[1]), stacking, len(monolayers))
@@ -2474,10 +2601,10 @@ def build_hetero_stack(
                             output.append(line)
                 else:
                     output.append(line)
-            
+
             with open(dst, 'w', encoding='utf-8') as f:
                 f.writelines(output)
-        
+
         shift_monolayer_coords(old_path, shifted_path, float(ab_shift[0]), float(ab_shift[1]))
         monolayers[1] = (shifted_path, monolayers[1][1], monolayers[1][2], monolayers[1][3])
         logger.info(
@@ -2668,6 +2795,8 @@ def build_hetero_stack(
         })
         layer_within_mat_count[mat_idx] += 1
 
+    logger.warning("[checkpoint] build_hetero_stack: layer placement complete")
+
     # -----------------------------------------------------------------------
     # 8. type_masses: one entry per global type (offset from monolayer file)
     # -----------------------------------------------------------------------
@@ -2738,16 +2867,17 @@ def build_hetero_stack(
             for c in template.render(context).strip().split('\n')
             if c.strip() and not c.strip().startswith('#')
         ]
+        logger.warning("[checkpoint] build_hetero_stack: invoking lammps stack merge")
         run_lammps_commands(commands)
         _strip_pair_coeff_sections(output_path)
+        logger.warning("[checkpoint] build_hetero_stack: lammps stack merge complete")
     finally:
         pot_file.unlink(missing_ok=True)
 
     # -----------------------------------------------------------------------
     # 10. Build output layer_specs (one entry per physical layer)
     # -----------------------------------------------------------------------
-    out_dims = get_model_dimensions(output_path)
-    out_dims_typed: Dict[str, float] = {k: float(v) for k, v in out_dims.items()}
+    out_dims_typed = _require_box_dims(get_model_dimensions(output_path), context=str(output_path))
 
     logger.info(
         "[periodicity-check] %s: skipped for merged heterostructure (incommensurate/interfacial stacking)",
@@ -2762,6 +2892,7 @@ def build_hetero_stack(
         layer_shifts_x=[float(layer['shift_x']) for layer in layers_for_template],
         layer_shifts_y=[float(layer['shift_y']) for layer in layers_for_template],
     )
+    logger.warning("[checkpoint] build_hetero_stack: post-merge shift verification complete")
 
     layer_specs: List[Dict[str, Any]] = []
     for seq_idx, (mat_idx, layer_k) in enumerate(layer_sequence, start=1):
@@ -2783,6 +2914,7 @@ def build_hetero_stack(
         total_types,
         total_layers,
     )
+    logger.warning("[checkpoint] build_hetero_stack: done")
     return output_path, out_dims_typed, layer_specs
 
 
@@ -2824,6 +2956,12 @@ def _run_merge_hetero(
     coefficients) is written so the script can run without a real potential.
     """
     _ = settings
+    logger.warning(
+        "[checkpoint] run_merge_hetero: start bottom=%s top=%s output=%s",
+        bottom_path.name,
+        top_path.name,
+        output_path.name,
+    )
     total_types = n_types_bottom + n_types_top
     xlo = min(bot_dims['xlo'], top_dims['xlo'])
     xhi = max(bot_dims['xhi'], top_dims['xhi'])
@@ -2866,8 +3004,10 @@ def _run_merge_hetero(
     commands = [c.strip() for c in template.render(context).strip().split('\n')
                 if c.strip() and not c.strip().startswith('#')]
     try:
+        logger.warning("[checkpoint] run_merge_hetero: invoking lammps merge")
         run_lammps_commands(commands)
         _strip_pair_coeff_sections(output_path)
+        logger.warning("[checkpoint] run_merge_hetero: merge complete")
     finally:
         pot_file.unlink(missing_ok=True)
 
@@ -2903,9 +3043,9 @@ def run_merge_hetero(
 
 def build_multimaterial_stack(
     sheet_configs: List[SheetConfig],
-    atomsk: AtomskWrapper,
     build_dir: Path,
     settings: GlobalSettings,
+    atomsk: Optional[AtomskWrapper] = None,
     stacking: str = 'AB',
     match_xy_to_first: bool = True,
     stacking_order: str = 'grouped',
@@ -2942,7 +3082,7 @@ def build_multimaterial_stack(
         )
     n_layers = int(cfg.layers[0])
     sheet_path, dims, lat_c = build_sheet(
-        cfg, atomsk, build_dir,
+        cfg, build_dir,
         stack_if_multi=True, settings=settings,
         n_layers_override=n_layers,
         stacking_type=stacking,

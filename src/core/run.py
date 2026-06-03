@@ -7,7 +7,7 @@ generation used by both the CLI and Python scripts.
 from datetime import datetime
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 from copy import deepcopy
 import itertools
 import re
@@ -18,10 +18,12 @@ from .config import (
     load_settings,
     parse_config,
 )
-from .path_utils import format_dimension_token
-from ..builders.afm import AFMSimulation
-from ..builders.sheetonsheet import SheetOnSheetSimulation
+from .utils import format_dimension_token
 from ..hpc import HPCScriptGenerator, HPCConfig
+
+if TYPE_CHECKING:
+    from ..builders.afm import AFMSimulation
+    from ..builders.sheetonsheet import SheetOnSheetSimulation
 
 logger = logging.getLogger(__name__)
 
@@ -402,11 +404,13 @@ def run_simulations(
 
         try:
             if model == 'afm':
+                from ..builders.afm import AFMSimulation  # pylint: disable=import-outside-toplevel
                 config_obj = AFMSimulationConfig(**run_dict)
                 config_json_path = prov_dir / 'config.json'
                 config_json_path.write_text(config_obj.model_dump_json(indent=2), encoding='utf-8')
                 builder = AFMSimulation(config_obj, output_dir, config_path=str(config_json_path))
             else:
+                from ..builders.sheetonsheet import SheetOnSheetSimulation  # pylint: disable=import-outside-toplevel
                 config_obj = SheetOnSheetSimulationConfig(**run_dict)
                 config_json_path = prov_dir / 'config.json'
                 config_json_path.write_text(config_obj.model_dump_json(indent=2), encoding='utf-8')

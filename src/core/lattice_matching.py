@@ -13,7 +13,6 @@ This module provides two complementary tools for 2D material heterostructure set
    between two layers as a function of lateral shift.  RI = 1 at AA stacking (full
    registry, highest friction); RI = 0 at the optimal AB anti-registry site
    (superlubricity regime).
-   Answers: *"Where should I place the top layer?"*
 
    Reference:
        Hod, O. ChemPhysChem 14, 2376 (2013).

@@ -152,7 +152,7 @@ def cifread(cif_path: Union[str, Path]) -> Dict[str, Any]:
             result['space_group_symbol'] = sym.space_group_symbol
             result['point_group'] = sym.point_group
             result['wyckoff_labels'] = sym.wyckoff_labels
-        except Exception as exc:  # noqa: BLE001
+        except (ImportError, RuntimeError, OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
             logger.warning("Symmetry detection failed for '%s': %s", cif_path, exc)
     return result
 
@@ -183,9 +183,9 @@ def detect_symmetry(cif_path: Union[str, Path]) -> SymmetryInfo:
         atoms = atoms[0]
 
     cell = (
-        atoms.get_cell().array,
-        atoms.get_scaled_positions(),
-        atoms.get_atomic_numbers(),
+        atoms.get_cell().array.tolist(),
+        atoms.get_scaled_positions().tolist(),
+        atoms.get_atomic_numbers().tolist(),
     )
     dataset = spglib.get_symmetry_dataset(cell)
     if dataset is None:
@@ -1085,3 +1085,19 @@ def format_numeric_token(value: float) -> str:
     token = f"{value:g}"
     token = token.replace('-', 'm').replace('.', 'p')
     return re.sub(r'[^A-Za-z0-9_]+', '_', token)
+
+
+def format_dimension_token(value: Any) -> str:
+    """Format a numeric dimension for directory names.
+
+    Integer-valued floats are rendered without trailing decimals so
+    ``100.0`` becomes ``100`` and directory names remain stable.
+    """
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+
+    if numeric.is_integer():
+        return str(int(numeric))
+    return f"{numeric:g}"

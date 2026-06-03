@@ -1,14 +1,14 @@
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+# pylint: disable=redefined-outer-name,protected-access,unused-argument,unnecessary-lambda,unused-variable
 
 import numpy as np
 import pytest
 
-from src.builders import AFMSimulation as ExportedAFMSimulation
+import src.builders as builders_pkg
 from src.builders.afm import AFMSimulation
-from src.builders import SheetOnSheetSimulation as ExportedSheetOnSheetSimulation
+from src.builders.sheetonsheet import SheetOnSheetSimulation
 from src.builders import components
-from src.builders import components as exported_components
 from src.core.config import SheetConfig
 from src.core.config import AFMSimulationConfig, load_settings
 
@@ -124,17 +124,17 @@ def test_build_sheet_reuses_monolayer_for_layer_variants(tmp_path: Path) -> None
     components._MONOLAYER_CACHE.clear()
     with patch("src.builders.components.get_material_path", side_effect=lambda p: Path(p)), \
          patch("src.builders.components.build_monolayer", return_value=(base_path, fake_dims, {}, 1, fake_dims)) as mock_mono:
-        components.build_sheet(fake_cfg, atomsk=MagicMock(), build_dir=build_dir, stack_if_multi=False, n_layers_override=1)
-        components.build_sheet(fake_cfg, atomsk=MagicMock(), build_dir=build_dir, stack_if_multi=False, n_layers_override=2)
+        components.build_sheet(fake_cfg, build_dir=build_dir, stack_if_multi=False, n_layers_override=1)
+        components.build_sheet(fake_cfg, build_dir=build_dir, stack_if_multi=False, n_layers_override=2)
 
     assert mock_mono.call_count == 1
 
 
 def test_builders_package_exports():
     """Package-level builder exports should preserve the public API."""
-    assert ExportedAFMSimulation is AFMSimulation
-    assert ExportedSheetOnSheetSimulation.__name__ == "SheetOnSheetSimulation"
-    assert exported_components is components
+    assert getattr(builders_pkg, "AFMSimulation") is AFMSimulation
+    assert getattr(builders_pkg, "SheetOnSheetSimulation") is SheetOnSheetSimulation
+    assert components.__name__.endswith(".components")
 
 
 def test_afm_builder_structure(afm_config, mock_atomsk, temp_dir):
@@ -261,7 +261,8 @@ def test_build_hetero_stack_layer_specs_per_physical_layer(tmp_path: Path) -> No
          patch("src.builders.components.cifread",
                return_value={'elements': ['Mo', 'S'], 'lattice_system_2d': 'hexagonal',
                              'lat_a': 3.18, 'lat_b': 3.18, 'ang_g': 90.0, 'elem_comp': {'Mo': 1, 'S': 2}}), \
-         patch("src.core.lattice_matching.find_coincidence_lattice_from_cif", return_value=None):        merged, dims, layer_specs = components.build_hetero_stack(
+         patch("src.core.lattice_matching.find_coincidence_lattice_from_cif", return_value=None):
+        merged, dims, layer_specs = components.build_hetero_stack(
             [cfg1, cfg2],
             atomsk=MagicMock(),
             build_dir=build_dir,

@@ -302,6 +302,32 @@ class GeneralConfig(BaseModel):
             "'alternating': interleaved (A1 B1 A2 B2)."
         ),
     )
+    tip_x: Optional[float] = Field(
+        default=None,
+        description=(
+            "Optional absolute AFM tip x-position (Angstrom) in box coordinates. "
+            "If omitted, the sheet center is used."
+        ),
+    )
+    tip_y: Optional[float] = Field(
+        default=None,
+        description=(
+            "Optional absolute AFM tip y-position (Angstrom) in box coordinates. "
+            "If omitted, the sheet center is used."
+        ),
+    )
+    tip_x_offset: float = Field(
+        default=0.0,
+        description=(
+            "AFM tip x-offset (Angstrom) relative to the default/explicit tip_x."
+        ),
+    )
+    tip_y_offset: float = Field(
+        default=0.0,
+        description=(
+            "AFM tip y-offset (Angstrom) relative to the default/explicit tip_y."
+        ),
+    )
 
 
 class AFMSimulationConfig(BaseModel):
