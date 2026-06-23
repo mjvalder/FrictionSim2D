@@ -357,6 +357,10 @@ class SimulationBase(ABC):
             raise ValueError("HPC scratch_dir is required when use_tmpdir is true.")
 
         generator = HPCScriptGenerator(hpc_config)
+        # Pre-create the log directory so the scheduler can open -o/-e files at
+        # job start (it opens them before the job script runs). Covers both the
+        # two-phase and inline single-phase branches below.
+        generator._ensure_local_log_dir(hpc_dir)
 
         if hpc_config.hpc_home:
             base_dir = hpc_config.hpc_home.rstrip('/') + '/' + sim_root.name

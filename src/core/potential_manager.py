@@ -851,6 +851,16 @@ class PotentialManager:
         lines = []
         has_langevin = False
         langevin_thermo_groups = []
+
+        # Collect all sheet type IDs upfront for the unified 2D_all group.
+        all_sheet_type_ids: List[int] = []
+        for comp in self.components.values():
+            if comp['name'] == 'sheet' or comp['name'].startswith('sheet_'):
+                all_sheet_type_ids.extend(self.types.ids_by_component(comp['name']))
+        if all_sheet_type_ids:
+            types_str = ' '.join(map(str, sorted(all_sheet_type_ids)))
+            lines.append(f"group 2D_all type {types_str}")
+
         for comp in self.components.values():
             name = comp['name']
             n_layers = comp['n_layers']
@@ -858,11 +868,7 @@ class PotentialManager:
 
             all_types = self.types.ids_by_component(name)
 
-            if name == 'sheet':
-                if all_types:
-                    types_str = ' '.join(map(str, all_types))
-                    lines.append(f"group 2D_all type {types_str}")
-
+            if name == 'sheet' or name.startswith('sheet_'):
                 if n_layers > 1:
                     for layer in range(n_layers):
                         layer_types = self.types.get_layer_group_string(name, layer)

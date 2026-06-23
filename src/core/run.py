@@ -271,6 +271,42 @@ def _build_hpc_manifest_entries(
     return simulation_paths, configured_scripts
 
 
+def dispatch_hpc_generation(
+    generator: 'HPCScriptGenerator',
+    simulation_root: Path,
+    output_dir: Path,
+    scheduler: str,
+    base_dir: str,
+    manifest_entries: List[str],
+):
+    """Generate HPC scripts, choosing single- or two-phase layout.
+
+    AFM simulations write a ``system.in`` (indentation) that produces the
+    ``load_*N.data`` states read by ``slide.in``; the system phase must finish
+    before the slide phase starts. When any ``system*.in`` jobs are present we
+    emit two dependent array jobs (system → slide). Sheet-on-sheet simulations
+    have only slide scripts and use a single array job. This mirrors the
+    per-build logic in ``SimulationBase._generate_hpc_scripts``.
+
+    Returns whatever the chosen generator method returns (a list of script
+    paths, or a ``{'system': [...], 'slide': [...]}`` dict for two-phase).
+    """
+    from ..hpc.manifest import JobManifest
+
+    manifest = JobManifest.from_simulation_directory(simulation_root)
+    if manifest.has_system_jobs():
+        logger.info("System (indentation) jobs detected — generating two-phase HPC scripts.")
+        return generator.generate_two_phase_scripts(
+            manifest, output_dir, scheduler=scheduler, base_dir=base_dir
+        )
+    return generator.generate_scripts(
+        simulation_paths=manifest_entries,
+        output_dir=output_dir,
+        scheduler=scheduler,
+        base_dir=base_dir,
+    )
+
+
 def generate_hpc_scripts_for_root(simulation_root: Path, settings) -> None:
     """Generate shared HPC scripts for a simulation root directory."""
 
@@ -307,11 +343,13 @@ def generate_hpc_scripts_for_root(simulation_root: Path, settings) -> None:
     else:
         base_dir = '$SLURM_SUBMIT_DIR'
     generator = HPCScriptGenerator(hpc_config)
-    generator.generate_scripts(
-        simulation_paths=manifest_entries,
-        output_dir=hpc_dir,
-        scheduler=hpc_config.scheduler_type,
-        base_dir=base_dir
+    dispatch_hpc_generation(
+        generator,
+        simulation_root,
+        hpc_dir,
+        hpc_config.scheduler_type,
+        base_dir,
+        manifest_entries,
     )
 
 

@@ -44,10 +44,26 @@ fi
 
 {% if use_tmpdir %}
 SIM_ROOT=$(basename "$SLURM_SUBMIT_DIR")
-SCRATCH={{ scratch_dir }}/${SIM_ROOT}
-mkdir -p $SCRATCH/${SIM_PATH}
-rsync -av --exclude='*.lammpstrj' --exclude='results/' --exclude='visuals/' --exclude='data/' $SLURM_SUBMIT_DIR/${SIM_PATH}/ $SCRATCH/${SIM_PATH}/
-mkdir -p $SCRATCH/${SIM_PATH}/results $SCRATCH/${SIM_PATH}/visuals $SCRATCH/${SIM_PATH}/data
+# Per-task scratch root keeps concurrent array tasks isolated from each other.
+SCRATCH={{ scratch_dir }}/${SIM_ROOT}/task_${TASK_ID}
+
+# Shared inputs (build/, provenance/potentials/) live at the simulation's
+# config level, which may be an ancestor of SIM_PATH (e.g. AFM layer dirs share
+# one provenance/ folder). Walk up to find it and copy that whole subtree so
+# every relative path the LAMMPS script references resolves under SCRATCH.
+COPY_ROOT="$SIM_PATH"
+search="$SIM_PATH"
+while [ "$search" != "." ] && [ "$search" != "/" ]; do
+    if [ -d "$SLURM_SUBMIT_DIR/$search/provenance" ] || [ -d "$SLURM_SUBMIT_DIR/$search/build" ]; then
+        COPY_ROOT="$search"
+        break
+    fi
+    search=$(dirname "$search")
+done
+
+mkdir -p "$SCRATCH/$COPY_ROOT"
+rsync -av --exclude='*.lammpstrj' --exclude='results/' --exclude='visuals/' "$SLURM_SUBMIT_DIR/$COPY_ROOT/" "$SCRATCH/$COPY_ROOT/"
+mkdir -p "$SCRATCH/${SIM_PATH}/results" "$SCRATCH/${SIM_PATH}/visuals" "$SCRATCH/${SIM_PATH}/data"
 cd $SCRATCH
 {% else %}
 cd $SLURM_SUBMIT_DIR
@@ -60,7 +76,10 @@ if [ $? -ne 0 ]; then
 fi
 
 {% if use_tmpdir %}
-cp -r ${SIM_PATH}/results ${SIM_PATH}/visuals ${SIM_PATH}/data $SLURM_SUBMIT_DIR/${SIM_PATH}/
+mkdir -p "$SLURM_SUBMIT_DIR/${SIM_PATH}"
+cp -r ${SIM_PATH}/results ${SIM_PATH}/visuals ${SIM_PATH}/data "$SLURM_SUBMIT_DIR/${SIM_PATH}/"
+# Persist indentation load states so a dependent slide phase (AFM) can read them.
+cp ${SIM_PATH}/load_*.data "$SLURM_SUBMIT_DIR/${SIM_PATH}/" 2>/dev/null || true
 {% endif %}
 
 echo "Simulation completed successfully: ${SIM_PATH}"

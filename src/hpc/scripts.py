@@ -160,7 +160,7 @@ class HPCConfig:
             'use_tmpdir': self.use_tmpdir,
             'lammps_scripts': self.lammps_scripts,
             'select_multi': f"1:ncpus={self.cpus_per_node}:mem={self.memory_gb}gb:mpiprocs={self.cpus_per_node}",
-            'select_single': f"1:ncpus={self.cpus_per_node}:mem={self.memory_gb}gb",
+            'select_single': f"1:ncpus={self.cpus_per_node}:mem={self.memory_gb}gb:mpiprocs={self.cpus_per_node}",
             'ntasks_per_node': self.cpus_per_node,
             'cpus_per_task': 1,
             'mem': f"{self.memory_gb}G",
@@ -209,6 +209,26 @@ class HPCScriptGenerator:
         """
         return self.config.log_dir or f"{base_dir}/logs"
 
+    def _ensure_local_log_dir(self, output_dir: Path) -> None:
+        """Create the job log directory locally so it exists after transfer.
+
+        Schedulers open the ``-o``/``-e`` log files *before* the job script
+        runs, so an in-script ``mkdir`` is too late. The default log path is
+        ``<sim_root>/logs`` (relative to the submit dir), and the submit dir is
+        the parent of the ``hpc/`` output directory. Creating it here means the
+        empty ``logs/`` folder ships with the package via rsync and exists when
+        the job starts.
+
+        Absolute or shell-variable log paths (e.g. ``/tmp/...`` or
+        ``$EPHEMERAL/...``) cannot be pre-created from here and are skipped;
+        use a submit-dir-relative ``log_dir`` (or leave it unset) to benefit.
+        """
+        sim_root = Path(output_dir).parent
+        (sim_root / 'logs').mkdir(parents=True, exist_ok=True)
+        log_dir = self.config.log_dir
+        if log_dir and not log_dir.startswith(('$', '/')):
+            (sim_root / log_dir).mkdir(parents=True, exist_ok=True)
+
     def _generate_array_scripts(self, simulation_paths: List[str], output_dir: Path,
                                 base_dir: str, scheduler: Literal['pbs', 'slurm']) -> List[Path]:
         """Generate array job scripts with automatic chunking.
@@ -225,6 +245,7 @@ class HPCScriptGenerator:
         self._validate_config()
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
+        self._ensure_local_log_dir(output_dir)
 
         n_sims = len(simulation_paths)
         n_scripts = math.ceil(n_sims / self.config.max_array_size)
@@ -369,6 +390,7 @@ class HPCScriptGenerator:
         """
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
+        self._ensure_local_log_dir(output_dir)
 
         base_dir = base_dir or ('$PBS_O_WORKDIR' if scheduler == 'pbs' else '$SLURM_SUBMIT_DIR')
 
@@ -523,6 +545,10 @@ def create_hpc_package(simulation_dir: Path, output_dir: Path,
 
     shutil.copytree(simulation_dir, package_dir / 'simulations',
                     ignore=shutil.ignore_patterns('*.lammpstrj'))
+
+    # base_dir '../simulations' means logs resolve under the simulations tree;
+    # create it so the scheduler can open its log files at job start.
+    (package_dir / 'simulations' / 'logs').mkdir(parents=True, exist_ok=True)
 
     generator = HPCScriptGenerator(config)
     generator.generate_scripts(simulation_paths, package_dir / 'hpc',
