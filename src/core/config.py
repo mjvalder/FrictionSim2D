@@ -231,7 +231,23 @@ class TipConfig(ComponentConfig):
     """Tip configuration parameters."""
     r: float = Field(..., description="Tip radius in Angstroms")
     amorph: Literal['c', 'a'] = Field('c', description="'c' for crystalline, 'a' for amorphous")
-    dspring: float = Field(0.0, description="Damping constant")
+    dspring: Optional[float] = Field(
+        None,
+        description=(
+            "Explicit viscous damping override (raw value passed to LAMMPS as damp_ev = dspring/0.016). "
+            "If set (including 0.0 for no damping) it overrides damping_ratio. If None, the viscous "
+            "coefficient is auto-computed from damping_ratio."
+        ),
+    )
+    damping_ratio: Optional[float] = Field(
+        0.0072,
+        description=(
+            "Target damping ratio (zeta) of critical for the spring-driven tip. The viscous coefficient "
+            "is computed in the LAMMPS script from the driving spring constant and the actual tip "
+            "mass/atom count, so it stays at this zeta for any tip size or spring. Used only when "
+            "dspring is None. zeta=1 is critical; ~0.05-0.1 is a light, low-contamination default."
+        ),
+    )
 
     @field_validator('amorph', mode='before')
     @classmethod

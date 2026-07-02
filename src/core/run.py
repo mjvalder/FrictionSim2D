@@ -279,23 +279,31 @@ def dispatch_hpc_generation(
     base_dir: str,
     manifest_entries: List[str],
 ):
-    """Generate HPC scripts, choosing single- or two-phase layout.
+    """Generate HPC scripts, choosing combined, two-phase, or single-phase layout.
 
-    AFM simulations write a ``system.in`` (indentation) that produces the
-    ``load_*N.data`` states read by ``slide.in``; the system phase must finish
-    before the slide phase starts. When any ``system*.in`` jobs are present we
-    emit two dependent array jobs (system → slide). Sheet-on-sheet simulations
-    have only slide scripts and use a single array job. This mirrors the
-    per-build logic in ``SimulationBase._generate_hpc_scripts``.
+    AFM simulations have one system.in and one slide.in per simulation
+    directory. When both phases are present in equal numbers (1:1 per sim dir)
+    we emit a single combined job that runs system then slide sequentially —
+    no PBS dependency needed. When counts differ (unusual) we fall back to two
+    dependent array jobs. Sheet-on-sheet simulations have only slide scripts
+    and use a single array job.
 
-    Returns whatever the chosen generator method returns (a list of script
-    paths, or a ``{'system': [...], 'slide': [...]}`` dict for two-phase).
+    Returns whatever the chosen generator method returns.
     """
     from ..hpc.manifest import JobManifest
 
     manifest = JobManifest.from_simulation_directory(simulation_root)
     if manifest.has_system_jobs():
-        logger.info("System (indentation) jobs detected — generating two-phase HPC scripts.")
+        system_jobs = manifest.get_system_jobs()
+        slide_jobs = manifest.get_slide_jobs()
+        if len(system_jobs) == len(slide_jobs):
+            logger.info(
+                "System+slide jobs detected (1:1) — generating combined HPC script."
+            )
+            return generator.generate_combined_scripts(
+                manifest, output_dir, scheduler=scheduler, base_dir=base_dir
+            )
+        logger.info("System/slide counts differ — generating two-phase HPC scripts.")
         return generator.generate_two_phase_scripts(
             manifest, output_dir, scheduler=scheduler, base_dir=base_dir
         )
@@ -310,7 +318,7 @@ def dispatch_hpc_generation(
 def generate_hpc_scripts_for_root(simulation_root: Path, settings) -> None:
     """Generate shared HPC scripts for a simulation root directory."""
 
-    hpc_config = HPCConfig.from_settings(settings.hpc)
+    hpc_config = HPCConfig.from_settings(settings.hpc, job_name=simulation_root.name)
     # Skip only when required HPC settings were not provided.
     if not hpc_config.modules:
         logger.warning(

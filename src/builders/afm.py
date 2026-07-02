@@ -393,6 +393,21 @@ class AFMSimulation(SimulationBase):
         offset_2d = sub_natypes + tip_natypes
 
         finite_cfg = self.config.settings.finite_sheet
+
+        # Tip viscous damping: an explicit dspring (including 0.0) overrides; otherwise the
+        # viscous coefficient is auto-computed in the LAMMPS script from damping_ratio, the
+        # driving spring constant, and the actual tip mass/atom count (see slide template).
+        if self.config.tip.dspring is not None:
+            damp_ev = self.config.tip.dspring / 0.016
+            damping_ratio = None
+        else:
+            damp_ev = None
+            damping_ratio = (
+                self.config.tip.damping_ratio
+                if self.config.tip.damping_ratio is not None
+                else 0.1
+            )
+
         context = {
             'temp': self.config.general.temp,
             'forces': self.config.general.force,
@@ -436,7 +451,8 @@ class AFMSimulation(SimulationBase):
             'neigh_modify_command': sim.neigh_modify_command,
             'run_steps': sim.slide_run_steps,
             'drive_method': sim.drive_method,
-            'damp_ev': self.config.tip.dspring / 0.016,
+            'damp_ev': damp_ev,
+            'damping_ratio': damping_ratio,
             'spring_ev': (self.config.general.driving_spring or 8.0) / 16.02,
             'virtual_offset': self.config.tip.r * 1.5, 
             'results_freq': out.results_frequency,
