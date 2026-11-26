@@ -394,4 +394,4 @@ def test_a_pressure_load_has_its_own_status_key(dataset_source):
     from frictionsim2d.postprocessing.plot_tables import _DatasetRunFiles  # pylint: disable=import-outside-toplevel
     files = _DatasetRunFiles('paper', 'M', 2)
     files.rows = files.rows.assign(load=[0.5, 20.0])
-    assert files.statuses('verdict') == {0.5: 'complete', 20.0: 'failed_integrity'}
+    assert files.statuses('verdict') == {(0.5, 0.0): 'complete', (20.0, 0.0): 'failed_integrity'}

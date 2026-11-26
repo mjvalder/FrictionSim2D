@@ -28,6 +28,7 @@ __all__ = ['PLOT_TYPES', 'ExternalSeries', 'SourceSpec', 'PlotBase',
            'ScatterComparisonPlot', 'RankFrictionPlot', 'CorrelationPlot',
            'CofHistogramPlot', 'TableSource', 'StickslipPeriodHistogramPlot',
            'ContactCofScatterPlot', 'SheetProfilePlot', 'IntegrityPanelPlot', 'AnyPlot',
+           'SideRow', 'TopRow', 'TraceRow', 'GapRow', 'EnergyBalanceRow', 'PanelRow',
            'DatasetsHeader', 'PlotDocument',
            'load_plot_document', 'schema_markdown', 'FigureSettings',
            'FontSettings', 'ColorSettings', 'MarkerSettings', 'LineSettings',
@@ -413,18 +414,136 @@ class SheetProfilePlot(_TablePlot):
     bottom_label: Optional[str] = None
 
 
+class _PanelRow(BaseModel):
+    """What every integrity-panel row accepts."""
+    model_config = _FORBID
+
+    label: Optional[str] = Field(None, description='y label of the first column')
+    height: Optional[float] = Field(None, description='Relative row height')
+
+    @model_validator(mode='after')
+    def _kind_is_always_set(self):
+        """Keep ``kind`` in an ``exclude_unset`` dump, as `PlotBase` keeps ``plot_type``."""
+        self.__pydantic_fields_set__.add('kind')
+        return self
+
+
+class SideRow(_PanelRow):
+    """Side view of the final snapshot: position along an in-plane axis against z."""
+    kind: Literal['side'] = 'side'
+
+    groups: Optional[List[str]] = Field(
+        None, description='Settings groups drawn in colour (default: every layer_<i>, '
+                          'upper first, not in context)')
+    context: Optional[List[str]] = Field(
+        None, description='Groups drawn grey behind them (tip_all, a fixed or driven layer)')
+    colors: Optional[Dict[str, str]] = Field(None, description='group -> colour')
+    axis: Optional[Literal['slide', 'x', 'y']] = Field(
+        None, description="Horizontal axis: 'slide' (default), the point's sliding "
+                          "direction (x at 0 degrees); or 'x' / 'y'")
+    zlim: Optional[List[float]] = Field(
+        None, description='[below, above] the median z of the coloured groups '
+                          '(default: every drawn atom, 4 A margin)')
+
+
+class TopRow(_PanelRow):
+    """Top view of one layer of the final snapshot, wrapped into the box."""
+    kind: Literal['top'] = 'top'
+
+    layer: Optional[int] = Field(None, description='Layer number: group layer_<n> (required)')
+    color: Optional[str] = None
+    show_T: Optional[bool] = Field(
+        None, description="The layer's end-of-slide kinetic temperature (COM drift "
+                          "removed), from the snapshot's velocities")
+
+
+class TraceRow(_PanelRow):
+    """Window channels of the point against sample."""
+    kind: Literal['trace'] = 'trace'
+
+    channels: Optional[List[str]] = Field(
+        None, description='integrity_traces columns (required); one line each')
+    ylim: Optional[List[float]] = None
+    ref: Optional[float] = Field(None, description='Dashed reference line (a target T)')
+    band: Optional[Literal['heating_sigma']] = Field(
+        None, description="Shade ref +- heating_sigma sigma_T, the integrity verdict's "
+                          "heating threshold (needs ref)")
+    band_sigma: Optional[float] = Field(
+        None, description='Sigmas of the band (default: integrity.heating_sigma, 8)')
+    band_groups: Optional[List[str]] = Field(
+        None, description='Groups whose atom count sets sigma_T (default: AFM every '
+                          'layer; sheet the interior layers, as the verdict counts)')
+
+
+class GapRow(_PanelRow):
+    """Interlayer gaps from the layer COM heights."""
+    kind: Literal['gap'] = 'gap'
+
+    pairs: Optional[List[List[int]]] = Field(
+        None, description='[[upper, lower], ...]: comz_L<upper> - comz_L<lower> '
+                          '(default: every adjacent pair)')
+    relative: Optional[bool] = Field(None, description='Minus the start of each gap')
+
+
+class EnergyBalanceRow(_PanelRow):
+    """Thermostat heat removed (Q) against frictional work done (W), in eV."""
+    kind: Literal['energy_balance'] = 'energy_balance'
+
+    heat: Optional[List[str]] = Field(
+        None, description='Cumulative thermostat tallies, summed (default: sheet '
+                          'w_thermostat_center; AFM w_thermostat_tip, w_thermostat_sub)')
+    force: Optional[List[str]] = Field(None, description='[fx, fy] (default lfx, lfy), nN')
+    slip_pair: Optional[List[int]] = Field(
+        None, description='[upper, lower]: the displacement is comx/comy_L<upper> minus '
+                          'L<lower> (sheet default: the shearing interface, n//2+1 over n//2)')
+    displacement: Optional[List[str]] = Field(
+        None, description='[x, y] channels instead of slip_pair (AFM default tipx, tipy)')
+    sign: Optional[float] = Field(
+        None, description='W = sign * sum(f . dx) (default -1 with slip_pair: the '
+                          'interface force opposes the slip; +1 with displacement)')
+
+
+PanelRow = Annotated[Union[SideRow, TopRow, TraceRow, GapRow, EnergyBalanceRow],
+                     Field(discriminator='kind')]
+
+
 class IntegrityPanelPlot(PlotBase):
-    """End-of-slide integrity panel of one material and layer, a column per load."""
+    """End-of-slide integrity panel of one material and stack: a column per load or angle.
+
+    Without ``rows`` it is the legacy AFM layout (side view, a top view per
+    layer, sheet T and the bilayer gap; angle 0 unless ``angles`` says
+    otherwise). With ``rows`` the panel is exactly those rows.
+    """
     plot_type: Literal['integrity_panel'] = 'integrity_panel'
 
     material: Optional[str] = Field(None, description='Material (required)')
     dataset: Optional[str] = Field(None, description='Stored dataset holding the run')
-    layer: Optional[int] = None
-    loads: Optional[List[float]] = None
+    layer: Optional[int] = Field(None, description='Layers of the stack (default 2)')
+    rows: Optional[List[PanelRow]] = Field(
+        None, description='The panel, top to bottom (default: the legacy AFM layout)')
+    columns: Optional[Literal['load', 'angle']] = Field(
+        None, description="What the columns sweep (default 'load'); the other one "
+                          "gives a figure per value")
+    loads: Optional[List[float]] = Field(
+        None, description='Loads, nN or GPa (default: every load of the run)')
+    angles: Optional[List[float]] = Field(
+        None, description='Angles, degrees (default: every angle of the run; '
+                          'legacy layout: 0)')
+    scale: Optional[Literal['shared_passing', 'shared', 'own']] = Field(
+        None, description="y scale of trace, gap and energy rows: 'shared' across the "
+                          "columns, 'shared_passing' from the points that passed with the "
+                          "others tagged off scale, 'own' per column (default: gap rows "
+                          "shared, others own)")
+    status_title: Optional[bool] = Field(
+        None, description="A failing point's status under its column title (default true)")
+    end_marker: Optional[bool] = Field(
+        None, description='Dotted line where a trace stops short of the longest one')
     traces_file: Optional[TableSource] = Field(
         None,
-        description='run_id, step, temp_sheet_3d, comz_L1, comz_L2')
-    status_file: Optional[TableSource] = Field(None, description='run_id, force, status')
+        description='integrity_traces; a row drawing more than temp_sheet_3d / comz_L1 / '
+                    'comz_L2 needs params {"channels": "all"}')
+    status_file: Optional[TableSource] = Field(
+        None, description='run_id, force, status (and angle)')
     title_status: Literal['completion', 'verdict'] = Field(
         'completion',
         description="Dataset panels: 'completion' titles a failed-integrity run as finished "
@@ -672,4 +791,10 @@ def schema_markdown() -> str:
         out += ['', f'## `{plot_type}`', '',
                 '| field | type | meaning |', '|---|---|---|']
         out += _model_rows(model)
+    for row in (SideRow, TopRow, TraceRow, GapRow, EnergyBalanceRow):
+        kind = row.model_fields['kind'].default
+        out += ['', f'### `integrity_panel` row `{kind}`', '',
+                (row.__doc__ or '').strip(), '',
+                '| field | type | meaning |', '|---|---|---|']
+        out += _model_rows(row)
     return '\n'.join(out) + '\n'

@@ -56,3 +56,31 @@ def test_bins_with_fewer_than_three_atoms_are_skipped():
     xy = np.array([[0.0, 0.0], [0.1, 0.0], [5.0, 0.0], [5.1, 0.0], [5.2, 0.0]])
     mid, _ = radial_profile(xy, np.zeros(5), np.array([0.0, 0.0]), 0.0, np.array([0, 1, 6]))
     assert list(mid) == [3.5]
+
+
+def test_kinetic_temperature_ignores_the_drift_of_the_group():
+    from frictionsim2d.postprocessing.snapshot_geometry import (  # pylint: disable=import-outside-toplevel
+        KB_EV, MVV2E, kinetic_temperature)
+    rng = np.random.default_rng(1)
+    mass = np.full(5000, 12.0)
+    t = 300.0
+    v = rng.normal(0.0, np.sqrt(KB_EV * t / (12.0 * MVV2E)), (5000, 3))
+    assert kinetic_temperature(mass, v) == pytest.approx(t, rel=0.03)
+    assert kinetic_temperature(mass, v + [5.0, 0.0, 0.0]) == pytest.approx(
+        kinetic_temperature(mass, v))
+    assert np.isnan(kinetic_temperature(mass[:1], v[:1]))
+
+
+def test_read_velocities_follows_the_atoms_order(tmp_path):
+    from frictionsim2d.postprocessing.integrity import read_velocities  # pylint: disable=import-outside-toplevel
+    path = tmp_path / 'v.data'
+    path.write_text('LAMMPS data\n\n2 atoms\n2 atom types\n\n0 10 xlo xhi\n0 10 ylo yhi\n'
+                    '0 10 zlo zhi\n\nMasses\n\n1 1.0\n2 4.0\n\nAtoms # atomic\n\n'
+                    '7 2 0 0 0\n3 1 1 1 1\n\nVelocities\n\n3 0.5 0 0\n7 0 2.0 0\n',
+                    encoding='utf-8')
+    mass, vel = read_velocities(path)
+    assert mass.tolist() == [4.0, 1.0]
+    assert vel.tolist() == [[0.0, 2.0, 0.0], [0.5, 0.0, 0.0]]
+    path.write_text(path.read_text(encoding='utf-8').split('\nVelocities')[0] + '\n',
+                    encoding='utf-8')
+    assert read_velocities(path) is None

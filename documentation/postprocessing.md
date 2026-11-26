@@ -408,6 +408,57 @@ FrictionSim2D aiida export-results <label> <dir>
 - The plotter never computes an analysis: a missing result raises naming
   `FrictionSim2D analyse run <name> <dataset>`.
 
+### Integrity panels
+
+An `integrity_panel` draws one material and stack (`layer` = its number of layers) of a
+stored dataset, failed points included: one column per load and one figure per angle, or
+with `"columns": "angle"` one column per angle and one figure per load. `loads` and
+`angles` pick the values (default: every one of the run). Several figures share the
+`filename`, with `{angle}` / `{load}` substituted or, without a placeholder, `_a<angle>`
+/ `_f<load>` / `_p<load>` appended.
+
+The panel is the `rows` you list, top to bottom (fields in the schema tables below):
+
+| row | draws |
+|---|---|
+| `side` | the final snapshot along the sliding direction (`axis`: `slide`, `x`, `y`) against z; `groups` in colour, `context` grey |
+| `top` | one layer, wrapped into the box; `show_T` prints its end-of-slide temperature from the snapshot velocities, its sliding drift removed |
+| `trace` | any `integrity_traces` column; `ref` + `band: heating_sigma` shades the heating threshold of the integrity verdict |
+| `gap` | `comz_L<upper> - comz_L<lower>` per pair, `relative` to its start |
+| `energy_balance` | heat the thermostat removed (Q) against frictional work (W), eV; Q/W at the end of the slide |
+
+`scale: shared_passing` puts a row's columns on the y range of the points that passed and
+tags the others "off scale"; `end_marker` marks where a halted point's traces stop.
+
+A row reading more than `temp_sheet_3d` / `comz_L1` / `comz_L2` needs those channels in
+the stored traces: run `FrictionSim2D analyse run integrity_traces <dataset> --param
+channels=all` and give `traces_file` the same params. Example, a 4-layer sheet stack:
+
+```json
+{"plot_type": "integrity_panel", "filename": "pSnS_{angle}.png", "material": "p_SnS",
+ "dataset": "<dataset>", "layer": 4, "scale": "shared_passing", "end_marker": true,
+ "traces_file": {"analysis": "integrity_traces", "dataset": "<dataset>",
+                 "params": {"channels": "all"}},
+ "rows": [
+   {"kind": "side", "groups": ["layer_3", "layer_2"], "context": ["layer_1", "layer_4"]},
+   {"kind": "top", "layer": 3, "show_T": true},
+   {"kind": "top", "layer": 2, "show_T": true},
+   {"kind": "trace", "channels": ["temp_center_3d"], "ref": 300, "band": "heating_sigma",
+    "label": "centre T (K)"},
+   {"kind": "energy_balance"},
+   {"kind": "gap", "pairs": [[2, 1], [3, 2], [4, 3]], "relative": true},
+   {"kind": "trace", "channels": ["lfx", "lfy"], "label": "force (nN)"}]}
+```
+
+Without `rows`, an AFM panel is the published layout (side view, a top view per layer,
+sheet T, the bilayer gap) at angle 0; a sheet panel needs `rows`.
+
+The sheet's interior layers are thermostatted, so their temperature stays near the
+target and hides frictional heating; the `energy_balance` row shows where the heat goes.
+A Q/W far above 1 means the thermostat removes energy that is not friction work: in
+`atom_bonds` runs the layer bonded to the driven one slides with it while still in the
+thermostatted `center` group, so the thermostat drags a moving layer.
+
 ### External series from a dataset
 
 An `external_series` entry (`summary`, `cof_histogram`) reads either a JSON `file` (+
@@ -1044,12 +1095,89 @@ against.
 | `average_timestep_range` | `Optional[List[int]]` |  |
 | `material` | `Optional[str]` | Material (required) |
 | `dataset` | `Optional[str]` | Stored dataset holding the run |
-| `layer` | `Optional[int]` |  |
-| `loads` | `Optional[List[float]]` |  |
-| `traces_file` | `Optional[frictionsim2d.postprocessing.plot_config.TableSource]` | run_id, step, temp_sheet_3d, comz_L1, comz_L2 |
-| `status_file` | `Optional[frictionsim2d.postprocessing.plot_config.TableSource]` | run_id, force, status |
+| `layer` | `Optional[int]` | Layers of the stack (default 2) |
+| `rows` | `Optional[List[Annotated[Union[frictionsim2d.postprocessing.plot_config.SideRow, frictionsim2d.postprocessing.plot_config.TopRow, frictionsim2d.postprocessing.plot_config.TraceRow, frictionsim2d.postprocessing.plot_config.GapRow, frictionsim2d.postprocessing.plot_config.EnergyBalanceRow], FieldInfo(annotation=NoneType, required=True, discriminator='kind')]]]` | The panel, top to bottom (default: the legacy AFM layout) |
+| `columns` | `Optional[Literal['load', 'angle']]` | What the columns sweep (default 'load'); the other one gives a figure per value |
+| `loads` | `Optional[List[float]]` | Loads, nN or GPa (default: every load of the run) |
+| `angles` | `Optional[List[float]]` | Angles, degrees (default: every angle of the run; legacy layout: 0) |
+| `scale` | `Optional[Literal['shared_passing', 'shared', 'own']]` | y scale of trace, gap and energy rows: 'shared' across the columns, 'shared_passing' from the points that passed with the others tagged off scale, 'own' per column (default: gap rows shared, others own) |
+| `status_title` | `Optional[bool]` | A failing point's status under its column title (default true) |
+| `end_marker` | `Optional[bool]` | Dotted line where a trace stops short of the longest one |
+| `traces_file` | `Optional[frictionsim2d.postprocessing.plot_config.TableSource]` | integrity_traces; a row drawing more than temp_sheet_3d / comz_L1 / comz_L2 needs params {"channels": "all"} |
+| `status_file` | `Optional[frictionsim2d.postprocessing.plot_config.TableSource]` | run_id, force, status (and angle) |
 | `title_status` | `Literal['completion', 'verdict']` | Dataset panels: 'completion' titles a failed-integrity run as finished (as the published panels); 'verdict' shows its integrity verdict |
 | `dpi` | `Optional[int]` |  |
+
+### `integrity_panel` row `side`
+
+Side view of the final snapshot: position along an in-plane axis against z.
+
+| field | type | meaning |
+|---|---|---|
+| `label` | `Optional[str]` | y label of the first column |
+| `height` | `Optional[float]` | Relative row height |
+| `kind` | `Literal['side']` |  |
+| `groups` | `Optional[List[str]]` | Settings groups drawn in colour (default: every layer_<i>, upper first, not in context) |
+| `context` | `Optional[List[str]]` | Groups drawn grey behind them (tip_all, a fixed or driven layer) |
+| `colors` | `Optional[Dict[str, str]]` | group -> colour |
+| `axis` | `Optional[Literal['slide', 'x', 'y']]` | Horizontal axis: 'slide' (default), the point's sliding direction (x at 0 degrees); or 'x' / 'y' |
+| `zlim` | `Optional[List[float]]` | [below, above] the median z of the coloured groups (default: every drawn atom, 4 A margin) |
+
+### `integrity_panel` row `top`
+
+Top view of one layer of the final snapshot, wrapped into the box.
+
+| field | type | meaning |
+|---|---|---|
+| `label` | `Optional[str]` | y label of the first column |
+| `height` | `Optional[float]` | Relative row height |
+| `kind` | `Literal['top']` |  |
+| `layer` | `Optional[int]` | Layer number: group layer_<n> (required) |
+| `color` | `Optional[str]` |  |
+| `show_T` | `Optional[bool]` | The layer's end-of-slide kinetic temperature (COM drift removed), from the snapshot's velocities |
+
+### `integrity_panel` row `trace`
+
+Window channels of the point against sample.
+
+| field | type | meaning |
+|---|---|---|
+| `label` | `Optional[str]` | y label of the first column |
+| `height` | `Optional[float]` | Relative row height |
+| `kind` | `Literal['trace']` |  |
+| `channels` | `Optional[List[str]]` | integrity_traces columns (required); one line each |
+| `ylim` | `Optional[List[float]]` |  |
+| `ref` | `Optional[float]` | Dashed reference line (a target T) |
+| `band` | `Optional[Literal['heating_sigma']]` | Shade ref +- heating_sigma sigma_T, the integrity verdict's heating threshold (needs ref) |
+| `band_sigma` | `Optional[float]` | Sigmas of the band (default: integrity.heating_sigma, 8) |
+| `band_groups` | `Optional[List[str]]` | Groups whose atom count sets sigma_T (default: AFM every layer; sheet the interior layers, as the verdict counts) |
+
+### `integrity_panel` row `gap`
+
+Interlayer gaps from the layer COM heights.
+
+| field | type | meaning |
+|---|---|---|
+| `label` | `Optional[str]` | y label of the first column |
+| `height` | `Optional[float]` | Relative row height |
+| `kind` | `Literal['gap']` |  |
+| `pairs` | `Optional[List[List[int]]]` | [[upper, lower], ...]: comz_L<upper> - comz_L<lower> (default: every adjacent pair) |
+| `relative` | `Optional[bool]` | Minus the start of each gap |
+
+### `integrity_panel` row `energy_balance`
+
+Thermostat heat removed (Q) against frictional work done (W), in eV.
+
+| field | type | meaning |
+|---|---|---|
+| `label` | `Optional[str]` | y label of the first column |
+| `height` | `Optional[float]` | Relative row height |
+| `kind` | `Literal['energy_balance']` |  |
+| `heat` | `Optional[List[str]]` | Cumulative thermostat tallies, summed (default: sheet w_thermostat_center; AFM w_thermostat_tip, w_thermostat_sub) |
+| `force` | `Optional[List[str]]` | [fx, fy] (default lfx, lfy), nN |
+| `slip_pair` | `Optional[List[int]]` | [upper, lower]: the displacement is comx/comy_L<upper> minus L<lower> (sheet default: the shearing interface, n//2+1 over n//2) |
+| `displacement` | `Optional[List[str]]` | [x, y] channels instead of slip_pair (AFM default tipx, tipy) |
+| `sign` | `Optional[float]` | W = sign * sum(f . dx) (default -1 with slip_pair: the interface force opposes the slip; +1 with displacement) |
 
 ## Settings and presets
 
