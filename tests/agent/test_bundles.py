@@ -36,8 +36,8 @@ def test_names_and_tags():
 
 
 def test_published_schemas_say_what_each_model_fits():
-    assert fits_published('qwen3.5-4b', '58d9a9a68b61b3d2')
-    assert fits_published('qwen3.5-4b', 'b8b78921bc6dd497')
+    assert fits_published('qwen3.5-4b', '06dce8f045182397')
+    assert not fits_published('qwen3.5-4b', '58d9a9a68b61b3d2')
     assert not fits_published('qwen3.5-2b', 'b8b78921bc6dd497')
     assert not fits_published('nope', '58d9a9a68b61b3d2')
 

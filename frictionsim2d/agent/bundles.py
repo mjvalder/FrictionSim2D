@@ -34,7 +34,7 @@ PUBLISHED: Dict[str, str] = {
 #: benchmarked on, from its manifest. Update it with every upload that changes them.
 PUBLISHED_SCHEMAS: Dict[str, Tuple[str, ...]] = {
     'qwen3.5-2b': ('58d9a9a68b61b3d2',),
-    'qwen3.5-4b': ('b8b78921bc6dd497', '58d9a9a68b61b3d2'),
+    'qwen3.5-4b': ('06dce8f045182397',),
     'qwen3.5-9b': ('b8b78921bc6dd497', '58d9a9a68b61b3d2'),
 }
 
