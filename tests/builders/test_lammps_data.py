@@ -442,3 +442,107 @@ def test_snap_small_tilts_drops_only_negligible_tilts(tmp_path):
     snap_small_tilts(large)
     assert "xy xz yz" not in small.read_text()
     assert "xy xz yz" in large.read_text()
+
+
+# --- write_mirror_bonds: the sheet stack's atom_bonds pairs --------------------
+
+def _molecular_stack(path, upper_xy_shift=(0.0, 0.0), upper_masses=(69.723, 74.9216)):
+    """A buckled two-element bilayer, molecular style: layer A (types 1, 2) and
+    layer B (types 3, 4) directly above it, two atoms each. Atom 2 sits at
+    x = 9.9, so its mirror pairs across the periodic x boundary with atom 4's
+    image when B is shifted by +0.15 A (x 10.05 -> 0.05)."""
+    sx, sy = upper_xy_shift
+    path.write_text(
+        "LAMMPS data\n\n4 atoms\n4 atom types\n\n"
+        "0.0 10.0 xlo xhi\n0.0 10.0 ylo yhi\n-1.0 12.0 zlo zhi\n\n"
+        "Masses\n\n"
+        f"1 69.723\n2 74.9216\n3 {upper_masses[0]}\n4 {upper_masses[1]}\n\n"
+        "Atoms # molecular\n\n"
+        "1 0 1 1.0 1.0 0.0\n"
+        "2 0 2 9.9 2.3 0.6\n"
+        f"3 0 3 {(1.0 + sx) % 10:.4f} {1.0 + sy:.4f} 4.3\n"
+        f"4 0 4 {(9.9 + sx) % 10:.4f} {2.3 + sy:.4f} 4.9\n\n"
+        "Velocities\n\n1 0 0 0\n2 0 0 0\n3 0 0 0\n4 0 0 0\n",
+        encoding="utf-8")
+    return path
+
+
+def _bonds(text):
+    return sorted((int(l.split()[2]), int(l.split()[3]))
+                  for l in text.split("Bonds")[1].splitlines() if l.strip())
+
+
+class TestWriteMirrorBonds:
+    """write_mirror_bonds pairs each upper atom with the lower atom directly below."""
+
+    def test_one_bond_per_upper_atom_to_its_mirror(self, tmp_path):
+        from frictionsim2d.builders.utils.lammps_data import write_mirror_bonds
+        p = _molecular_stack(tmp_path / "s.lmp")
+        assert write_mirror_bonds(p, lower_types=[1, 2], upper_types=[3, 4]) == 2
+        text = p.read_text()
+        assert _bonds(text) == [(1, 3), (2, 4)]
+        assert "2 bonds" in text.splitlines() and "1 bond types" in text.splitlines()
+        # the Atoms and Velocities sections are untouched
+        assert "2 0 2 9.9 2.3 0.6" in text and "Velocities" in text
+
+    def test_diagonal_pair_in_the_old_distance_window_is_not_bonded(self, tmp_path):
+        """The diagonal pairs (2, 3) and (1, 4) are not mirror pairs; with buckling --
+        a create_bonds window around the 4.3 A spacing would bond buckled
+        diagonals like it; the mirror pairing gives exactly one bond each."""
+        from frictionsim2d.builders.utils.lammps_data import write_mirror_bonds
+        p = _molecular_stack(tmp_path / "s.lmp")
+        write_mirror_bonds(p, lower_types=[1, 2], upper_types=[3, 4])
+        pairs = _bonds(p.read_text())
+        assert len(pairs) == 2 and (2, 3) not in pairs and (1, 4) not in pairs
+
+    def test_pairs_across_the_periodic_boundary(self, tmp_path):
+        from frictionsim2d.builders.utils.lammps_data import write_mirror_bonds
+        p = _molecular_stack(tmp_path / "s.lmp", upper_xy_shift=(0.05, 0.0))
+        write_mirror_bonds(p, lower_types=[1, 2], upper_types=[3, 4])
+        assert _bonds(p.read_text()) == [(1, 3), (2, 4)]
+
+    def test_shifted_layers_are_refused_and_the_file_left_alone(self, tmp_path):
+        from frictionsim2d.builders.utils.lammps_data import write_mirror_bonds
+        p = _molecular_stack(tmp_path / "s.lmp", upper_xy_shift=(0.0, 1.0))
+        before = p.read_text()
+        with pytest.raises(ValueError, match="no lower atom"):
+            write_mirror_bonds(p, lower_types=[1, 2], upper_types=[3, 4])
+        assert p.read_text() == before
+
+    def test_a_mirror_pair_of_different_elements_is_refused(self, tmp_path):
+        from frictionsim2d.builders.utils.lammps_data import write_mirror_bonds
+        p = _molecular_stack(tmp_path / "s.lmp", upper_masses=(74.9216, 69.723))
+        with pytest.raises(ValueError, match="different elements"):
+            write_mirror_bonds(p, lower_types=[1, 2], upper_types=[3, 4])
+
+    def test_a_rerun_rewrites_rather_than_duplicates(self, tmp_path):
+        from frictionsim2d.builders.utils.lammps_data import write_mirror_bonds
+        p = _molecular_stack(tmp_path / "s.lmp")
+        write_mirror_bonds(p, lower_types=[1, 2], upper_types=[3, 4])
+        once = p.read_text()
+        write_mirror_bonds(p, lower_types=[1, 2], upper_types=[3, 4])
+        assert p.read_text() == once
+        assert once.count("Bonds") == 1 and once.count("bonds\n") == 1
+
+    def test_needs_the_molecular_style(self, tmp_path):
+        from frictionsim2d.builders.utils.lammps_data import write_mirror_bonds
+        p = tmp_path / "a.lmp"
+        p.write_text("x\n\n2 atoms\n2 atom types\n\n0 1 xlo xhi\n0 1 ylo yhi\n0 1 zlo zhi\n\n"
+                     "Atoms # atomic\n\n1 1 0 0 0\n2 2 0 0 1\n")
+        with pytest.raises(ValueError, match="molecular"):
+            write_mirror_bonds(p, lower_types=[1], upper_types=[2])
+
+    def test_atoms_stacked_within_a_layer_pair_with_their_own_mirror(self, tmp_path):
+        """A 1H-like layer has two chalcogens at one in-plane site, one above the
+        other: each must bond to the chalcogen at the same height in the layer
+        below, not to whichever shares the xy."""
+        from frictionsim2d.builders.utils.lammps_data import write_mirror_bonds
+        p = tmp_path / "mos2.lmp"
+        p.write_text(
+            "x\n\n6 atoms\n4 atom types\n\n0 10 xlo xhi\n0 10 ylo yhi\n-1 20 zlo zhi\n\n"
+            "Masses\n\n1 95.95\n2 32.06\n3 95.95\n4 32.06\n\n"
+            "Atoms # molecular\n\n"
+            "1 0 1 1.0 1.0 1.5\n2 0 2 2.8 2.0 0.0\n3 0 2 2.8 2.0 3.0\n"      # lower: Mo, S_bot, S_top
+            "4 0 3 1.0 1.0 7.5\n5 0 4 2.8 2.0 9.0\n6 0 4 2.8 2.0 6.0\n")     # upper (S ids swapped)
+        assert write_mirror_bonds(p, lower_types=[1, 2], upper_types=[3, 4]) == 3
+        assert _bonds(p.read_text()) == [(1, 4), (2, 6), (3, 5)]

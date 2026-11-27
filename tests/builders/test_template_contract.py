@@ -243,8 +243,8 @@ def test_sheet_hold_logs_shearing_interface():
 @pytest.mark.parametrize('n_layers', [4, 6])
 def test_atom_bonds_r0_top_names_the_bonded_pair(n_layers):
     """r0_top must read the pair the harmonic bonds actually connect
-    (layer_{n-1}/layer_n, from `create_bonds many layer_{{ n_layers - 1 }}
-    layer_{{ n_layers }}`), NOT the middle sliding interface (il_top/il_bot).
+    (layer_{n-1}/layer_n: the builder writes one mirror bond per layer_n atom
+    into the data file), NOT the middle sliding interface (il_top/il_bot).
 
     The two pairs coincide only at n_layers == 4 (il_top == n_layers - 1
     there); n_layers == 6 is where a wrong repoint would show up as a

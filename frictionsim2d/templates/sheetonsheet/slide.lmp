@@ -76,10 +76,13 @@ fix             qeq all qeq/reax 1 0.0 10.0 1.0e-6 reax/c
 {% endif %}
 
 {% if constraint_mode == 'atom_bonds' %}
-# Harmonic bonds between top two layers
+# Harmonic bonds between the top two layers: one per layer_{{ n_layers }} atom, to
+# its mirror atom in layer_{{ n_layers - 1 }} directly below. They are read with
+# the data file (its Bonds section, written by the builder); no create_bonds,
+# which bonded every pair within a distance window and so also caught
+# diagonal pairs in buckled and multi-atom-thick sheets.
 bond_style      harmonic
 bond_coeff      1 {{ bond_spring_ev }} {{ lat_c }}
-create_bonds    many layer_{{ n_layers - 1 }} layer_{{ n_layers }} 1 {{ bond_min }} {{ bond_max }}
 {% endif %}
 
 {% if dump_enabled %}
@@ -194,8 +197,8 @@ unfix           hold_ave
 
 {% if constraint_mode == 'atom_bonds' %}
 # Recalibrate top bond equilibrium distance after minimization. The bonds
-# are created between layer_{{ n_layers - 1 }} and layer_{{ n_layers }}
-# (see `create_bonds` above), so r0_top must read the same pair -- NOT the
+# join layer_{{ n_layers - 1 }} and layer_{{ n_layers }}
+# (the data file's mirror bonds), so r0_top must read the same pair -- NOT the
 # middle sliding interface (il_top/il_bot), which coincides with it only at
 # n_layers == 4.
 thermo_style    custom v_comz_top v_comz_L{{ n_layers - 1 }}
