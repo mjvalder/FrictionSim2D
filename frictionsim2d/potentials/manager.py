@@ -556,7 +556,7 @@ class PotentialManager:
                 f"evaluate, and its result depends on forces, so the "
                 f"`pair_style zero` surrogate is not an option either. Use "
                 f"amorph = 'c', or prepare the amorphous structure separately "
-                f"with a classical potential. See documentation/mlip.md §1."
+                f"with a classical potential. See documentation/simulations/mlip.md §1."
             )
         pot_path = self._get_potential_path(config.pot_path)
 
@@ -934,7 +934,7 @@ class PotentialManager:
                 f"Two MLIP frameworks in one cell ({', '.join(sorted(frameworks))}). "
                 f"Each needs its own 'pair_coeff * *' spanning every atom type, "
                 f"so the second silently overrides the first. Every component in "
-                f"a cell must use the SAME MLIP. See documentation/mlip.md §1."
+                f"a cell must use the SAME MLIP. See documentation/simulations/mlip.md §1."
             )
 
         pot_type = frameworks[0]
@@ -952,7 +952,7 @@ class PotentialManager:
                 f"so those components' types would be silently "
                 f"absorbed by {pot_type} rather than handled by their own "
                 f"potential. Make the whole cell {pot_type}, or the whole cell "
-                f"classical. See documentation/mlip.md §1."
+                f"classical. See documentation/simulations/mlip.md §1."
             )
 
         atom_list = self._mlip_atom_list(pot_type)
@@ -1006,7 +1006,7 @@ class PotentialManager:
             f"model's first N elements and returns a plausible, WRONG energy. "
             f"Re-extract the model with every element the cell "
             f"needs, e.g. `symmetrix_extract_mace -m <model> --chemical-symbols "
-            f"{' '.join(sorted(set(atom_list)))}`. See documentation/mlip.md §1."
+            f"{' '.join(sorted(set(atom_list)))}`. See documentation/simulations/mlip.md §1."
         )
 
     def _all_self_interaction_lines(self, hybrid: bool = True) -> List[str]:
@@ -1397,7 +1397,7 @@ class PotentialManager:
         A full-cell MLIP already supplies the interlayer physics through one
         ``pair_coeff * *`` over every type; there is no pair slot left for
         ILP/KC/LJ-G, and ``dispersion = d3`` is the only vdW lever
-        (documentation/mlip.md). Config validation refuses this first; this
+        (documentation/simulations/mlip.md). Config validation refuses this first; this
         is the manager-level backstop for programmatic callers.
         """
         if style == 'lj':

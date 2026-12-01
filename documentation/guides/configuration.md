@@ -3,7 +3,7 @@
 Writing the per-run `.ini` files that drive simulation generation.
 
 Global parameters live in `settings.yaml` and are documented separately in
-[settings.md](settings.md).
+[settings.md](../reference/settings.md).
 
 ## Section layout
 
@@ -65,7 +65,7 @@ model (`.json` symmetrix MACE; `.pth`/`.pb` DeePMD). Under an MLIP every
 component in the cell (tip, substrate, sheets, flake) must use the same MLIP,
 `amorph = a` is refused (use `amorph = c, match = true` for an AFM substrate),
 and `dispersion = d3` is the only vdW lever (`interlayer_style` must stay
-`lj`). See [mlip.md](mlip.md).
+`lj`). See [mlip.md](../simulations/mlip.md).
 
 ### [tip]
 
@@ -81,7 +81,7 @@ and `dispersion = d3` is the only vdW lever (`interlayer_style` must stay
 of the material. A block is reused only when material, potential and quench
 conditions match; if none is found the run exits 1 before writing anything and
 prints the `run quench --for` command to make it
-([examples.md](examples.md) §11).
+([tutorial.md](../start/tutorial.md) §11).
 
 ### [sub]
 
@@ -108,7 +108,7 @@ Common knobs include:
 
 ## Working examples
 
-The shipped configs under [../examples/](../examples/) are the authoritative runnable
+The shipped configs under [../examples/](../../examples/) are the authoritative runnable
 versions; the two below are trimmed to the minimum.
 
 ### Minimal AFM
@@ -297,8 +297,8 @@ cif_path = materials/{mat2}.cif
 pot_path = potentials/sw/sw_lammps/{mat2}.sw
 ```
 
-The runnable version is [../examples/sheetonsheet/hetero_pair_sweep.ini](../examples/sheetonsheet/hetero_pair_sweep.ini)
-with [../examples/lists/hetero_pairs.txt](../examples/lists/hetero_pairs.txt); the three
+The runnable version is [../examples/sheetonsheet/hetero_pair_sweep.ini](../../examples/sheetonsheet/hetero_pair_sweep.ini)
+with [../examples/lists/hetero_pairs.txt](../../examples/lists/hetero_pairs.txt); the three
 lines above expand into three runs.
 
 The desktop application writes exactly this form — a second material, the pair
@@ -382,7 +382,7 @@ S-S = [0.1984, 3.62368]
 ### [pes]
 
 Required by `run pes-sheet` and `run pes-tip`. Full reference in
-[pes_scan.md](pes_scan.md).
+[pes_scan.md](../simulations/pes_scan.md).
 
 ```ini
 [pes]
@@ -393,7 +393,7 @@ z_relax = true       # sheet scan: relax the top layer's z at each grid point
 
 ### [indent]
 
-Required by `run indent`. Full reference in [indent.md](indent.md).
+Required by `run indent`. Full reference in [indent.md](../simulations/indent.md).
 
 ```ini
 [indent]
@@ -477,7 +477,7 @@ meaningless COF. A `run pes-sheet` scan applies no load and needs none.
 ### [quench]
 
 Required by `run quench` (see `examples/quench/basic.ini`); reference:
-[commands.md](commands.md#run-quench). Unset conditions come from `settings.quench`;
+[commands.md](../reference/commands.md#run-quench). Unset conditions come from `settings.quench`;
 a list value makes one member per value.
 
 ```ini
@@ -562,6 +562,6 @@ Common failures:
 
 ## Related docs
 
-- [settings.md](settings.md)
-- [commands.md](commands.md)
-- [examples.md](examples.md)
+- [settings.md](../reference/settings.md)
+- [commands.md](../reference/commands.md)
+- [tutorial.md](../start/tutorial.md)

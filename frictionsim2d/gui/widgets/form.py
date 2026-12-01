@@ -705,7 +705,7 @@ class SectionForm(QGroupBox):
         this settings change (e.g. `driving_spring` once `drive_method`
         flips to `virtual_atom`) would otherwise sit starred-and-blank,
         blocking Generate until the user notices and fills it in by hand --
-        contradicting documentation/gui.md's promise that a starred field
+        contradicting documentation/guides/gui.md's promise that a starred field
         with a default is pre-filled with it. Wrapped in `_loading` so the
         prefill's own `editor.set_value` calls do not fire a commit here;
         the next real commit (validation, Render, Generate) picks the

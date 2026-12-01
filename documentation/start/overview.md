@@ -13,12 +13,12 @@ FrictionSim2D generates structured simulation folders and LAMMPS input files for
 | Indentation | `run indent` | Tip pressed to load, held, then retracted to detachment. |
 
 The two PES models and the indentation model are static or quasi-static: they reuse
-the sliding geometry but never invoke the sliding phase. See [pes_scan.md](pes_scan.md)
-and [indent.md](indent.md).
+the sliding geometry but never invoke the sliding phase. See [pes_scan.md](../simulations/pes_scan.md)
+and [indent.md](../simulations/indent.md).
 
 A sixth generator, `run quench`, makes no friction run: it writes melt-quench jobs
 that produce the amorphous blocks an `amorph = a` tip or substrate is cut from
-(see [examples.md](examples.md#11-make-an-amorphous-block-melt-quench)).
+(see [tutorial.md](tutorial.md#11-make-an-amorphous-block-melt-quench)).
 
 ## What FrictionSim2D produces
 
@@ -39,7 +39,7 @@ finished runs in AiiDA is a separate, later step (`aiida import`).
 
 ## Standard lifecycle
 
-1. Write a config file — see [configuration.md](configuration.md).
+1. Write a config file — see [configuration.md](../guides/configuration.md).
 2. Generate the simulation tree with `FrictionSim2D run ...`.
 3. Generate scheduler scripts, either with `--hpc-scripts` during step 2 or with
    `FrictionSim2D hpc generate` afterwards.
@@ -55,15 +55,11 @@ finished runs in AiiDA is a separate, later step (`aiida import`).
 ## Quick start
 
 ```bash
-# Generate AFM simulations
 FrictionSim2D run afm examples/afm/basic.ini --output-dir ./simulation_output
-
-# Generate sheet-on-sheet simulations
-FrictionSim2D run sheetonsheet examples/sheetonsheet/basic.ini --output-dir ./simulation_output
-
-# Generate scheduler scripts for an existing simulation root
-FrictionSim2D hpc generate ./simulation_output/simulation_YYYYMMDD_HHMMSS --scheduler pbs
 ```
+
+[tutorial.md](tutorial.md) walks the whole lifecycle — every simulation model, HPC
+scripts, the AiiDA store and plots — one command at a time.
 
 ## Output structure
 
@@ -131,13 +127,12 @@ token is `<x>x_<y>y`. A quench root is `quench_YYYYMMDD_HHMMSS/`.
 | `analyse` | Run and read the on-demand analyses of a dataset in the store |
 | `gui` | Launch the desktop simulation builder |
 
-Full reference in [commands.md](commands.md).
+Full reference in [commands.md](../reference/commands.md).
 
 ## Storage
 
 Results live in the local AiiDA store (`FrictionSim2D aiida ...`): full
-time-series data and complete provenance. The former central PostgreSQL database
-and REST API were removed; exchange results as AiiDA archives
+time-series data and complete provenance. Exchange results as AiiDA archives
 (`FrictionSim2D aiida export` / `aiida import-archive`).
 
 ## Materials and potentials
@@ -160,11 +155,11 @@ source files and a manifest. To archive a study, keep at minimum:
 - The settings file used at generation time
 - An environment description, for example a package list
 
-Details in [provenance.md](provenance.md).
+Details in [provenance.md](../reference/provenance.md).
 
 ## Related docs
 
 - [installation.md](installation.md)
-- [configuration.md](configuration.md)
-- [commands.md](commands.md)
-- [examples.md](examples.md)
+- [configuration.md](../guides/configuration.md)
+- [commands.md](../reference/commands.md)
+- [tutorial.md](tutorial.md)

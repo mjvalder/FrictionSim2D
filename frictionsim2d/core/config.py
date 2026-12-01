@@ -774,7 +774,7 @@ class SubstrateConfig(_EmptyAmorphDefault, ComponentConfig):
 #: Config keys struck by the MLIP redesign. Pydantic *ignores* unknown keys
 #: by default, which for these would silently change a run's physics, so
 #: :meth:`SheetConfig.reject_removed_mlip_keys` rejects them by name with a
-#: pointer at documentation/mlip.md.
+#: pointer at documentation/simulations/mlip.md.
 REMOVED_SHEET_KEYS = {
     'mlip_interlayer': (
         "It only ever selected between a partitioned cell ('lj') and full "
@@ -852,7 +852,7 @@ class SheetConfig(ComponentConfig):
                 raise ValueError(
                     f"'{key}' was removed and is no longer accepted (got "
                     f"{data[key]!r}). {reason} See "
-                    f"documentation/mlip.md §2."
+                    f"documentation/simulations/mlip.md §2."
                 )
         return data
 
@@ -861,7 +861,7 @@ class SheetConfig(ComponentConfig):
         """Enforce the config-layer rules for MLIP sheets.
 
         These come straight from the binding capability matrix
-        (documentation/mlip.md §1-§2);
+        (documentation/simulations/mlip.md §1-§2);
         each message names the rule it enforces so a rejected config is
         self-diagnosing. Cell-level rules that need to see *sibling* components
         (no classical component alongside an MLIP; no multi-component full cell)
@@ -1257,7 +1257,7 @@ def _check_mlip_interlayer_choice(config: Any) -> None:
 
     An MLIP cell is full-cell only (one instance spans every atom type), so
     there is no interlayer pair slot left for ILP/KC/LJ+Gaussian, and the only
-    vdW lever is ``dispersion = d3`` (documentation/mlip.md). Accepting the
+    vdW lever is ``dispersion = d3`` (documentation/simulations/mlip.md). Accepting the
     choice would be a silent no-op or a broken deck.
 
     Raises:
@@ -1283,7 +1283,7 @@ def _check_mlip_interlayer_choice(config: Any) -> None:
         f"{what} cannot be combined with an MLIP component "
         f"(pot_type {', '.join(mlip_types)}): an MLIP cell is full-cell only, so "
         "there is no interlayer pair slot to replace. Use interlayer_style = lj "
-        "and dispersion = d3 for the vdW term (documentation/mlip.md).")
+        "and dispersion = d3 for the vdW term (documentation/simulations/mlip.md).")
 
 
 def _check_sheet_sections_agree(config: Any, include_flake_sheets: bool) -> None:
@@ -1316,7 +1316,7 @@ def _check_sheet_sections_agree(config: Any, include_flake_sheets: bool) -> None
             listed = ', '.join(f"{label} {field} = {value}" for label, value in values.items())
             raise ValueError(
                 f"{field} is a property of the whole cell, so every sheet section "
-                f"must set it identically; got {listed}. See documentation/mlip.md.")
+                f"must set it identically; got {listed}. See documentation/simulations/mlip.md.")
 
 
 class _InterlayerChecked(BaseModel):

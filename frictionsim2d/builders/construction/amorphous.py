@@ -199,13 +199,13 @@ def _fmt(value: Any) -> str:
 
 
 def _refuse_mlip(pot_type: str) -> None:
-    """A melt-quench needs a classical potential (documentation/mlip.md §1)."""
+    """A melt-quench needs a classical potential (documentation/simulations/mlip.md §1)."""
     if is_mlip(str(pot_type).lower()):
         raise ValueError(
             f"amorph = 'a' needs a classical potential: '{pot_type}' is an MLIP, and an "
             f"amorphous block is made by a melt-quench MD run that the `pair_style zero` "
             f"build surrogate cannot do. Use amorph = 'c', or quench the block with a "
-            f"classical potential. See documentation/mlip.md §1.")
+            f"classical potential. See documentation/simulations/mlip.md §1.")
 
 
 def quench_nsteps(key: QuenchKey) -> int:

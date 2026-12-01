@@ -163,7 +163,7 @@ class PESTipSimulation(AFMSimulation):
         ``system.in`` indentation phase is generated. The tip sits at the fixed
         ``PES_TIP_CONTACT_GAP`` (``contact_gap`` in the template); there is no
         in-deck gap calibration. ``pes.tip_load`` is only the target for an
-        external gap→load calibration step (see ``documentation/pes_scan.md``).
+        external gap→load calibration step (see ``documentation/simulations/pes_scan.md``).
         The gap→load calibration (``gap_load_calibration``) showed the fixed gap
         sits in the *attractive* well for every material, giving an adhesion, not
         load, descriptor.

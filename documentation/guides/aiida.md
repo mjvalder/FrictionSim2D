@@ -43,11 +43,10 @@ The workflows the store supports:
 | workflow | steps |
 |---|---|
 | **local** | `FrictionSim2D run ...`, run LAMMPS, `FrictionSim2D aiida import ROOT` |
-| **remote-manual** | `run` + `hpc generate`, rsync the tree to the cluster, submit the job scripts there, rsync the results back, `aiida import ROOT` locally. Nothing AiiDA-specific runs on the cluster. See [hpc_jobs.md](hpc_jobs.md). |
+| **remote-manual** | `run` + `hpc generate`, rsync the tree to the cluster, submit the job scripts there, rsync the results back, `aiida import ROOT` locally. Nothing AiiDA-specific runs on the cluster. See [hpc.md](hpc.md). |
 | **hpc-direct** | install FrictionSim2D + aiida-core in the HPC's conda env, `aiida setup` and `aiida import` there, `aiida export LABEL` to an archive, `aiida import-archive` on your workstation |
 
-There is no AiiDA submission. `aiida submit`, `run --aiida` and `run_with_aiida`
-were removed.
+There is no AiiDA submission.
 
 ## 2. The graph
 
@@ -161,7 +160,7 @@ Every file staged into a node goes through `frictionsim2d.aiida.data.redact.stag
 - A candidate document that cannot be parsed is refused
   (`UnparsableDocumentError`), never stored unexamined.
 - This is the second of two gates. The first blanks the same keys when the
-  run tree is written (`redact_secrets`, see [settings.md](settings.md)).
+  run tree is written (`redact_secrets`, see [settings.md](../reference/settings.md)).
 
 Content-addressed file hashes are taken over the **stored** (redacted) bytes,
 so a published hash can be checked against the published content.
@@ -210,7 +209,7 @@ campaigns.
 
 The full field table, units and defaults are in `frictionsim2d/aiida/block_schema.py`
 (`FIELD_MAP`, `UNITS`). How they are derived from a run is in
-[provenance.md](provenance.md#from-provenance-to-blocks).
+[provenance.md](../reference/provenance.md#from-provenance-to-blocks).
 
 **Block rules:**
 
@@ -607,7 +606,7 @@ FrictionSim2D aiida list-sets
 - **`aiida query`** prints one row per live point: the point, the verdict the
   policy selects (`status`, `reasons`, `verdict_kind`, `provisional`,
   `thresholds_version`), the run tokens, identity columns and the selected
-  summary. Filters are in [commands.md](commands.md#aiida-query).
+  summary. Filters are in [commands.md](../reference/commands.md#aiida-query).
 
 ### 6.1 `related()`: the runs that differ only in X
 
@@ -730,7 +729,7 @@ FrictionSim2D aiida rebuild 260421-afm -o ~/rebuild_test --hpc-scripts
   amorphous substrate was built before quench blocks were keyed, rebuild falls
   back to the packaged legacy `amor_*` block of the same material and potential
   that is large enough (rebuild only; `run` keeps strict keyed matching, see
-  [commands.md](commands.md)).
+  [commands.md](../reference/commands.md)).
 
 ## 9. Archives
 
@@ -841,8 +840,8 @@ FrictionSim2D aiida clear                          # every FrictionSim2D node (i
 
 ## Related docs
 
-- [commands.md](commands.md)
-- [provenance.md](provenance.md)
+- [commands.md](../reference/commands.md)
+- [provenance.md](../reference/provenance.md)
 - [integrity.md](integrity.md)
-- [settings.md](settings.md)
-- [hpc_jobs.md](hpc_jobs.md)
+- [settings.md](../reference/settings.md)
+- [hpc.md](hpc.md)

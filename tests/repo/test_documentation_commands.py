@@ -13,7 +13,7 @@ GONE = ['aiida dump', 'db upload ./', '--use-remote', '--hpc-config',
 
 @pytest.mark.parametrize('phrase', GONE)
 def test_no_stale_command_or_setting(phrase):
-    for path in DOCS.glob('*.md'):
+    for path in DOCS.rglob('*.md'):
         assert phrase not in path.read_text(encoding='utf-8'), f"{path.name}: {phrase}"
 
 
@@ -31,7 +31,7 @@ def _subcommand_names(group):
 
 def test_every_aiida_subcommand_is_documented():
     names = _subcommand_names(cli.commands['aiida'])
-    text = (DOCS / 'commands.md').read_text(encoding='utf-8')
+    text = (DOCS / 'reference' / 'commands.md').read_text(encoding='utf-8')
 
     missing = [n for n in names if f'aiida {n}' not in text]
     assert missing == []
@@ -40,6 +40,6 @@ def test_every_aiida_subcommand_is_documented():
 def test_settings_doc_lists_the_real_fields():
     from frictionsim2d.core.config import AiidaSettings
 
-    text = (DOCS / 'settings.md').read_text(encoding='utf-8')
+    text = (DOCS / 'reference' / 'settings.md').read_text(encoding='utf-8')
     for field in AiidaSettings.model_fields:
         assert f'{field}:' in text, field

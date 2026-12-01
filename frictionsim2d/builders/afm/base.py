@@ -487,7 +487,7 @@ class AFMSimulation(SimulationBase):
         Returns:
             Configured PotentialManager instance.
         """
-        # Capability-matrix rules that need the whole cell (documentation/mlip.md §1):
+        # Capability-matrix rules that need the whole cell (documentation/simulations/mlip.md §1):
         # no MLIP alongside any classical component (partial-cell is dead for
         # BOTH frameworks), no multi-component full-cell, and no molecular
         # constraint modes with an MLIP sheet. In practice this means an AFM
@@ -834,7 +834,7 @@ class AFMSimulation(SimulationBase):
             # Same silent-default hazard, same cause. Suppresses `comm_style
             # tiled` / `balance 1.0 rcb`: under pair_deepmd tiled makes the
             # style derive a bogus ghost count and try to allocate hundreds of
-            # GB (F2, documentation/mlip.md §12). Costs an MLIP run nothing --
+            # GB (measured 2026-08-11). Costs an MLIP run nothing --
             # both frameworks run one rank per GPU, and tiled/RCB only pay off
             # across many ranks.
             'mlip_sheet': is_mlip(self.config.sheet.pot_type or ''),

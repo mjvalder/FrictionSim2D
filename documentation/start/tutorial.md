@@ -1,10 +1,10 @@
-# Examples
+# Tutorial
 
 End-to-end workflows, from generating a simulation tree through to plots and the AiiDA store.
 
 The configs live in `examples/`, one folder per `run` subcommand (`afm/`, `sheetonsheet/`,
 `pes-tip/`, `pes-sheet/`, `indent/`, `quench/`) with one file per feature;
-[../examples/README.md](../examples/README.md) lists every file and what it shows.
+[../examples/README.md](../../examples/README.md) lists every file and what it shows.
 
 ## 1. Generate AFM simulations
 
@@ -32,7 +32,7 @@ FrictionSim2D run sheetonsheet examples/sheetonsheet/hetero_pair_sweep.ini --out
 The three lines in `examples/lists/hetero_pairs.txt` become three runs, one per pair,
 under `sheetonsheet/h-MoS2+h-WS2/`, `sheetonsheet/h-MoSe2+h-WSe2/` and
 `sheetonsheet/h-MoTe2+h-WTe2/`. See
-[configuration.md](configuration.md#heterostructure-pair-sweeps) for the list
+[configuration.md](../guides/configuration.md#heterostructure-pair-sweeps) for the list
 format and which models accept these sections.
 
 ## 3. Generate PES scans
@@ -51,7 +51,7 @@ FrictionSim2D postprocess pes-scan ./pes_output/simulation_YYYYMMDD_HHMMSS \
     --data-dir data --grid-dir outputs/pes_scan
 ```
 
-See [pes_scan.md](pes_scan.md).
+See [pes_scan.md](../simulations/pes_scan.md).
 
 ## 4. Generate an indentation run
 
@@ -66,7 +66,7 @@ FrictionSim2D postprocess indent ./indent_output/simulation_YYYYMMDD_HHMMSS \
     --out-dir outputs/poke_sims --data-dir data
 ```
 
-See [indent.md](indent.md).
+See [indent.md](../simulations/indent.md).
 
 ## 5. Generate HPC scripts after the build
 
@@ -116,7 +116,7 @@ FrictionSim2D aiida recheck 251113-afm --integrity hole_bonds=2
 
 A tree built before provenance schema 2.2.0 needs a `run_uuid` first: stamp it with the
 standalone script kept beside the data (there is no `aiida stamp-uuid` command; see
-[aiida.md](aiida.md#42-legacy-runs-stamp-then-import)).
+[aiida.md](../guides/aiida.md#42-legacy-runs-stamp-then-import)).
 
 Summarise the complete points, collect them into a dataset, and compare two
 sets:
@@ -163,10 +163,9 @@ FrictionSim2D postprocess plot plot_config.json --output-dir plots
 
 ## 10. Sharing results
 
-The former central database and REST API (`FrictionSim2D db ...`,
-`FrictionSim2D api ...`) were removed. Share results as AiiDA archives:
+Share results as AiiDA archives:
 `FrictionSim2D aiida export` on one side, `FrictionSim2D aiida import-archive`
-on the other (see [aiida.md](aiida.md#9-archives)).
+on the other (see [aiida.md](../guides/aiida.md#9-archives)).
 
 ## 11. Make an amorphous block (melt-quench)
 
@@ -200,6 +199,6 @@ the package or the materials pack. `aiida import` refuses a quench root.
 
 ## Related docs
 
-- [commands.md](commands.md)
-- [configuration.md](configuration.md)
-- [aiida.md](aiida.md)
+- [commands.md](../reference/commands.md)
+- [configuration.md](../guides/configuration.md)
+- [aiida.md](../guides/aiida.md)

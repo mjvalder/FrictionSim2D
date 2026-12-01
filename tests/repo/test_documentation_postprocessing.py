@@ -10,17 +10,21 @@ from __future__ import annotations
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DOC = ROOT / 'documentation' / 'postprocessing.md'
+DOC = ROOT / 'documentation' / 'guides' / 'postprocessing.md'
+OUTPUT_SCHEMA = ROOT / 'documentation' / 'reference' / 'output-schema.md'
+PLOT_SCHEMA = ROOT / 'documentation' / 'reference' / 'plot-schema.md'
+COMMANDS = ROOT / 'documentation' / 'reference' / 'commands.md'
 
 
-def test_the_manual_page_exists_and_is_indexed():
-    assert DOC.is_file()
+def test_the_manual_pages_exist_and_are_indexed():
     index = (ROOT / 'documentation' / 'README.md').read_text(encoding='utf-8')
-    assert 'postprocessing.md' in index
+    for page in (DOC, OUTPUT_SCHEMA, PLOT_SCHEMA):
+        assert page.is_file()
+        assert page.name in index
 
 
 def test_it_documents_the_export_schema_and_the_csv():
-    text = DOC.read_text(encoding='utf-8')
+    text = OUTPUT_SCHEMA.read_text(encoding='utf-8')
 
     assert 'output_full_<size>.json' in text
     assert '"schema": 3' in text
@@ -33,16 +37,17 @@ def test_it_documents_every_plot_type_and_the_preset():
     from frictionsim2d.postprocessing.plot_config import PLOT_TYPES
     from frictionsim2d.postprocessing.presets import PRESETS
 
-    text = DOC.read_text(encoding='utf-8')
+    text = PLOT_SCHEMA.read_text(encoding='utf-8')
+    presets = DOC.read_text(encoding='utf-8')
 
     for plot_type in PLOT_TYPES:
         assert f'`{plot_type}`' in text
     for preset in PRESETS:
-        assert preset in text
+        assert preset in presets
 
 
 def test_it_documents_the_new_cli_options():
-    text = DOC.read_text(encoding='utf-8')
+    text = COMMANDS.read_text(encoding='utf-8')
 
     for option in ('--export', '--validate', '--preset', '--schema'):
         assert option in text
@@ -67,10 +72,10 @@ def test_no_help_string_still_claims_window_is_the_only_tier():
     # The channels override lives in the SETTINGS table, not the per-config
     # one -- `channels` is a settings.yaml field, not an .ini field.
     detail = field_override(SETTINGS_MODEL, 'output', 'channels').detail or ''
-    commands = (ROOT / 'documentation' / 'commands.md').read_text(
-        encoding='utf-8')
+    pages = [p.read_text(encoding='utf-8')
+             for p in (COMMANDS, DOC, OUTPUT_SCHEMA, PLOT_SCHEMA)]
 
-    for text in (description, detail, commands, DOC.read_text(encoding='utf-8')):
+    for text in (description, detail, *pages):
         assert 'only tier' not in text
     assert 'all three tiers' in description.lower()
     assert 'all three' in detail.lower()

@@ -66,7 +66,7 @@ _EXAMPLE_PATH_RE = re.compile(r'(?<![\w/])examples/[\w./-]+?\.(?:ini|txt|yaml)\b
 #: CLAUDE.md is excluded too: it is gitignored, so it differs per machine.
 _DOC_FILES = sorted(
     [REPO_ROOT / 'README.md', EXAMPLES / 'README.md',
-     *(REPO_ROOT / 'documentation').glob('*.md'),
+     *(REPO_ROOT / 'documentation').rglob('*.md'),
      *(p for p in (REPO_ROOT / 'frictionsim2d').rglob('*')
        if p.suffix in ('.py', '.md') and p.name != 'paths.py')])
 

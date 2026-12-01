@@ -772,7 +772,7 @@ def _model_rows(model) -> List[str]:
 def schema_markdown() -> str:
     """The plot schema as a Markdown table per type, for the manual.
 
-    Generated rather than hand-written so `documentation/postprocessing.md`
+    Generated rather than hand-written so `documentation/reference/plot-schema.md`
     cannot drift from the models the CLI actually validates against.
     """
     models = {'summary': SummaryPlot, 'timeseries': TimeseriesPlot,

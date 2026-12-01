@@ -127,7 +127,7 @@ config builds changes, only how it looks on disk.
 A friction run that needs an amorphous substrate or tip uses a block from the
 library; it never makes one. **Amorphous block** is the family that does. It has
 no tip, sheet or substrate, no layer levels and no outer loop: one `[quench]`
-section, the same fields as [`run quench`](settings.md) (`material`, `potential`,
+section, the same fields as [`run quench`](../reference/settings.md) (`material`, `potential`,
 `pot_type`, `cif`, `slab`, and the six conditions `melt_temp`, `quench_temp`,
 `quench_rate`, `timestep`, `melt_steps`, `equilibrate_steps`). A condition left
 empty comes from Settings → Quench; a list makes one block per value. The
@@ -640,9 +640,7 @@ The window has two top-level tabs. **Builder** is everything above; **Database**
 browses what has already been run.
 
 **Source.** The Local store is this machine's AiiDA store — every run
-generated or imported here, files included. The former *Central* source (the
-shared summary database over its REST API) was removed; a workspace that
-remembered it falls back to the Local store. A store whose backend is not
+generated or imported here, files included. A store whose backend is not
 installed cannot be selected: its radio button is disabled and the message
 panel says what to install.
 

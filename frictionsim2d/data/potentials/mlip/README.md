@@ -27,7 +27,7 @@ lat_c = 6.112
 
 The MLIP examples (`examples/afm/mlip_full.ini`, `examples/sheetonsheet/mlip_full.ini`, `examples/pes-sheet/mlip.ini`) are working configs that need only the `pot_path` line
 changed. Full background, traps and the capability matrix:
-[`documentation/mlip.md`](../../../documentation/mlip.md).
+[`documentation/simulations/mlip.md`](../../../../documentation/simulations/mlip.md).
 
 ---
 
@@ -94,5 +94,5 @@ with `--model`. Before you do, know what you are re-opening:
    needs a newer deepmd-kit can cascade into rebuilding that backport.
 
 None of this makes newer models wrong — it makes them a *measurement exercise*,
-not a config edit. The published numbers in `documentation/mlip.md` §5 all rest
+not a config edit. The shipped configs (`lat_c = 6.112`) and the reference results all rest
 on DPA-3.1-3M/`Alex2D`, so that is what the defaults reproduce.

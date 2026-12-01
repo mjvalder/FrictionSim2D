@@ -1,4 +1,4 @@
-"""MLIP support across the builder families (documentation/mlip.md §1, §6).
+"""MLIP support across the builder families (documentation/simulations/mlip.md §1, §6).
 
 A partitioned cell needs a NULL-padded ``pair_coeff`` type map, and **both**
 frameworks reject one (DeePMD; ACEsuit #1314 for MACE), so every MLIP cell is

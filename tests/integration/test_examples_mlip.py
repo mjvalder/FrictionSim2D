@@ -1,7 +1,7 @@
 """Every shipped MLIP example (any ``examples/<mode>/*.ini`` with an MLIP pot_type) must validate.
 
 These files are the documented entry point for MLIP runs
-(``documentation/mlip.md``), so a config that no longer parses is a broken
+(``documentation/simulations/mlip.md``), so a config that no longer parses is a broken
 deliverable, not a stale sample. The loop below drives the *real* loading path
 that :func:`frictionsim2d.run.simulate.run_simulations` uses --
 
@@ -67,7 +67,7 @@ def _rel(path: Path) -> str:
 
 #: Examples kept as they are although they fail validation, by user decision
 #: (2026-11-19): afm_mlip_full.ini is the cell the MLIP AFM gate was run on
-#: (documentation/mlip.md §13), and main's tip-footprint check (sheet >= 2x
+#: (documentation/simulations/mlip.md §11), and main's tip-footprint check (sheet >= 2x
 #: the tip diameter, AFMSimulationConfig.validate_tip_sheet_footprint) refuses
 #: its 30x30 sheet under an r=15 tip. strict=True: the day the cell is fixed,
 #: these xfails turn into failures and the marker must be removed.
@@ -166,7 +166,7 @@ def test_example_declares_explicit_lat_c(path, tmp_path):
     (``geometry.lat_c_default`` is 6.0 A), not an in-plane lattice constant, so
     an example carrying MoS2's in-plane a (~3.18 A) would start the stack with
     the layers interpenetrating -- the "dome plow" failure documented in
-    documentation/mlip.md.
+    documentation/simulations/mlip.md.
     """
     run_dict = expand_config_sweeps(parse_config(path))[0]
     _stub_models(run_dict, tmp_path)

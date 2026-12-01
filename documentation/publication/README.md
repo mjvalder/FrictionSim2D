@@ -35,7 +35,7 @@ was rebuilt from.
 ## Requirements
 
 You need a full installation of FrictionSim2D with the AiiDA extra
-(`pip install -e ".[all]"`); see [../installation.md](../installation.md). The archive is a ZIP
+(`pip install -e ".[all]"`); see [../installation.md](../start/installation.md). The archive is a ZIP
 file with an SQLite database inside, so it can also be read without AiiDA.
 
 ## Rebuild the figures

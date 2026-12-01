@@ -33,7 +33,7 @@ and manifest with a group suffix (`run_cpu.pbs`, `run_gpu_mace.pbs`,
 single-group campaign keeps the plain names. MLIP groups request one MPI rank
 plus `hpc.gpu`, use the framework's binary and launcher flags from
 `hpc.frameworks`, and MACE groups export `OMP_NUM_THREADS` = the requested
-cores. See [mlip.md](mlip.md) §8.
+cores. See [mlip.md](../simulations/mlip.md) §8.
 
 MACE specifics:
 
@@ -118,6 +118,79 @@ hpc-direct mode: run and `aiida import` there, `aiida export` to build a
 portable archive, and `aiida import-archive` it on your workstation. See
 [aiida.md](aiida.md) for both modes.
 
+### Folding run logs into provenance
+
+`FrictionSim2D hpc enrich-provenance` folds a finished run's LAMMPS log into its `provenance.json`: the AFM settle
+loop's `# RAMP_STATUS converged=... r=... iterations=...` and
+`# UNLOADED_REF layer=... z=...` lines become the record's
+`ramp_converged`/`ramp_r`/`ramp_iterations` and `unloaded_reference_z` fields,
+plus `lammps_version`. Without this step a tip that never settled leaves no
+trace anywhere you would look.
+
+**The recursive sweep is the expected workflow today.** Simulations are built
+on the workstation, transferred to the cluster, and run there; `FrictionSim2D`
+itself is *not* installed on the cluster, so the guarded call the generated job
+scripts carry never fires. The merge therefore happens here, after the results
+come back:
+
+```bash
+# 1. results back from the cluster (the submit helper's own download line --
+#    it includes run*.log, which is where RAMP_STATUS lives)
+rsync -avzhP --include="*/" --include="results/***" --include="visuals/***" \
+      --include="run*.log" --exclude="*" HPC_HOST:HPC_HOME/simulation_20260908_101500 ./
+
+# 2. one sweep over the whole tree
+FrictionSim2D hpc enrich-provenance -r ./simulation_20260908_101500
+```
+
+That prints one line per run directory and a closing tally:
+
+```
+enriched afm/h_MoS2/L1: from run_system.log
+enriched afm/h_MoS2/L2: from run_slide.log
+skipped afm/t_CoTe2/L1: no run log in .../lammps
+2 enriched, 0 unchanged, 1 skipped.
+```
+
+A run whose only log is a slide log still reports `enriched`: every LAMMPS run
+opens with a `LAMMPS (<version>)` banner, so the record gains a
+`lammps_version` even when no settle-loop line is present. It gains nothing
+else — the merge only writes fields the log actually supplied, so a slide log
+can never invent, or overwrite, a settle result. `unchanged` is what a repeat
+pass over an already-swept tree reports.
+
+Run directories are found with the same discovery helper `hpc generate` uses,
+but the sweep is deliberately broader: `hpc generate` filters by the script
+names configured in `settings.yaml`, while the sweep accepts any directory with
+a `lammps/` holding an `.in` file. That is the right breadth after a run —
+directories the generator would have filtered out simply report `skipped`, at
+no cost. Re-running the sweep is safe: it re-reads the same logs and writes the
+same values.
+
+**Single-run mode.** `SIM_DIR` is the directory holding `provenance.json` (the
+parent of `lammps/`). `LOG_PATH` is optional — omitted, it defaults to
+`SIM_DIR/lammps/run_system.log`, falling back to the sole `run*.log` when that
+name is absent. Several logs with none named `run_system.log` are reported and
+skipped rather than guessed at. Pointing it at a slide log is harmless: it can
+only re-record `lammps_version`, never touch the settle fields. (If the two
+phases ran against different LAMMPS builds, the last log passed wins that one
+field; both phases belong to the same run, so this is accepted rather than
+worked around.)
+
+The job scripts name each log after its input script (`run_system.log`,
+`run_slide.log`, and one per split for per-load/per-angle slide scripts), so
+the system phase's log is never overwritten by a later phase.
+
+It always exits 0 on missing data — a missing log, a missing or unreadable
+record, a log with no settle-loop lines, and a tree with no runs in it are all
+reported and ignored. A completed simulation is never reported as failed over
+a provenance nicety. (Passing `-r` together with a `LOG_PATH` is a usage error,
+since one log cannot describe a whole tree.)
+
+If `FrictionSim2D` is later installed in a conda env on the cluster, the job
+scripts' own call starts working by itself and this step becomes optional; the
+templates already carry it, guarded by `command -v`.
+
 ## Troubleshooting
 
 No simulation directories found:
@@ -134,7 +207,7 @@ Dependency errors at submit time:
 
 ## Related docs
 
-- [commands.md](commands.md)
-- [settings.md](settings.md)
+- [commands.md](../reference/commands.md)
+- [settings.md](../reference/settings.md)
 - [aiida.md](aiida.md)
-- [overview.md](overview.md)
+- [overview.md](../start/overview.md)
