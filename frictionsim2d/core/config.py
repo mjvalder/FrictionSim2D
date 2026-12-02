@@ -8,7 +8,8 @@ import logging
 import os
 import warnings
 from pathlib import Path
-from typing import List, Optional, Union, Dict, Any, ClassVar, Literal, Mapping, Sequence, cast
+from typing import (List, Optional, Union, Dict, Any, ClassVar, Literal, Tuple, Mapping,
+                    Sequence, cast)
 import yaml
 from pydantic import (BaseModel, Field, ValidationInfo, field_serializer, field_validator,
                       model_validator)
@@ -427,6 +428,24 @@ class FrameworkOverlay(BaseModel):
             "replaces hpc.conda_env for this framework's job group only."
         ),
     )
+    # Resources: each one set here replaces the hpc.* value for this
+    # framework's job group only, so a mixed campaign sends its classical
+    # jobs to the CPU queue and its MLIP jobs to the GPU queue.
+    queue: Optional[str] = None
+    partition: Optional[str] = None
+    num_cpus: Optional[int] = None
+    memory_gb: Optional[int] = None
+    walltime_hours: Optional[int] = None
+    max_array_size: Optional[int] = None
+    max_concurrent: Optional[int] = None
+    gpu: Optional[GPUSettings] = None
+    # Added to hpc.extra_directives for this group (e.g. a GPU --qos).
+    extra_directives: List[str] = Field(default_factory=list)
+
+    #: The overlay fields that replace the hpc.* field of the same name.
+    RESOURCE_FIELDS: ClassVar[Tuple[str, ...]] = (
+        'queue', 'partition', 'num_cpus', 'memory_gb', 'walltime_hours',
+        'max_array_size', 'max_concurrent', 'gpu')
 
 
 class HPCSettings(BaseModel):
@@ -439,11 +458,24 @@ class HPCSettings(BaseModel):
     hpc_home: Optional[str] = None
     log_dir: Optional[str] = None
     scratch_dir: Optional[str] = "$TMPDIR"
+    # Where a job copies its whole scratch when the copy-back fails verification,
+    # on a file system other than the work directory's (e.g. $EPHEMERAL). Job-local
+    # scratch ($TMPDIR on PBS Pro) is wiped when the job ends, so without it a
+    # failed copy-back loses the run.
+    rescue_dir: Optional[str] = None
+    # LAMMPS is stopped this long before the walltime so the copy-back always runs.
+    copy_back_margin_minutes: int = Field(default=10, ge=1)
     num_nodes: int = 1
     num_cpus: int = 32
-    memory_gb: int = 62
+    # 0 leaves memory out of the request (sites that allocate it per core).
+    memory_gb: int = Field(default=62, ge=0)
     walltime_hours: int = 20
     max_array_size: int = 300
+    # At most this many array tasks run at once (#PBS -W max_run_subjobs / #SBATCH --array=...%N).
+    max_concurrent: Optional[int] = Field(default=None, ge=1)
+    # Raw scheduler directives added to every job header, without the #PBS/#SBATCH
+    # prefix: e.g. ['--qos=standard', '--exclusive'] or ['-l place=scatter'].
+    extra_directives: List[str] = Field(default_factory=list)
     modules: Optional[List[str]] = Field(default_factory=lambda: None)
     # Conda prefix whose bin/ and lib/ the job puts on PATH (e.g. $HOME/envs/lammps).
     conda_env: Optional[str] = None
@@ -503,7 +535,9 @@ def apply_framework_overlay(hpc: HPCSettings,
     rules: the overlay's ``modules`` and ``env_lines`` are appended to the
     base ones (a framework needs the cluster's modules too); a set ``binary``
     replaces ``lmp_binary``; a set ``conda_env`` replaces ``conda_env``; a set
-    ``backend`` becomes ``mlip_backend``.
+    ``backend`` becomes ``mlip_backend``; each set resource (``queue``,
+    ``partition``, ``num_cpus``, ``memory_gb``, ``walltime_hours``,
+    ``max_array_size``, ``gpu``) replaces its ``hpc.*`` value.
 
     Args:
         hpc: base settings, never mutated.
@@ -523,10 +557,16 @@ def apply_framework_overlay(hpc: HPCSettings,
         merged.mlip_backend = overlay.backend
     if overlay.conda_env:
         merged.conda_env = overlay.conda_env
+    for name in overlay.RESOURCE_FIELDS:
+        value = getattr(overlay, name)
+        if value is not None:
+            setattr(merged, name, value.model_copy() if isinstance(value, BaseModel) else value)
     if overlay.modules:
         merged.modules = list(merged.modules or []) + list(overlay.modules)
     if overlay.env_lines:
         merged.env_lines = list(merged.env_lines or []) + list(overlay.env_lines)
+    if overlay.extra_directives:
+        merged.extra_directives = list(merged.extra_directives) + list(overlay.extra_directives)
     return merged
 
 

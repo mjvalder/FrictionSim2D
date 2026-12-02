@@ -47,6 +47,11 @@ LOOPABILITY: Dict[Tuple[str, str], str] = {
     ('2D', 'materials_list'): 'sweep',
     ('2D', 'pot_path'): 'sweep',
     ('general', 'temp'): 'sweep',
+    # Geometry already written into the run directory name (r<tip_r>,
+    # <x>x_<y>y), so each value builds to its own directory.
+    ('tip', 'r'): 'sweep',
+    ('2D', 'x'): 'sweep',
+    ('2D', 'y'): 'sweep',
     ('general', 'interlayer_style'): 'sweep',
     ('2D', 'layers'): 'layer',
     ('general', 'force'): 'in_file',
@@ -82,9 +87,18 @@ def loopability_section(section: str) -> str:
     return '2D' if _NUMBERED_SHEET_SECTION.match(section) else section
 
 
+#: Sheet keys only the *primary* sheet writes into the directory name, so only
+#: there (``[2D]``, or ``[2D-1]`` in a numbered config) is a list a sweep.
+_PRIMARY_SHEET_ONLY = frozenset({'x', 'y'})
+
+
 def loopability(section: str, key: str) -> str:
     """How a list value in ``[section] key`` would be interpreted."""
-    return LOOPABILITY.get((loopability_section(section), key), 'scalar')
+    folded = loopability_section(section)
+    if (folded == '2D' and section not in ('2D', '2D-1')
+            and key in _PRIMARY_SHEET_ONLY):
+        return 'scalar'
+    return LOOPABILITY.get((folded, key), 'scalar')
 
 
 def _numbered_keys(run_dict: Dict[str, Any], prefix: str) -> List[str]:

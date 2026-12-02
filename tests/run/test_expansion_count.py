@@ -77,8 +77,8 @@ class TestLoopability:
         ('general', 'scan_angle_force', 'in_file'),
         ('general', 'pressure', 'in_file'),
         ('general', 'scan_speed', 'in_file'),
-        ('2D', 'x', 'scalar'),
-        ('tip', 'r', 'scalar'),
+        ('2D', 'x', 'sweep'),    # in the directory name: <x>x_<y>y
+        ('tip', 'r', 'sweep'),   # in the directory name: r<int(r)>
         ('sub', 'thickness', 'scalar'),
     ])
     def test_classification(self, section, key, expected):
@@ -101,10 +101,17 @@ class TestNumberedSheetSectionsShareTheSheetRules:
     @pytest.mark.parametrize('key,expected', [
         ('layers', 'layer'),
         ('materials_list', 'sweep'),
-        ('x', 'scalar'),
     ])
     def test_numbered_sections_classify_like_the_plain_one(self, section, key, expected):
         assert loopability(section, key) == expected
+
+    @pytest.mark.parametrize('section, expected', [
+        ('2D', 'sweep'), ('2D-1', 'sweep'), ('2D-2', 'scalar'), ('2D-10', 'scalar')])
+    def test_only_the_primary_sheet_size_is_a_sweep(self, section, expected):
+        """The directory name carries the primary sheet's x/y only; a list on
+        another sheet's size would build every value into one directory."""
+        assert loopability(section, 'x') == expected
+        assert loopability(section, 'y') == expected
 
     @pytest.mark.parametrize('section', ['2D-', '2Dx', '2D-1a', 'flake-1'])
     def test_only_numbered_sheet_sections_are_folded(self, section):

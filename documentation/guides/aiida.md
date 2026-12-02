@@ -776,7 +776,8 @@ written archive, never the store, which keeps everything:
 - the set Group's `source_root` becomes its basename and `source_host` the
   machine label (or `unknown`);
 - in the provenance documents, `hpc.hpc_home`, `scratch_dir`, `log_dir`,
-  `conda_env` and `account` and `database.user`/`host` are dropped,
+  `conda_env`, `account`, `rescue_dir` and `extra_directives` and
+  `database.user`/`host` are dropped,
   `hpc.hpc_host` becomes the machine label, and every absolute path becomes its
   basename;
 - node logs and process failure text are scrubbed of local paths;

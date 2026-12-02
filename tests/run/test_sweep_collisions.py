@@ -127,3 +127,33 @@ def test_a_blank_temperature_is_not_a_collision_check_failure():
     base['2D']['pot_path'] = ['sw/a/x.sw', 'sw/b/y.sw']
 
     assert len(expand_config_sweeps(base, base_dir=ROOT, model='afm')) == 2
+
+
+def _with(config, section, **values):
+    config[section].update(values)
+    return config
+
+
+def test_tip_radius_and_sheet_size_sweep_into_their_own_directories():
+    """Geometry already in the directory name (r<r>, <x>x_<y>y) is sweepable:
+    one directory per combination, so one HPC array covers them all."""
+    config = _with(_with(_afm(), 'tip', r=[25, 40]), '2D', x=[100, 200])
+    configs = expand_config_sweeps(config, base_dir=ROOT, model='afm')
+
+    dirs = sorted(str(output_dir_for(c, 'afm')) for c in configs)
+    assert len(dirs) == 4
+    assert any('200x_100y' in d and '_r40' in d for d in dirs)
+    assert count_expansion(config, 'afm', ROOT).configs == 4
+
+
+def test_tip_radii_within_one_angstrom_raise():
+    with pytest.raises(ValueError, match=r"\[tip\] r.*whole angstrom"):
+        expand_config_sweeps(_with(_afm(), 'tip', r=[25, 25.4]), base_dir=ROOT, model='afm')
+
+
+def test_a_list_on_a_key_not_in_the_directory_name_is_not_swept():
+    """dspring is not in the run directory name: it stays a list for the
+    config validator to refuse, never expanded into colliding runs."""
+    configs = expand_config_sweeps(_with(_afm(), 'tip', dspring=[1e-6, 2e-6]),
+                                   base_dir=ROOT, model='afm')
+    assert len(configs) == 1

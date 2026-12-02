@@ -1199,16 +1199,17 @@ class TestLoopability:
         ('2D', 'layers', 'layer'),
         ('general', 'force', 'in_file'),
         ('general', 'scan_angle_force', 'in_file'),
-        ('2D', 'x', 'scalar'),
-        ('tip', 'r', 'scalar'),
+        ('2D', 'x', 'sweep'),        # in the directory name: <x>x_<y>y
+        ('tip', 'r', 'sweep'),       # in the directory name: r<int(r)>
+        ('tip', 'dspring', 'scalar'),
     ])
     def test_classification(self, section, key, expected):
         assert ConfigDocument.blank('afm').loopability_of(section, key) == expected
 
     def test_a_list_in_an_unsweepable_field_is_reported(self):
         document = ConfigDocument.blank('afm')
-        document.set('tip', 'r', [10, 20])
-        assert ('tip', 'r') in document.unsupported_lists()
+        document.set('tip', 'dspring', [1e-6, 2e-6])
+        assert ('tip', 'dspring') in document.unsupported_lists()
 
     def test_legitimate_lists_are_not_reported(self):
         document = ConfigDocument.blank('afm')

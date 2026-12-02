@@ -17,6 +17,9 @@
 {% if gres %}
 #SBATCH --gres={{ gres }}
 {% endif %}
+{% for d in extra_directives|default([]) %}
+{{ d if d.startswith('#') else '#SBATCH ' ~ d }}
+{% endfor %}
 
 # Runs hpc/preflight.sh on the node type the real jobs land on. Runs no simulation.
 #

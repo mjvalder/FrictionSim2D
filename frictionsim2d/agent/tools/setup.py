@@ -45,6 +45,10 @@ REFUSED_SETTINGS = frozenset({
     # MLIP job settings: shell lines, a binary path and GPU requests all reach the job script.
     ('hpc', 'env_lines'), ('hpc', 'lmp_binary'), ('hpc', 'gpu'), ('hpc', 'frameworks'),
     ('hpc', 'mlip_backend'),
+    # Copy-back safety and site directives: a path the job writes to, and raw
+    # header lines the scheduler executes.
+    ('hpc', 'rescue_dir'), ('hpc', 'copy_back_margin_minutes'), ('hpc', 'max_concurrent'),
+    ('hpc', 'extra_directives'),
 })
 
 

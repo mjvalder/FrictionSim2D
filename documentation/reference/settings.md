@@ -274,13 +274,17 @@ hpc:
   account: ""
   hpc_host: null
   hpc_home: null
-  log_dir: null
+  log_dir: null          # scheduler -o/-e files; null: logs/ in the simulation root
   scratch_dir: $TMPDIR
+  rescue_dir: null       # e.g. $EPHEMERAL -- where a failed copy-back saves the scratch
+  copy_back_margin_minutes: 10   # LAMMPS stops this long before the walltime
   num_nodes: 1
   num_cpus: 32
-  memory_gb: 62
+  memory_gb: 62          # 0: leave memory out of the request
   walltime_hours: 20
   max_array_size: 300
+  max_concurrent: null   # at most N array tasks at once (PBS max_run_subjobs, SLURM --array=...%N)
+  extra_directives: []   # raw header lines without the prefix, e.g. ["--qos=standard"]
   modules: null
   conda_env: null        # e.g. $HOME/envs/lammps -- its bin/ and lib/ go on PATH
   mpi_command: mpirun
@@ -290,7 +294,8 @@ hpc:
   env_lines: []          # extra shell lines, rendered after the environment setup
   lmp_binary: null       # LAMMPS binary (null: `lmp` on PATH)
   gpu: null              # e.g. {ngpus: 1, gpu_type: L40S} -- requested by MLIP job groups
-  frameworks: {}         # per-MLIP overlay: {mace: {binary, backend, modules, env_lines, conda_env}, deepmd: {...}}
+  frameworks: {}         # per-MLIP overlay: {mace: {binary, backend, modules, env_lines, conda_env,
+                         #   queue, partition, num_cpus, memory_gb, walltime_hours, max_array_size, gpu}, deepmd: {...}}
 ```
 
 Job-script generation needs `modules`, `conda_env`, `env_lines`, or a
@@ -299,7 +304,11 @@ combination.
 MLIP runs (`pot_type = mace | deepmd`) are grouped into their own GPU job
 scripts (`run_gpu_mace.pbs`, ...). Each group gets `hpc.frameworks.<framework>`
 layered over the base block: `binary` replaces `lmp_binary`, `conda_env`
-replaces `conda_env`, `modules` and `env_lines` are appended. There are no named
+replaces `conda_env`, `modules` and `env_lines` are appended, and each resource
+set there (`queue`, `partition`, `num_cpus`, `memory_gb`, `walltime_hours`,
+`max_array_size`, `gpu`) replaces the base value for that group only -- so the
+base block describes the classical (CPU) jobs and each framework block only
+what differs. There are no named
 profiles; keep one settings file per cluster and pass it with
 `--settings-file`. Details in [mlip.md](../simulations/mlip.md) §8.
 
@@ -313,11 +322,64 @@ threads) is yours to set in `hpc.num_cpus`, `hpc.gpu` and the overlay's
 HPC setting: it changes results, so it is the sheet key `precision = float32`
 (see [mlip.md](../simulations/mlip.md)).
 
-Job scripts -- PBS and SLURM alike -- load the environment, copy the simulation
-to `scratch_dir` when `use_tmpdir` is on, run LAMMPS with
-`-log lammps/run_<deck>.log`, copy `results/`, `visuals/`, `data/` and the run
-logs back, and remove scratch. Use `queue` for PBS and `partition` for SLURM;
-the other is ignored.
+Job scripts -- PBS and SLURM alike -- read their manifest line, load the
+environment, copy the simulation to `scratch_dir` when `use_tmpdir` is on (and
+link the campaign's `potentials/`, where MLIP models are staged), run LAMMPS
+with `-log lammps/run_<deck>.log`, copy `results/`, `visuals/`, `data/` and the
+run logs back, and remove scratch -- only if every file arrived whole. Use
+`queue` for PBS and `partition` for SLURM; the other is ignored.
+
+**Logs.** Submit from the simulation root (`qsub hpc/run.pbs`; the generated
+`submit_jobs.sh` changes there itself). Scheduler directives expand no shell
+variables -- PBS Pro takes `$PBS_O_WORKDIR/logs` literally -- so `log_dir` is a
+path relative to the simulation root (default `logs`) or an absolute one; a
+leading `$PBS_O_WORKDIR/` or `$SLURM_SUBMIT_DIR/` is dropped, any other variable
+is refused at generation. Those scheduler files keep only what the scheduler
+writes (e.g. walltime kills) and the copy-back report: everything the task
+prints goes to its simulation's own `lammps/job.log`, which the download rsync
+line brings home.
+
+**Copy-back safety.** Each output in scratch must exist in the work directory
+with the same size; a full or failing file system can let `cp` create a file it
+cannot fill and still exit 0. On a mismatch the scratch is not removed, the job
+exits 1, and the files that did not arrive are listed. Job-local scratch (PBS
+Pro `$TMPDIR`) is wiped when the job ends regardless, so set `rescue_dir` to a
+directory on another file system (e.g. `$EPHEMERAL`): the whole scratch is
+copied there, checked the same way, and only then removed. With `use_tmpdir`,
+LAMMPS is stopped `copy_back_margin_minutes` before the walltime (never earlier
+than half of it), so a walltime kill cannot skip the copy-back.
+
+**Site differences.** Clusters disagree on what a job header must carry, so
+nothing site-specific is in code:
+
+- `extra_directives` adds raw lines to every job and preflight header, prefixed
+  with `#PBS`/`#SBATCH` unless they already start with `#`: `--qos=standard`,
+  `--constraint=...`, `--exclusive`, `-l place=scatter`. Framework blocks can add
+  their own (e.g. a GPU QoS).
+- `memory_gb: 0` drops `--mem` / `mem=` for sites that allocate memory per core
+  and reject an explicit request.
+- `max_concurrent` throttles an array (`#SBATCH --array=1-N%M`, PBS Pro
+  `#PBS -W max_run_subjobs=M`). It is also a framework-block resource, e.g. for a
+  per-user GPU limit.
+- `mpi_command: srun` also exports `SRUN_CPUS_PER_TASK` from
+  `SLURM_CPUS_PER_TASK`, which `srun` stopped inheriting in Slurm 23.11.
+- `scratch_dir` names the site's node-local scratch (`$TMPDIR`, `$SLURM_TMPDIR`,
+  `/tmp`, ...); on sites without one set `use_tmpdir: false`.
+
+A SLURM cluster in the ARCHER2 style, for example:
+
+```yaml
+hpc:
+  scheduler_type: slurm
+  partition: standard
+  account: e123
+  num_cpus: 128
+  memory_gb: 0
+  mpi_command: srun --distribution=block:block --hint=nomultithread
+  use_tmpdir: false
+  extra_directives: ["--qos=standard"]
+  modules: [lammps]
+```
 
 With `preflight` (or `hpc generate --preflight`) you also get a check-only
 `preflight.sh` (run locally: `bash hpc/preflight.sh`) and a submit wrapper that

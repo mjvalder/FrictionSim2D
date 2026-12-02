@@ -1,0 +1,21 @@
+{% if use_tmpdir %}
+SRC="${{ workdir_var }}/$ROOT"
+SCRATCH="{{ scratch_dir }}/{{ job_name }}_{{ '${' ~ jobid_var ~ '}' }}"
+
+# Copy simulation to scratch
+mkdir -p "$SCRATCH/$CASE"
+cp -a "$SRC/$CASE/." "$SCRATCH/$CASE/"
+# MLIP models are staged once per campaign under potentials/; link, not copy (read-only, large)
+[ -d "$SRC/potentials" ] && ln -s "$SRC/potentials" "$SCRATCH/potentials"
+cd "$SCRATCH"
+
+# Stop LAMMPS {{ copy_back_margin_minutes }} min before the walltime, so the copy-back always runs
+STOP_AT={{ stop_at_seconds }}
+lmp_until_stop() {
+    local left=$((STOP_AT - SECONDS))
+    [ "$left" -gt 0 ] || { echo "no walltime left to run: $*" >&2; return 124; }
+    timeout --kill-after=60 "$left" "$@"
+}
+{% else %}
+cd "${{ workdir_var }}/$ROOT"
+{% endif %}

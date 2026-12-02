@@ -247,7 +247,8 @@ _HPC = ('scheduler_type', 'queue', 'partition', 'account', 'hpc_host', 'hpc_home
         'log_dir', 'scratch_dir', 'num_nodes', 'num_cpus', 'memory_gb',
         'walltime_hours', 'max_array_size', 'modules', 'conda_env', 'mpi_command',
         'use_tmpdir', 'preflight', 'lammps_scripts', 'env_lines', 'frameworks',
-        'gpu.ngpus', 'gpu.gpu_type', 'lmp_binary', 'mlip_backend')
+        'gpu.ngpus', 'gpu.gpu_type', 'lmp_binary', 'mlip_backend', 'rescue_dir',
+        'copy_back_margin_minutes', 'max_concurrent', 'extra_directives')
 _AIIDA = ('profile', 'computer_label', 'max_stored_file_mb', 'skip_fraction',
           'machine')
 # Analysis thresholds of the post-run integrity check, not simulation physics:

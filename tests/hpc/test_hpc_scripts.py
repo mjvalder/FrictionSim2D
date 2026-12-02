@@ -4,6 +4,7 @@
 `create_hpc_package` (the previous indirection this file tested through) is
 unreferenced by the CLI and takes only the array path -- see hpc.md H-7.
 """
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -200,7 +201,9 @@ def test_the_download_hint_brings_the_run_logs_home(tmp_path, kind):
 
 
 @pytest.mark.parametrize("scheduler, script, expected", [
-    ("pbs", "run.pbs", "#PBS -o $PBS_O_WORKDIR/logs/friction2d_out.txt"),
+    # PBS Pro does not expand $PBS_O_WORKDIR in a directive; a relative path is
+    # resolved against the directory qsub runs in, the simulation root.
+    ("pbs", "run.pbs", "#PBS -o logs/friction2d_out.txt"),
     ("slurm", "run.sh", "#SBATCH --output=logs/friction2d_out.txt"),
 ])
 def test_base_dir_defaults_to_the_schedulers_submit_directory(
@@ -289,6 +292,38 @@ def test_slurm_directive_drops_the_submit_dir_prefix_from_log_dir(tmp_path):
     assert "#SBATCH --output=joblogs/friction2d_out.txt" in text
 
 
+@pytest.mark.parametrize("scheduler, log_dir", [
+    ("pbs", "$PBS_O_WORKDIR/joblogs"), ("pbs", "${PBS_O_WORKDIR}/joblogs"),
+    ("slurm", "$SLURM_SUBMIT_DIR/joblogs")])
+def test_a_submit_dir_prefix_on_log_dir_becomes_a_relative_directive(tmp_path, scheduler, log_dir):
+    HPCScriptGenerator(_config(log_dir=log_dir)).generate_scripts(
+        ["mat0/L1"], tmp_path / "hpc", scheduler=scheduler)
+
+    script = "run.pbs" if scheduler == "pbs" else "run.sh"
+    text = (tmp_path / "hpc" / script).read_text(encoding="utf-8")
+    assert "joblogs/friction2d_out.txt" in text
+    assert "WORKDIR" not in text.split("\n\n", 1)[0]
+    assert "SUBMIT_DIR" not in text.split("\n\n", 1)[0]
+
+
+@pytest.mark.parametrize("settings", [{"log_dir": "$HOME/logs"}, {"hpc_home": "$HOME/work"}])
+def test_a_log_dir_naming_another_variable_is_refused(tmp_path, settings):
+    with pytest.raises(ValueError, match="do not expand variables"):
+        HPCScriptGenerator(_config(**settings)).generate_scripts(["mat0/L1"], tmp_path / "hpc")
+
+
+def test_submit_helpers_cd_to_the_simulation_root_themselves(tmp_path):
+    generator = HPCScriptGenerator(_config())
+    manifest = _combined_manifest()
+    generator.generate_combined_scripts(manifest, tmp_path / "comb", simulation_root=tmp_path)
+    generator.generate_two_phase_scripts(manifest, tmp_path / "two", simulation_root=tmp_path)
+
+    for helper in (tmp_path / "comb" / "submit_jobs.sh", tmp_path / "two" / "submit_jobs.sh"):
+        text = helper.read_text(encoding="utf-8")
+        assert 'cd "$(dirname "$(readlink -f "$0")")/.." || exit 1' in text
+        assert str(tmp_path) not in text.replace(f"{tmp_path.name} ", "")
+
+
 def test_generator_renders_through_the_shared_template_environment():
     from frictionsim2d.interfaces.jinja import PackageLoader
     env = HPCScriptGenerator(_config()).jinja_env
@@ -318,3 +353,55 @@ def test_validate_config_refuses_an_incomplete_environment(overrides):
 
 def test_validate_config_accepts_a_conda_only_environment():
     HPCScriptGenerator(_config(modules=None, conda_env="$HOME/envs/lammps")).validate_config()
+
+
+# ---------------------------------------------------------------------------
+# Site settings: SLURM (and PBS) clusters differ in what a header must carry.
+# ---------------------------------------------------------------------------
+
+def _header(tmp_path, scheduler, n_sims=3, **settings):
+    HPCScriptGenerator(_config(**settings)).generate_scripts(
+        [f"mat{i}/L1" for i in range(n_sims)], tmp_path / "hpc", scheduler=scheduler)
+    return (tmp_path / "hpc" / ("run.pbs" if scheduler == "pbs" else "run.sh")).read_text(
+        encoding="utf-8")
+
+
+def test_extra_directives_are_added_to_the_slurm_header(tmp_path):
+    text = _header(tmp_path, "slurm", extra_directives=["--qos=standard", "#SBATCH --exclusive"])
+    head = text.split("\n\n", 1)[0]
+    assert "#SBATCH --qos=standard" in head
+    assert "#SBATCH --exclusive" in head
+
+
+def test_extra_directives_are_added_to_the_pbs_header(tmp_path):
+    head = _header(tmp_path, "pbs", extra_directives=["-l place=scatter"]).split("\n\n", 1)[0]
+    assert "#PBS -l place=scatter" in head
+
+
+@pytest.mark.parametrize("scheduler, line", [
+    ("slurm", "#SBATCH --array=1-3%2"), ("pbs", "#PBS -W max_run_subjobs=2")])
+def test_max_concurrent_throttles_the_array(tmp_path, scheduler, line):
+    assert line in _header(tmp_path, scheduler, max_concurrent=2)
+
+
+def test_the_preflight_reads_a_throttled_slurm_array_size(tmp_path):
+    generator = HPCScriptGenerator(_config(max_concurrent=2))
+    generator.generate_scripts(["mat0/L1", "mat1/L1", "mat2/L1"], tmp_path / "hpc",
+                               scheduler="slurm")
+    sh, _ = generator.generate_preflight(tmp_path / "hpc")
+    sed = next(ln for ln in sh.read_text(encoding="utf-8").splitlines()
+               if "want=$(sed -n" in ln).split("'")[1]
+    out = subprocess.run(["sed", "-n", sed, str(tmp_path / "hpc" / "run.sh")],
+                         capture_output=True, text=True, check=True).stdout.strip()
+    assert out == "3"
+
+
+@pytest.mark.parametrize("scheduler, absent", [("slurm", "--mem"), ("pbs", "mem=")])
+def test_zero_memory_leaves_memory_out_of_the_request(tmp_path, scheduler, absent):
+    assert absent not in _header(tmp_path, scheduler, memory_gb=0)
+
+
+def test_srun_gets_the_cpus_per_task_it_no_longer_inherits(tmp_path):
+    assert 'export SRUN_CPUS_PER_TASK="${SLURM_CPUS_PER_TASK:-1}"' in _header(
+        tmp_path / "s", "slurm", mpi_command="srun")
+    assert "SRUN_CPUS_PER_TASK" not in _header(tmp_path / "m", "slurm")

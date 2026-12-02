@@ -59,7 +59,9 @@ __all__ = ['ArchiveFormatError', 'ExportClosureError', 'UncheckedPointsError', '
 #: The extra a rewritten (anonymised) node carries in the archive.
 ANONYMISED_EXTRA = 'friction2d_anonymised'
 #: ``settings.hpc`` keys dropped on export: paths on the HPC machine, and the account.
-HPC_SCRUBBED_KEYS = ('hpc_home', 'scratch_dir', 'log_dir', 'conda_env', 'account')
+#: rescue_dir is a cluster path; extra_directives can carry an account (--account=...).
+HPC_SCRUBBED_KEYS = ('hpc_home', 'scratch_dir', 'log_dir', 'conda_env', 'account',
+                     'rescue_dir', 'extra_directives')
 #: Keys dropped anywhere under a ``database`` mapping on export.
 DATABASE_SCRUBBED_KEYS = ('user', 'host')
 
@@ -1252,7 +1254,8 @@ _ANONYMISED = (
     '`<machine label>:<rel_path>`; `hpc_run_path` is dropped from `parameters`; the '
     'set Group\'s `source_root` is its basename and `source_host` the machine label '
     '(or `unknown`). In the provenance documents `hpc.hpc_home`/`scratch_dir`/'
-    '`log_dir`/`conda_env`/`account` and `database.user`/`host` are dropped, '
+    '`log_dir`/`conda_env`/`account`/`rescue_dir`/`extra_directives` and '
+    '`database.user`/`host` are dropped, '
     '`hpc.hpc_host` is the machine label, and every absolute path is its basename. '
     'Rewritten nodes carry the extra `friction2d_anonymised`.')
 _KEPT = ('Kept as recorded (`keep_hpc_paths=True`): Computer hostnames, Code '

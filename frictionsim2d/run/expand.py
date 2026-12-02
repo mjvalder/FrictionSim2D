@@ -554,6 +554,16 @@ def expand_config_sweeps(base_config: Dict[str, Any],
                     f"[general] interlayer_style lists a style twice: {val}")
             sweep_params[('general', key)] = val
 
+    # Sweepable keys outside [general] (tip radius, sheet size): one output
+    # directory per value. materials_list and pot_path have their own handling.
+    for section, section_config in base_config.items():
+        if section == 'general' or not isinstance(section_config, dict):
+            continue
+        for key, val in section_config.items():
+            if (isinstance(val, list) and key not in ('materials_list', 'pot_path')
+                    and loopability(section, key) == 'sweep'):
+                sweep_params[(section, key)] = val
+
     # A pot_path list on the primary sheet sweeps into one run per member
     # (homogeneous sheets only).
     if primary_key is not None:
@@ -611,6 +621,8 @@ def expand_config_sweeps(base_config: Dict[str, Any],
 
 #: Why each swept key can collide, appended to the error naming it.
 _COLLISION_HINTS = {
+    'r': "the directory token is the whole angstrom (r<int(r)>), so tip radii "
+         "must differ by at least 1 A",
     'temp': "the directory token is the whole kelvin (K<int(temp)>), so "
             "temperatures must differ by at least 1 K",
     '_material_expand': "the directory is named after the sheet's mat, so mat "

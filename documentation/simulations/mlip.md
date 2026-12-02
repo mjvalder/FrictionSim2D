@@ -317,26 +317,38 @@ per-framework overlay under `hpc:`. To target another cluster, keep one
 ```yaml
 hpc:
   scheduler_type: pbs
-  queue: gpu72
-  num_cpus: 8
-  memory_gb: 64
+  queue: v1_medium72          # classical (CPU) jobs
+  num_cpus: 32
+  memory_gb: 62
   modules: [tools/prod]
-  gpu: {ngpus: 1, gpu_type: L40S}     # GPU request for MLIP jobs
+  rescue_dir: $EPHEMERAL      # where a failed copy-back saves the scratch
   frameworks:
     deepmd:
       binary: "$HOME/opt/lammps-deepmd-d3/bin/lmp"
-      # conda_env: /path/to/env        # optional, replaces hpc.conda_env
+      queue: gpu72
+      num_cpus: 8
+      memory_gb: 64
+      gpu: {ngpus: 1, gpu_type: L40S}
     mace:
       binary: "$HOME/opt/lammps-mace/build/lmp"
-      # backend: host                  # CPU (OpenMP) instead of the GPU default
+      queue: gpu72
+      num_cpus: 8
+      memory_gb: 64
+      gpu: {ngpus: 1, gpu_type: L40S}
+      # backend: host             # CPU (OpenMP) instead of the GPU default
 ```
 
 ```bash
 FrictionSim2D hpc generate ./out --settings-file ~/clusters/cx3.yaml
 ```
 
-- An overlay's `binary` and `conda_env` replace the base values; its `modules` and
-  `env_lines` are added to them. Classical jobs use the base block unchanged.
+- An overlay's `binary`, `conda_env` and resources (`queue`, `partition`,
+  `num_cpus`, `memory_gb`, `walltime_hours`, `max_array_size`, `gpu`) replace
+  the base values; its `modules` and `env_lines` are added to them. Classical
+  jobs use the base block unchanged, so one campaign can mix CPU and GPU queues.
+  A top-level `hpc.gpu` still works and applies to every MLIP group.
+- Models are staged once per campaign under `<root>/potentials/`; with
+  `use_tmpdir` the job links that directory into scratch.
 - MLIP jobs run **one MPI rank with one GPU**; MACE uses OpenMP threads
   (`num_cpus`). A MACE GPU job needs `hpc.gpu`; generation fails without it.
 - Jobs are grouped by framework: a mixed campaign gets `run_cpu.pbs`,

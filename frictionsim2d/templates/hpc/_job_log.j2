@@ -1,0 +1,18 @@
+{#
+  Send the rest of the task's output to the simulation's own lammps/job.log.
+
+  Scheduler directives cannot expand $PBS_O_WORKDIR, but the script can, and
+  once the manifest line is read the script knows which simulation it runs. The
+  log then travels with its simulation instead of being keyed by an array index
+  that means nothing once the manifest is regenerated. The scheduler's -o/-e
+  files keep only what the scheduler itself writes (walltime kills) plus the
+  copy-back report (fd 4).
+#}
+# Job log: from here on, output goes to this simulation's lammps/job.log
+exec 4>&2
+JOBLOG="${{ workdir_var }}/$ROOT/$SIM/lammps/job.log"
+if [ -d "${JOBLOG%/*}" ]; then
+    echo "task ${{ jobid_var }}: $SIM (log: $ROOT/$SIM/lammps/job.log)"
+    exec >>"$JOBLOG" 2>&1
+fi
+echo "=== {{ job_name }} ${{ jobid_var }} on $(hostname), $(date)"

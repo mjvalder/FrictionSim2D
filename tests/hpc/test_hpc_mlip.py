@@ -313,3 +313,27 @@ def test_float32_style_passes_the_preflight_style_check(tmp_path):
         proc = subprocess.run(["bash", "-c", snippet], env={"LMPH": listing, "PATH": "/usr/bin:/bin"},
                               capture_output=True, text=True)
         assert proc.stdout.strip() == expect
+
+
+def test_a_framework_block_carries_its_own_resources(tmp_path):
+    """Classical jobs keep the hpc.* resources; the MLIP group takes its
+    framework block's queue, cores, memory, walltime and GPU."""
+    hpc = GlobalSettings().hpc
+    hpc.modules = ["lammps"]
+    hpc.queue = "v1_medium72"
+    hpc.num_cpus = 64
+    hpc.frameworks = {"mace": FrameworkOverlay(
+        binary="$HOME/lammps-mace/build/lmp", queue="gpu72", num_cpus=8, memory_gb=48,
+        walltime_hours=12, gpu=GPUSettings(ngpus=1, gpu_type="L40S"))}
+    out = tmp_path / "root" / "hpc"
+    m = _manifest([("afm/cpu/L1", False, None), ("afm/mc/L1", True, "mace")])
+    HPCScriptGenerator(HPCConfig.from_settings(hpc)).generate_combined_scripts(
+        m, out, scheduler="pbs")
+
+    cpu = (out / "run_cpu.pbs").read_text()
+    gpu = (out / "run_gpu_mace.pbs").read_text()
+    assert "#PBS -q v1_medium72" in cpu and "ncpus=64" in cpu and "ngpus" not in cpu
+    assert "#PBS -q gpu72" in gpu
+    assert "#PBS -l select=1:ncpus=8:mem=48gb:mpiprocs=1:ngpus=1:gpu_type=L40S" in gpu
+    assert "#PBS -l walltime=12:00:00" in gpu
+    assert hpc.queue == "v1_medium72" and hpc.gpu is None   # the base is never mutated

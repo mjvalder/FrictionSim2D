@@ -50,7 +50,11 @@ entry per LAMMPS script: which simulation it belongs to and which script within 
 (`system`/`slide`, material, layers, force, angle, speed, MLIP group). It is not
 written to disk and tracks no job status: FrictionSim2D is not installed on the
 cluster in the normal workflow, so nothing local could update one. The per-group
-`manifest*.txt` files in `hpc/` are what the job scripts read.
+`manifest*.txt` files in `hpc/` are what the job scripts read: one line per array
+task, `<root>TAB<case>TAB<path>` -- the simulation root the task runs from
+(relative to the submit directory; `.` for the submit directory itself), the case
+directory it copies to scratch and the simulation directory or deck, both relative
+to that root.
 
 ## Submission model
 
@@ -74,6 +78,24 @@ FrictionSim2D hpc generate ./simulation_output/simulation_YYYYMMDD_HHMMSS --sche
 Options: `-s/--scheduler pbs|slurm`, `-o/--output-dir` (default
 `<simulation root>/hpc`), `--settings-file`, and `--preflight` (also write
 `preflight.sh` and its submit wrapper; same as `hpc.preflight` in settings).
+
+### Combining several roots into one array
+
+Each `run` writes its own `simulation_<timestamp>/` root. Point `hpc generate` at
+a parent directory holding several roots and it writes one `hpc/` there, with one
+array over all of them:
+
+```bash
+FrictionSim2D run afm tip_r25.ini -o ./campaign
+FrictionSim2D run afm tip_dspring_2e-6.ini -o ./campaign
+FrictionSim2D hpc generate ./campaign --scheduler pbs
+cd campaign && qsub hpc/run.pbs
+```
+
+Decks name their files relative to the root they were built in, so each task
+`cd`s into its own root (the manifest's first column); the root is found from
+the deck text, which always names its own simulation directory. Logs go to
+`campaign/logs/` and to each simulation's `lammps/job.log`.
 
 Or produce scripts during generation:
 

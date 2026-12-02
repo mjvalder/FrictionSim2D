@@ -163,10 +163,10 @@ check_job() {  # <job script> <manifest> [deck per simulation directory...]
     else
         bad "$script: array 1-$want but $manifest has $n entries"
     fi
-    while IFS=$'\t' read -r case_dir entry || [ -n "$case_dir" ]; do
-        [ -n "$case_dir" ] || continue
+    while IFS=$'\t' read -r root case_dir entry || [ -n "$root" ]; do
+        [ -n "$root" ] || continue
         if [ -z "$entry" ]; then
-            bad "$manifest: '$case_dir' is not <case>TAB<path>"; nbad=$((nbad+1)); continue
+            bad "$manifest: '$root' is not <root>TAB<case>TAB<path>"; nbad=$((nbad+1)); continue
         fi
         case $entry in
             "$case_dir"|"$case_dir"/*) ;;
@@ -180,7 +180,7 @@ check_job() {  # <job script> <manifest> [deck per simulation directory...]
         fi
         for deck in "${decks[@]}"; do
             ndecks=$((ndecks+1))
-            problems=$(check_deck "$deck")
+            problems=$(cd "$root" && check_deck "$deck")
             [ -z "$problems" ] || { bad "$deck:$problems"; nbad=$((nbad+1)); }
         done
     done <"hpc/$manifest"
