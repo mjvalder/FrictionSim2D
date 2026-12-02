@@ -191,3 +191,15 @@ def test_traces_and_status_match_the_frozen_tables(tmp_path):
     assert (mine['force'] == mine['force_ours']).all()
     assert (mine.loc[mine['material'] == 'h_MoS2', 'verdict'] == 'complete').all()
     assert (mine.loc[mine['material'] == 'h_NiSe2', 'verdict'] == 'failed_integrity').sum() == 5
+
+
+def test_integrity_traces_carry_the_channels_asked_for():
+    cls = get_analysis('integrity_traces')
+    table = cls().compute(_source(), cls.Params(channels='nf,lfx'))
+    assert set(table['nf'].dropna()) == {1.0}
+    assert table['lfx'].isna().all(), 'a channel the window lacks is NaN'
+    assert 'nf' not in cls().compute(_source(), cls.Params()).columns, 'only when asked'
+    every = cls().compute(_source(), cls.Params(channels='all'))
+    assert {'time', 'nf'} <= set(every.columns)
+    assert list(every.columns[:6]) == ['run_id', 'step', 'temp_sheet_3d', 'comz_L1',
+                                       'comz_L2', 'gap']

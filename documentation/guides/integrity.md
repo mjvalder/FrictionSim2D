@@ -167,7 +167,7 @@ demand. There, removing a ruling and re-applying the file withdraws it. See
 
 ## Changing thresholds
 
-The thresholds come from the `integrity:` block of your settings (see [settings.md](settings.md#integrity)).
+The thresholds come from the `integrity:` block of your settings (see [settings.md](../reference/settings.md#integrity)).
 For one read, point `--integrity-settings` at a YAML file holding an `integrity:` mapping. That
 mapping replaces the whole `integrity` block of your settings: a key it omits falls back to its
 built-in default (the table above), not to the value in your settings file.

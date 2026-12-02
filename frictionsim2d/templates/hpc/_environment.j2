@@ -19,4 +19,7 @@ export CONDA_PREFIX="$CONDA_ENV"
 {% endif %}
 {# OMP_NUM_THREADS is 1 per MPI rank for classical runs; an OpenMP-threaded MLIP (MACE)
    gets the cores its single rank owns. env_lines follow it, so they can override it. #}
+{% if srun %}
+export SRUN_CPUS_PER_TASK="${SLURM_CPUS_PER_TASK:-1}"   # srun >= 23.11 no longer inherits --cpus-per-task
+{% endif %}
 export OMP_NUM_THREADS={{ omp_threads|default(1) }}{% for line in env_lines|default([]) %}{{ "\n" ~ line }}{% endfor %}

@@ -88,7 +88,7 @@ def _lines(manifest: Path) -> List[str]:
 
 
 def _entries(manifest: Path) -> List[str]:
-    """The path each line names. PBS lines are ``<case>\\t<path>``."""
+    """The path each line names. Lines are ``<root>\\t<case>\\t<path>``."""
     return [line.split('\t')[-1] for line in _lines(manifest)]
 
 
@@ -158,7 +158,8 @@ def test_the_manifest_names_only_files_the_builder_wrote(
         # The case a PBS job copies to scratch must hold the run and what it reads.
         for manifest in manifests:
             for line in _lines(manifest):
-                case, entry = line.split('\t')
+                tree_root, case, entry = line.split('\t')
+                assert tree_root == '.', line   # one run root: tasks run from the submit dir
                 assert entry.startswith(case + '/') or entry == case, line
                 assert (root / case / 'provenance').is_dir() or (root / case / 'build').is_dir(), line
 

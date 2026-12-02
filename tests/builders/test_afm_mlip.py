@@ -149,7 +149,7 @@ def test_the_rejection_names_the_doc_and_the_lammps_errors(tmp_path):
     with pytest.raises(ValueError) as exc:
         settings_text(config, tmp_path)
     message = str(exc.value)
-    assert 'documentation/mlip.md' in message
+    assert 'documentation/simulations/mlip.md' in message
     assert 'Pair hybrid sub-style deepmd is not used' in message
     assert 'pair_deepmd.cpp:816' in message
     assert '#1314' in message
@@ -242,4 +242,4 @@ def test_amorphous_substrate_is_refused_under_an_mlip(tmp_path):
     message = str(exc.value)
     assert "amorph = 'a'" in message
     assert 'sub' in message
-    assert 'documentation/mlip.md' in message
+    assert 'documentation/simulations/mlip.md' in message

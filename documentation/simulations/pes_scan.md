@@ -54,7 +54,7 @@ relaxed. This removes the disordered sheet-substrate registry.
 Each grid point is evaluated either by a static `minimize` (`[pes] eval_mode = minimize`,
 the cheapest) or by a short finite-temperature MD run with the `layer_2` Langevin band
 (`eval_mode = md`, a thermalized PES). Descriptor extraction is unchanged. Example:
-[../examples/pes-tip/freestanding.ini](../examples/pes-tip/freestanding.ini).
+[../examples/pes-tip/freestanding.ini](../../examples/pes-tip/freestanding.ini).
 
 ### Multi-cell tip scan
 
@@ -93,9 +93,9 @@ md_steps = 2000      # freestanding tip scan: steps per grid point when eval_mod
 - **Tip scan** should set `[general] force` to a single low load, for example 2 nN;
   the corrugation is clearest before ploughing sets in.
 
-Runnable examples: [../examples/pes-sheet/basic.ini](../examples/pes-sheet/basic.ini),
-[../examples/pes-tip/basic.ini](../examples/pes-tip/basic.ini), and
-[../examples/pes-tip/freestanding.ini](../examples/pes-tip/freestanding.ini).
+Runnable examples: [../examples/pes-sheet/basic.ini](../../examples/pes-sheet/basic.ini),
+[../examples/pes-tip/basic.ini](../../examples/pes-tip/basic.ini), and
+[../examples/pes-tip/freestanding.ini](../../examples/pes-tip/freestanding.ini).
 
 ```bash
 FrictionSim2D run pes-sheet examples/pes-sheet/basic.ini -o ./pes_output --hpc-scripts
@@ -126,10 +126,10 @@ material, merge key `material` — and, with `--grid-dir`, the tidied grids unde
 | `pes_eta` | `2π²·U / (K·a²)`, the dimensionless PT friction parameter |
 | `pes_fmax` (tip only) | `max‖(fx, fy)‖`, peak lateral static-friction force |
 
-The descriptor maths lives in [`frictionsim2d/postprocessing/pes_scan.py`](../frictionsim2d/postprocessing/pes_scan.py).
+The descriptor maths lives in [`frictionsim2d/postprocessing/pes_scan.py`](../../frictionsim2d/postprocessing/pes_scan.py).
 
 ## Related docs
 
-- [configuration.md](configuration.md)
-- [commands.md](commands.md)
+- [configuration.md](../guides/configuration.md)
+- [commands.md](../reference/commands.md)
 - [indent.md](indent.md)

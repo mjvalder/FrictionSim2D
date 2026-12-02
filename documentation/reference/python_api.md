@@ -3,11 +3,6 @@
 Driving the package from Python instead of the CLI, using the APIs exposed in
 `frictionsim2d/__init__.py` and the package modules.
 
-> `frictionsim2d/core/` was split into `core/` + `run/` + `potentials/` + `lattice/`. The old
-> `frictionsim2d.core.run` / `frictionsim2d.core.potential_manager` paths no longer exist — import from
-> the canonical modules shown below (`run/simulate.py`, `potentials/manager.py`,
-> `lattice/matching.py`, `builders/simulation_base.py`). There are no compatibility shims.
-
 ## High-level imports
 
 ```python
@@ -121,7 +116,7 @@ table = point_table()
 same_but_load = related(df.point_uuid[0], "load", table=table)
 ```
 
-See [aiida.md](aiida.md) for the graph, `related()` and the archive export.
+See [aiida.md](../guides/aiida.md) for the graph, `related()` and the archive export.
 
 ## 7. The amorphous block library
 
@@ -132,7 +127,7 @@ report = import_quench_root("./quench/quench_20261125_101500")
 ```
 
 This is what `FrictionSim2D quench import` calls: only complete members are
-copied into the user library. See [examples.md](examples.md#11-make-an-amorphous-block-melt-quench).
+copied into the user library. See [tutorial.md](../start/tutorial.md#11-make-an-amorphous-block-melt-quench).
 
 ## Notes
 
@@ -142,6 +137,6 @@ copied into the user library. See [examples.md](examples.md#11-make-an-amorphous
 
 ## Related docs
 
-- [configuration.md](configuration.md)
+- [configuration.md](../guides/configuration.md)
 - [settings.md](settings.md)
-- [aiida.md](aiida.md)
+- [aiida.md](../guides/aiida.md)

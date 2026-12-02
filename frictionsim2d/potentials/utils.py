@@ -191,7 +191,7 @@ POTENTIALS_REQUIRING_LJ = {'sw', 'tersoff', 'rebo', 'edip', 'meam', 'eam', 'bop'
 REAXFF_TYPES = {'reaxff', 'reax/c'}
 #: Machine-learned interatomic potentials (MACE, DeePMD), derived from the
 #: frictionsim2d.core.mlip registry. A third category: neither "requires LJ" nor
-#: "internal LJ" -- an MLIP cell is full-cell only (documentation/mlip.md).
+#: "internal LJ" -- an MLIP cell is full-cell only (documentation/simulations/mlip.md).
 MLIP_TYPES = frozenset(MLIP_REGISTRY)
 KNOWN_TYPES = POTENTIALS_REQUIRING_LJ | POTENTIALS_WITH_INTERNAL_LJ | MLIP_TYPES
 

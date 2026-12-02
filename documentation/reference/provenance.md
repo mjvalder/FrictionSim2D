@@ -31,11 +31,11 @@ Top-level identity:
   the standalone `stamp_uuid.py`, kept beside the data (not part of
   FrictionSim2D), gives each such record a fresh `run_uuid` and records
   `run_uuid_stamped_at`, leaving every other key as it was. Stamp once, before the first import (see
-  [aiida.md](aiida.md#42-legacy-runs-stamp-then-import)).
+  [aiida.md](../guides/aiida.md#42-legacy-runs-stamp-then-import)).
 - `run_uuid_stamped_at` — set only on a stamped legacy record (ISO date), so
   a stamped run stays distinguishable from a 2.2 build. The import uses it to
   accept the rounded AFM spring factor such runs were built with
-  ([aiida.md](aiida.md#3-parameter-blocks)).
+  ([aiida.md](../guides/aiida.md#3-parameter-blocks)).
 - `family` — what schema this run's result files follow (`afm`, `indent`,
   `sheetonsheet`, `hetero`, `flake`, `pes_tip`, `pes_sheet`).
 - `model` — where the run lives in the output tree (the CLI/top-level axis:
@@ -74,7 +74,7 @@ per-source RNG seeds (`seed_thermal_tip`, `seed_thermal_sub`,
 Enrichment (`hpc enrich-provenance`) may happen after the run was imported:
 `provenance.json` is part of every deck's fingerprint, so re-running `aiida
 import` on the tree supersedes those decks with ones that carry the enriched
-record (see [aiida.md](aiida.md#43-re-import-and-supersession)).
+record (see [aiida.md](../guides/aiida.md#43-re-import-and-supersession)).
 
 ### `provenance/settings.yaml`
 
@@ -86,10 +86,10 @@ generated under travel with it.
 Both files' credential-named fields (`password`, `api_key`, `token`, ...,
 wherever they sit) are blanked before they ever reach the AiiDA store, at
 write time and again when the file is staged into a node repository (see
-[aiida.md](aiida.md#23-credentials-never-enter-the-store) for the precise
+[aiida.md](../guides/aiida.md#23-credentials-never-enter-the-store) for the precise
 guarantee). Every other field is stored as written. HPC paths, the account
 and host names are anonymised only in an exported archive, never in the store
-([aiida.md](aiida.md#9-archives)).
+([aiida.md](../guides/aiida.md#9-archives)).
 
 ## Reading provenance: `read_provenance`
 
@@ -130,7 +130,7 @@ under the model root; each holds its own `provenance.json`.
 
 `aiida import` reads each run's `provenance.json`, `provenance/config.json`
 and `provenance/settings.yaml` and records the run as one CalcJob per LAMMPS
-deck (see [aiida.md](aiida.md)). `postprocess` and the GUI read the same files
+deck (see [aiida.md](../guides/aiida.md)). `postprocess` and the GUI read the same files
 directly off disk for a tree that was never imported.
 
 ### From provenance to blocks
@@ -187,6 +187,6 @@ factor.
 
 ## Related docs
 
-- [overview.md](overview.md)
-- [aiida.md](aiida.md)
+- [overview.md](../start/overview.md)
+- [aiida.md](../guides/aiida.md)
 - [python_api.md](python_api.md)

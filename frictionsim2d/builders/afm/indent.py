@@ -21,7 +21,7 @@ The sliding phase (``afm/slide.lmp``) is never invoked. Like the former poke and
 adhesion builders it subsumes, it reuses the identical AFM build + ``system.in``
 indentation and injects a recorded **fresh** velocity seed per ``(material,
 layer)``, so all existing two-phase / combined HPC job generation applies
-unchanged. See :mod:`frictionsim2d.postprocessing.indent` and ``documentation/indent.md``.
+unchanged. See :mod:`frictionsim2d.postprocessing.indent` and ``documentation/simulations/indent.md``.
 """
 
 import hashlib

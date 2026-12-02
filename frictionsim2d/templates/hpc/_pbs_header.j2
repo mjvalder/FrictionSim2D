@@ -4,6 +4,9 @@
 #PBS -N {{ job_name }}
 {% if array_size > 1 %}
 #PBS -J 1-{{ array_size }}
+{% if max_concurrent %}
+#PBS -W max_run_subjobs={{ max_concurrent }}
+{% endif %}
 #PBS -o {{ log_dir }}/{{ job_name }}_^array_index^_out.txt
 #PBS -e {{ log_dir }}/{{ job_name }}_^array_index^_err.txt
 {% else %}
@@ -16,3 +19,6 @@
 {% if account %}
 #PBS -A {{ account }}
 {% endif %}
+{% for d in extra_directives|default([]) %}
+{{ d if d.startswith('#') else '#PBS ' ~ d }}
+{% endfor %}

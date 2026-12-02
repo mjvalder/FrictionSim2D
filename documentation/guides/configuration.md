@@ -3,7 +3,7 @@
 Writing the per-run `.ini` files that drive simulation generation.
 
 Global parameters live in `settings.yaml` and are documented separately in
-[settings.md](settings.md).
+[settings.md](../reference/settings.md).
 
 ## Section layout
 
@@ -65,7 +65,7 @@ model (`.json` symmetrix MACE; `.pth`/`.pb` DeePMD). Under an MLIP every
 component in the cell (tip, substrate, sheets, flake) must use the same MLIP,
 `amorph = a` is refused (use `amorph = c, match = true` for an AFM substrate),
 and `dispersion = d3` is the only vdW lever (`interlayer_style` must stay
-`lj`). See [mlip.md](mlip.md).
+`lj`). See [mlip.md](../simulations/mlip.md).
 
 ### [tip]
 
@@ -81,7 +81,7 @@ and `dispersion = d3` is the only vdW lever (`interlayer_style` must stay
 of the material. A block is reused only when material, potential and quench
 conditions match; if none is found the run exits 1 before writing anything and
 prints the `run quench --for` command to make it
-([examples.md](examples.md) §11).
+([tutorial.md](../start/tutorial.md) §11).
 
 ### [sub]
 
@@ -108,7 +108,7 @@ Common knobs include:
 
 ## Working examples
 
-The shipped configs under [../examples/](../examples/) are the authoritative runnable
+The shipped configs under [../examples/](../../examples/) are the authoritative runnable
 versions; the two below are trimmed to the minimum.
 
 ### Minimal AFM
@@ -175,10 +175,11 @@ driving_spring = 50
 
 Important implementation detail:
 
-- Runtime expansion only creates independent simulation directories for list values in `[general]` except `force`, `pressure`, `scan_angle`, and `scan_speed`.
+- Runtime expansion creates independent simulation directories for list values in `[general]` except `force`, `pressure`, `scan_angle`, and `scan_speed`, and for the geometry already written into the directory name: `[tip] r` (`r<int(r)>`) and the primary sheet's `x`/`y` (`<x>x_<y>y`). Lists are combined as a cartesian product, e.g. `r = [25, 40]` with `x = [100, 200]` gives four directories.
+- A list on any other key is not swept (the config validator refuses it). To vary such a key, write one `.ini` per value, build each into the same parent (`-o campaign/`), and run `hpc generate campaign/`: one array covers every root (see [hpc.md](hpc.md#combining-several-roots-into-one-array)).
 - Those four are handled inside generated LAMMPS scripts.
 - AFM layer lists are handled in the AFM builder and produce `L<N>` subdirectories.
-- A sweep whose members would build into the same output directory is rejected before anything is built, and the error names the parameter: `[general] temp` values that differ only below 1 K (the directory token is `K<int(temp)>`), a `materials_list` over a section with no `{mat}` marker, and `pot_path` entries with the same type and file stem (or listed twice). A `materials_list` of one entry over a section that keeps a literal `mat` and carries no `{mat}` marker is rejected for the same reason.
+- A sweep whose members would build into the same output directory is rejected before anything is built, and the error names the parameter: `[general] temp` values that differ only below 1 K (the directory token is `K<int(temp)>`), a `materials_list` over a section with no `{mat}` marker, and `pot_path` entries with the same type and file stem (or listed twice), and tip radii within 1 Å (`r<int(r)>`). A `materials_list` of one entry over a section that keeps a literal `mat` and carries no `{mat}` marker is rejected for the same reason.
 
 ### Splitting a sweep into per-value scripts (`outer_loop`)
 
@@ -297,8 +298,8 @@ cif_path = materials/{mat2}.cif
 pot_path = potentials/sw/sw_lammps/{mat2}.sw
 ```
 
-The runnable version is [../examples/sheetonsheet/hetero_pair_sweep.ini](../examples/sheetonsheet/hetero_pair_sweep.ini)
-with [../examples/lists/hetero_pairs.txt](../examples/lists/hetero_pairs.txt); the three
+The runnable version is [../examples/sheetonsheet/hetero_pair_sweep.ini](../../examples/sheetonsheet/hetero_pair_sweep.ini)
+with [../examples/lists/hetero_pairs.txt](../../examples/lists/hetero_pairs.txt); the three
 lines above expand into three runs.
 
 The desktop application writes exactly this form — a second material, the pair
@@ -382,7 +383,7 @@ S-S = [0.1984, 3.62368]
 ### [pes]
 
 Required by `run pes-sheet` and `run pes-tip`. Full reference in
-[pes_scan.md](pes_scan.md).
+[pes_scan.md](../simulations/pes_scan.md).
 
 ```ini
 [pes]
@@ -393,7 +394,7 @@ z_relax = true       # sheet scan: relax the top layer's z at each grid point
 
 ### [indent]
 
-Required by `run indent`. Full reference in [indent.md](indent.md).
+Required by `run indent`. Full reference in [indent.md](../simulations/indent.md).
 
 ```ini
 [indent]
@@ -477,7 +478,7 @@ meaningless COF. A `run pes-sheet` scan applies no load and needs none.
 ### [quench]
 
 Required by `run quench` (see `examples/quench/basic.ini`); reference:
-[commands.md](commands.md#run-quench). Unset conditions come from `settings.quench`;
+[commands.md](../reference/commands.md#run-quench). Unset conditions come from `settings.quench`;
 a list value makes one member per value.
 
 ```ini
@@ -562,6 +563,6 @@ Common failures:
 
 ## Related docs
 
-- [settings.md](settings.md)
-- [commands.md](commands.md)
-- [examples.md](examples.md)
+- [settings.md](../reference/settings.md)
+- [commands.md](../reference/commands.md)
+- [tutorial.md](../start/tutorial.md)

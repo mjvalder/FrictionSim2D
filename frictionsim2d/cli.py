@@ -1111,7 +1111,7 @@ def postprocess_plot(plot_config, output_dir, settings, preset, validate,
                      show_schema, init_path, init_data_dirs):
     """Generate plots from processed simulation data.
 
-    PLOT_CONFIG is a plot document (see documentation/postprocessing.md).
+    PLOT_CONFIG is a plot document (see documentation/guides/postprocessing.md).
     """
     from .postprocessing.plot_config import (  # noqa: PLC0415
         load_plot_document, schema_markdown, write_starter_document)

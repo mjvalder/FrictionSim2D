@@ -693,6 +693,37 @@ def _write_minimal_atomic_data(path: Path) -> Path:
     return path
 
 
+def _write_bonded_stack_atomic_data(path: Path) -> Path:
+    """A 3-layer atom_style=atomic stack (types 1, 2, 3 = layers 1, 2, 3, as
+    `_seed_builder_state` groups them), two atoms per layer, lat_c = 3.0.
+
+    layer_3 sits directly above layer_2 (the pair the top bonds join). Each layer
+    is buckled by 0.3 A and its two atoms are 1.3 A apart in-plane, so layer_3's
+    lower atom (id 5) is sqrt(2.7**2 + 1.3**2) ~ 3.00 A from layer_2's upper atom
+    (id 4): inside the old create_bonds window (3.0 +- 0.15), which bonded it as
+    well as the mirror pairs.
+    """
+    path.write_text(
+        "LAMMPS data\n\n"
+        "6 atoms\n"
+        "3 atom types\n\n"
+        "0.0 10.0 xlo xhi\n"
+        "0.0 10.0 ylo yhi\n"
+        "-1.0 10.0 zlo zhi\n\n"
+        "Masses\n\n"
+        "1 28.0855\n2 28.0855\n3 28.0855\n\n"
+        "Atoms # atomic\n\n"
+        "1 1 1.0 1.0 0.0\n"
+        "2 1 2.3 1.0 0.3\n"
+        "3 2 1.0 1.0 3.0\n"
+        "4 2 2.3 1.0 3.3\n"
+        "5 3 1.0 1.0 6.0\n"
+        "6 3 2.3 1.0 6.3\n",
+        encoding="utf-8",
+    )
+    return path
+
+
 def test_sheetonsheet_outer_loop_pressure_splits_slide_per_pressure(tmp_path):
     """outer_loop='pressure' emits one slide_p<p>gpa.in per pressure.
 
@@ -798,18 +829,45 @@ def test_sheetonsheet_atom_bonds_renders_molecular_style_and_converts_the_sheet(
 
     builder = SheetOnSheetSimulation(config, output_dir=str(tmp_path / "out"))
     output_dir = _seed_builder_state(builder, tmp_path)
-    sheet_path = _write_minimal_atomic_data(builder.structure_paths["sheet"])
+    sheet_path = _write_bonded_stack_atomic_data(builder.structure_paths["sheet"])
     builder.write_inputs()
 
     slide = (output_dir / "lammps" / "slide.in").read_text(encoding="utf-8")
     assert "atom_style      molecular" in slide
     assert "constraint_mode: atom_bonds" in slide
+    # the bonds come with the data file; nothing bonds by distance any more
+    assert not [l for l in slide.splitlines() if l.startswith("create_bonds")]
+    assert "bond_style      harmonic" in slide
 
     converted = sheet_path.read_text(encoding="utf-8")
     assert "Atoms # molecular" in converted
     assert "Atoms # atomic" not in converted
     # atomic `id type x y z` (5 cols) -> molecular `id mol type x y z` (6).
-    assert converted.splitlines()[-1].split() == ["2", "0", "1", "1.0", "1.0", "1.0"]
+    atoms = converted.split("Atoms # molecular")[1].split("Bonds")[0].split("\n")
+    assert [a.split() for a in atoms if a.strip()][0] == ["1", "0", "1", "1.0", "1.0", "0.0"]
+
+
+def test_sheetonsheet_atom_bonds_writes_one_mirror_bond_per_top_atom(tmp_path):
+    """constraint_mode='atom_bonds' bonds each top-layer (layer_3) atom to the
+    layer_2 atom directly below it, in the data file LAMMPS reads -- and to no
+    other atom, though the diagonal pair (4, 5) lies within lat_c +- 0.15 A, the
+    window create_bonds used to bond."""
+    config = _make_sheetonsheet_config(tmp_path, layers=[3])
+    config.general.pressure = 1.0
+    config.settings.simulation.constraint_mode = "atom_bonds"
+
+    builder = SheetOnSheetSimulation(config, output_dir=str(tmp_path / "out"))
+    _seed_builder_state(builder, tmp_path)
+    sheet_path = _write_bonded_stack_atomic_data(builder.structure_paths["sheet"])
+    builder.write_inputs()
+
+    text = sheet_path.read_text(encoding="utf-8")
+    assert "2 bonds" in text.splitlines()
+    assert "1 bond types" in text.splitlines()
+    bonds = [l.split() for l in text.split("Bonds")[1].splitlines() if l.strip()]
+    # (lower, upper): layer_2 ids 3, 4 under layer_3 ids 5, 6
+    assert sorted((int(b[2]), int(b[3])) for b in bonds) == [(3, 5), (4, 6)]
+    assert {b[1] for b in bonds} == {"1"}
 
 
 def test_sheetonsheet_reaxff_renders_the_charge_atom_style(tmp_path):

@@ -105,6 +105,47 @@ def read_snapshot(path: Path) -> Tuple[np.ndarray, np.ndarray, Box]:
     return types, xyz, box
 
 
+def _section(lines: List[str], name: str) -> Optional[List[List[str]]]:
+    """The rows of section ``name`` (comments stripped), or None when absent."""
+    head = re.compile(rf"\s*{name}\b")
+    start = next((k for k, line in enumerate(lines) if head.match(line)), None)
+    if start is None:
+        return None
+    rows: List[List[str]] = []
+    for line in lines[start + 1:]:
+        s = line.split('#', 1)[0].split()
+        if not s:
+            if rows:
+                break
+            continue
+        rows.append(s)
+    return rows
+
+
+def read_velocities(path: Path) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    """Per-atom mass and velocity of a LAMMPS data file, in its Atoms order.
+
+    ``write_data`` stores both (``Masses`` per type, ``Velocities`` per atom id).
+    Returns ``(mass, velocity)`` (``(N,)``, ``(N, 3)``), or None when the file has
+    no Velocities or no Masses section. The Atoms layout is read as
+    :func:`read_snapshot` reads it.
+    """
+    lines = Path(path).read_text(encoding='utf-8').splitlines()
+    vel, masses = _section(lines, 'Velocities'), _section(lines, 'Masses')
+    if not vel or not masses:
+        return None
+    types, _, _ = read_snapshot(path)
+    start = next(k for k, line in enumerate(lines) if _ATOMS_RE.match(line))
+    ids = [int(s[0]) for s in _section(lines[start:], 'Atoms')]
+    mass_of = {int(s[0]): float(s[1]) for s in masses}
+    v_of = {int(s[0]): [float(x) for x in s[1:4]] for s in vel}
+    try:
+        return (np.array([mass_of[t] for t in types], dtype=float),
+                np.array([v_of[i] for i in ids], dtype=float))
+    except KeyError as exc:
+        raise ValueError(f"{path}: Masses or Velocities miss {exc}") from exc
+
+
 def _wrapped(xyz: np.ndarray, box: Box) -> Tuple[np.ndarray, np.ndarray]:
     """s48 ``wrapped`` (:73): wrap x, y into the box; z non-periodic (1e6)."""
     lengths = np.array([box['x'][1] - box['x'][0], box['y'][1] - box['y'][0]])

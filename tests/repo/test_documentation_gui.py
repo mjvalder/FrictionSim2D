@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-GUI_DOC = REPO_ROOT / 'documentation' / 'gui.md'
+GUI_DOC = REPO_ROOT / 'documentation' / 'guides' / 'gui.md'
 
 
 @pytest.fixture(name='text', scope='module')

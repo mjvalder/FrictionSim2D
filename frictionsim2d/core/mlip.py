@@ -12,7 +12,7 @@ so both are scoped to full-cell coverage:
 * **MACE** carries the model path in the ``pair_coeff`` line and rejects NULL
   type maps (segfault; ACEsuit issue #1314).
 
-Evidence and the capability matrix are in ``documentation/mlip.md``.
+Evidence and the capability matrix are in ``documentation/simulations/mlip.md``.
 """
 
 import re
@@ -309,7 +309,7 @@ def d3_coeff_line(elements_per_type: Sequence[str]) -> str:
 _UNSUPPORTED_CONSTRAINT_MODES = ('atom_bonds', 'com_spring')
 
 #: Pointer put into rejection messages so a user lands on the evidence.
-_MLIP_DOC = 'documentation/mlip.md'
+_MLIP_DOC = 'documentation/simulations/mlip.md'
 
 
 def _cell_entries(sheet, components):
@@ -401,7 +401,7 @@ def check_bound_stack(pot_type, dispersion, allow_unbound, n_layers) -> None:
         f"the layers drift apart and every interlayer friction or "
         f"adhesion number from the run is meaningless. Adding D3 "
         f"gives 6.112 A / 0.265 J/m^2, within 0.6% of experiment. "
-        f"Set dispersion = d3 (see documentation/mlip.md, "
+        f"Set dispersion = d3 (see documentation/simulations/mlip.md, "
         f"'D3 is mandatory, not optional'). Single-layer cells, "
         f"which have no interlayer gap, are exempt. If you are "
         f"deliberately running this as a no-D3 CONTROL arm, set "

@@ -100,12 +100,12 @@ def test_hpc_generate_runs_on_a_tree_the_run_command_just_wrote(
                    manifest.read_text(encoding='utf-8').splitlines() if line.strip()]
         assert entries, manifest.name
         for entry in entries:
-            # Every manifest line is "<case dir>\t<deck or simulation dir>";
-            # both halves name real paths in the tree.
-            case, _, path = entry.partition('\t')
-            assert path, (manifest.name, entry)
+            # Every manifest line is "<root>\t<case dir>\t<deck or simulation dir>";
+            # the last two name real paths under the root.
+            tree_root, case, path = entry.split('\t')
+            assert tree_root == '.', (manifest.name, entry)
             for part in (case, path):
-                assert (root / part).exists(), (manifest.name, part)
+                assert (root / tree_root / part).exists(), (manifest.name, part)
 
 
 def test_the_scheduler_option_reaches_the_generated_script(

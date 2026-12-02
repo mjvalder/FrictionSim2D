@@ -449,3 +449,126 @@ def snap_small_tilts(path: Path, tol: float = 0.05) -> None:
                 continue  # drop the tilt line -> orthogonal box
         out.append(line)
     path.write_text(''.join(out), encoding='utf-8')
+
+
+def write_mirror_bonds(filepath: Union[str, Path], lower_types: List[int],
+                       upper_types: List[int], *, bond_type: int = 1,
+                       tol: float = 0.1) -> int:
+    """Bond every upper-layer atom to its mirror atom in the lower layer, in-place.
+
+    The sheet stack's ``atom_bonds`` constraint ties the driven top layer to the
+    layer below it. The two layers are stacked with no relative shift
+    (``calculate_layer_shifts(use_pair_bonding=True)``): the upper layer is the
+    lower one translated straight up, so each upper atom's mirror is the lower
+    atom at the same in-plane position AND the same height within its layer. The
+    height matters: in a multi-atom-thick sheet (e.g. 1H MoS2) two atoms of a
+    layer can share an in-plane position, one above the other. Bonding by distance
+    instead (``create_bonds many`` with a window around the layer spacing) also
+    caught diagonal pairs in any sheet with sub-layers -- buckled or
+    multi-atom-thick -- which then shared the mirror bonds' rest length.
+
+    The pairs are matched in 3D -- the upper layer moved down by the difference
+    of the two layers' median heights, the minimum image in x and y. A pair counts
+    only if the matched positions are within ``tol`` and both atoms have the same
+    mass. Every upper atom must have exactly one partner and every lower atom
+    must be used once, or ``ValueError`` is raised and the file is left alone.
+    The file must be ``Atoms # molecular`` (``atomic2molecular`` first). Writes
+    the ``N bonds`` / ``M bond types`` header lines and a ``Bonds`` section
+    (``id type lower upper``), replacing any earlier one.
+
+    Returns:
+        The number of bonds written.
+    """
+    from scipy.spatial import cKDTree  # pylint: disable=import-outside-toplevel
+
+    path = Path(filepath)
+    lines = path.read_text(encoding='utf-8').splitlines()
+    # drop an earlier Bonds section and its header lines, so a rerun rewrites them
+    if 'Bonds' in (l.strip() for l in lines):
+        start = next(i for i, l in enumerate(lines) if l.strip() == 'Bonds')
+        end = next((j for j in range(start + 1, len(lines))
+                    if _is_lammps_section_header(lines[j].strip())), len(lines))
+        lines = lines[:start] + lines[end:]
+    lines = [l for l in lines if not re.match(r'\s*\d+\s+bond(s| types)\s*$', l)]
+
+    header = next((i for i, l in enumerate(lines) if re.match(r'^\s*Atoms\s*(#|$)', l)), None)
+    if header is None or 'molecular' not in lines[header]:
+        raise ValueError(f"{path}: needs an 'Atoms # molecular' section")
+    box: Dict[str, Tuple[float, float]] = {}
+    for l in lines[:header]:
+        m = re.match(r'\s*(\S+)\s+(\S+)\s+([xyz])lo\s+[xyz]hi', l)
+        if m:
+            box[m[3]] = (float(m[1]), float(m[2]))
+    masses: Dict[int, float] = {}
+    if 'Masses' in (l.strip() for l in lines):
+        i = next(k for k, l in enumerate(lines) if l.strip() == 'Masses')
+        for l in lines[i + 1:]:
+            p = l.split('#', 1)[0].split()
+            if not p:
+                if masses:
+                    break
+                continue
+            if not is_int_token(p[0]):
+                break
+            masses[int(p[0])] = float(p[1])
+    ids, types, xyz = [], [], []
+    for _, p in _atom_lines([l + '\n' for l in lines]):
+        if len(p) < 6:
+            continue
+        ids.append(int(p[0])); types.append(int(p[2]))
+        xyz.append((float(p[3]), float(p[4]), float(p[5])))
+    ids_a, types_a, xyz_a = np.array(ids), np.array(types), np.array(xyz)
+    lower = np.isin(types_a, lower_types)
+    upper = np.isin(types_a, upper_types)
+    if not lower.any() or not upper.any():
+        raise ValueError(f"{path}: no atoms of types {lower_types} and/or {upper_types}")
+    if lower.sum() != upper.sum():
+        raise ValueError(f"{path}: {int(upper.sum())} upper atoms vs {int(lower.sum())} lower; "
+                         "the bonded layers are not mirror copies")
+    lx = box['x'][1] - box['x'][0]
+    ly = box['y'][1] - box['y'][0]
+    wrap = np.array([box['x'][0], box['y'][0]])
+    pl = xyz_a[lower].copy()
+    pu = xyz_a[upper].copy()
+    pu[:, 2] -= np.median(pu[:, 2]) - np.median(pl[:, 2])     # translate the copy down
+    for p in (pl, pu):
+        p[:, :2] = (p[:, :2] - wrap) % [lx, ly]
+        # clip to [0, L): a coordinate equal to L after the modulo is outside the boxsize
+        p[:, :2] = np.minimum(p[:, :2], np.nextafter([lx, ly], 0))
+    zmin = min(pl[:, 2].min(), pu[:, 2].min())
+    pl[:, 2] -= zmin
+    pu[:, 2] -= zmin
+    lz = max(pl[:, 2].max(), pu[:, 2].max()) + 10.0 * (tol + 1.0)   # no z periodicity
+    dist, j = cKDTree(pl, boxsize=[lx, ly, lz]).query(pu)
+    if np.any(dist > tol):
+        raise ValueError(f"{path}: {int((dist > tol).sum())} upper atoms have no lower atom "
+                         f"within {tol} A of the same place in the layer (worst "
+                         f"{dist.max():.3f} A); the bonded layers are not translated copies")
+    if len(set(j.tolist())) != len(j):
+        raise ValueError(f"{path}: the upper-lower mirror pairing is not one-to-one")
+    low_ids, low_types = ids_a[lower][j], types_a[lower][j]
+    up_ids, up_types = ids_a[upper], types_a[upper]
+    if masses:
+        bad = [(int(a), int(b)) for a, b in zip(low_types, up_types)
+               if abs(masses.get(int(a), 0.0) - masses.get(int(b), 0.0)) > 1e-6]
+        if bad:
+            raise ValueError(f"{path}: {len(bad)} mirror pairs join different elements "
+                             f"(type pairs {sorted(set(bad))[:5]})")
+
+    n = len(up_ids)
+    out = []
+    for l in lines:
+        out.append(l)
+        if re.match(r'\s*\d+\s+atoms\s*$', l):
+            out.append(f'{n} bonds')
+        elif re.match(r'\s*\d+\s+atom types\s*$', l):
+            out.append(f'{bond_type} bond types')
+    while out and not out[-1].strip():
+        out.pop()
+    out += ['', 'Bonds', '']
+    out += [f'{k} {bond_type} {a} {b}' for k, (a, b) in
+            enumerate(zip(low_ids.tolist(), up_ids.tolist()), start=1)]
+    path.write_text('\n'.join(out) + '\n', encoding='utf-8')
+    logger.info("%s: %d mirror bonds between types %s and %s", path.name, n,
+                lower_types, upper_types)
+    return n

@@ -25,7 +25,7 @@ _PREFLIGHT_DIALECT = {
         'submit_cmd': 'sbatch',
         'workdir_var': 'SLURM_SUBMIT_DIR',
         'preflight_job': 'preflight.slurm',
-        'array_range_sed': r's/^#SBATCH --array=1-\([0-9][0-9]*\)$/\1/p',
+        'array_range_sed': r's/^#SBATCH --array=1-\([0-9][0-9]*\)\(%[0-9][0-9]*\)\{0,1\}$/\1/p',
     },
 }
 
@@ -104,6 +104,48 @@ def _case_dir(simulation_root: Path, path: str) -> str:
                for name in ('provenance', 'build')):
             return str(candidate)
     return str(sim)
+
+
+def _tree_root(simulation_root: Path, path: str) -> str:
+    """The simulation root ``path`` (a simulation directory or a deck in its
+    ``lammps/``) belongs to, relative to ``simulation_root``; ``'.'`` when it is
+    ``simulation_root`` itself.
+
+    Decks name every file relative to the root they were built in, so several
+    built roots under one parent (``hpc generate parent/``) each need their job
+    to run from their own root. A deck always names its own simulation
+    directory, so the root is the shortest ancestor whose relative path to the
+    simulation appears in the deck text. Without a readable deck, ``'.'``.
+    """
+    sim = PurePosixPath(path)
+    if sim.suffix == '.in':
+        decks = [simulation_root / path]
+        sim = sim.parent.parent
+    else:
+        decks = sorted((simulation_root / sim / 'lammps').glob('*.in'))[:1]
+    text = ''
+    for deck in decks:
+        try:
+            text = deck.read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            pass
+    parts = sim.parts
+    for depth in range(len(parts)):
+        rest = '/'.join(parts[depth:])
+        if f"{rest}/" in text:
+            return '/'.join(parts[:depth]) or '.'
+    return '.'
+
+
+def _manifest_line(simulation_root: Path, path: str) -> str:
+    """``<root>\t<case>\t<path>``: the root the job runs from (relative to the
+    submit directory), then the case to copy to scratch and the simulation
+    directory or deck, both relative to that root."""
+    root = _tree_root(simulation_root, path)
+    if root == '.':
+        return f".\t{_case_dir(simulation_root, path)}\t{path}"
+    rel = str(PurePosixPath(path).relative_to(root))
+    return f"{root}\t{_case_dir(simulation_root / root, rel)}\t{rel}"
 
 
 @dataclass
@@ -200,6 +242,21 @@ class HPCConfig:
     @property
     def scratch_dir(self) -> Optional[str]:
         return self.hpc_settings.scratch_dir
+
+    @property
+    def rescue_dir(self) -> Optional[str]:
+        return self.hpc_settings.rescue_dir
+
+    @property
+    def copy_back_margin_minutes(self) -> int:
+        return self.hpc_settings.copy_back_margin_minutes
+
+    @property
+    def stop_at_seconds(self) -> int:
+        """Seconds after job start at which LAMMPS is stopped: the walltime
+        less the copy-back margin, but never less than half the walltime."""
+        walltime = self.walltime_hours * 3600
+        return max(walltime - 60 * self.copy_back_margin_minutes, walltime // 2)
 
     @property
     def modules(self) -> List[str]:
@@ -347,8 +404,8 @@ class HPCConfig:
 
     def _select_line(self) -> str:
         """PBS ``select`` statement; the GPU request rides on it."""
-        line = (f"{self.nodes}:ncpus={self.cpus_per_node}:mem={self.memory_gb}gb:"
-                f"mpiprocs={self.mpi_ranks}")
+        mem = f"mem={self.memory_gb}gb:" if self.memory_gb else ""
+        line = f"{self.nodes}:ncpus={self.cpus_per_node}:{mem}mpiprocs={self.mpi_ranks}"
         gpu = self.gpu
         if gpu is not None:
             line += f":ngpus={gpu.ngpus}"
@@ -370,6 +427,9 @@ class HPCConfig:
             'partition': self.partition,
             'account': self.account,
             'scratch_dir': self.scratch_dir,
+            'rescue_dir': self.rescue_dir,
+            'copy_back_margin_minutes': self.copy_back_margin_minutes,
+            'stop_at_seconds': self.stop_at_seconds,
             'modules': self.modules,
             'conda_env': self.conda_env,
             'mpi_command': self.mpi_command,
@@ -378,7 +438,11 @@ class HPCConfig:
             # SLURM: one task per MPI rank, each owning cpus_per_task cores.
             'ntasks_per_node': self.mpi_ranks,
             'cpus_per_task': self.cpus_per_task,
-            'mem': f"{self.memory_gb}G",
+            'mem': f"{self.memory_gb}G" if self.memory_gb else None,
+            'max_concurrent': self.hpc_settings.max_concurrent,
+            'extra_directives': self.hpc_settings.extra_directives,
+            # srun (Slurm >= 23.11) no longer passes --cpus-per-task on to its tasks.
+            'srun': self.mpi_command.split()[:1] == ['srun'],
             'framework': self.framework,
             'lmp_binary': self.lmp_binary,
             'launch_command': self.launch_command,
@@ -388,18 +452,34 @@ class HPCConfig:
         }
 
 
-def _directive_log_dir(log_dir: str) -> str:
-    """``log_dir`` as an ``#SBATCH --output`` path.
+#: Submit-directory variables a log path may start with. Scheduler directives
+#: (``#PBS -o``, ``#SBATCH --output``) expand no shell variables -- PBS Pro takes
+#: ``$PBS_O_WORKDIR/logs`` literally -- but both resolve a relative path against
+#: the directory ``qsub``/``sbatch`` is run from, which is the simulation root.
+#: So the prefix is dropped, which is exactly equivalent.
+_SUBMIT_DIR_PREFIXES = tuple(
+    f"{form}/" for var in ('PBS_O_WORKDIR', 'SLURM_SUBMIT_DIR')
+    for form in (f"${var}", f"${{{var}}}"))
 
-    SLURM does not expand shell variables in its directives -- a literal
-    ``$SLURM_SUBMIT_DIR/logs/x.txt`` is taken as a directory called
-    ``$SLURM_SUBMIT_DIR``, and the job is rejected before it starts. sbatch
-    resolves relative output paths against the submit directory anyway, so
-    dropping the prefix is exactly equivalent. (PBS expands ``$PBS_O_WORKDIR``
-    in ``-o``, which is why the PBS header can use it verbatim.)
+
+def _directive_log_dir(log_dir: str) -> str:
+    """``log_dir`` as a path a scheduler directive can use.
+
+    Raises:
+        ValueError: ``log_dir`` names any other shell variable, which the
+            scheduler would take literally and reject the job over.
     """
-    prefix = '$SLURM_SUBMIT_DIR/'
-    return log_dir[len(prefix):] if log_dir.startswith(prefix) else log_dir
+    for prefix in _SUBMIT_DIR_PREFIXES:
+        if log_dir.startswith(prefix):
+            log_dir = log_dir[len(prefix):]
+            break
+    if '$' in log_dir:
+        raise ValueError(
+            f"HPC log directory {log_dir!r} names a shell variable, but scheduler "
+            "directives (#PBS -o, #SBATCH --output) do not expand variables. Use a "
+            "path relative to the simulation root (e.g. 'logs', the default) or an "
+            "absolute one in hpc.log_dir / hpc.hpc_home.")
+    return log_dir
 
 
 class HPCScriptGenerator:
@@ -427,9 +507,10 @@ class HPCScriptGenerator:
 
     @staticmethod
     def _manifest_lines(paths: List[str], simulation_root: Path) -> List[str]:
-        """Every manifest line is ``<case>\\t<path>``, for PBS and SLURM alike,
-        so the job script reads what to copy to scratch instead of deriving it."""
-        return [f"{_case_dir(simulation_root, p)}\t{p}" for p in paths]
+        """Every manifest line is ``<root>\\t<case>\\t<path>`` (see
+        :func:`_manifest_line`), for PBS and SLURM alike, so the job script reads
+        where to run and what to copy to scratch instead of deriving it."""
+        return [_manifest_line(simulation_root, p) for p in paths]
 
     def _write_job_list(self, path: Path, jobs: list,
                         simulation_root: Path) -> None:
@@ -523,13 +604,19 @@ class HPCScriptGenerator:
         1. Explicit log_dir in config.
         2. hpc_home/logs — a single shared directory for all jobs when hpc_home
            is set (avoids per-sim-root log subdirectories).
-        3. base_dir/logs — fallback when no hpc_home (e.g. $PBS_O_WORKDIR/logs).
+        3. base_dir/logs — fallback when no hpc_home. The default base_dir is
+           the submit directory (the simulation root), which a directive names
+           as plain ``logs``.
+
+        Returned in directive form (see :func:`_directive_log_dir`).
         """
         if self.config.log_dir:
-            return self.config.log_dir
-        if self.config.hpc_home:
-            return self.config.hpc_home.rstrip('/') + '/logs'
-        return f"{base_dir}/logs"
+            log_dir = self.config.log_dir
+        elif self.config.hpc_home:
+            log_dir = self.config.hpc_home.rstrip('/') + '/logs'
+        else:
+            log_dir = f"{base_dir}/logs"
+        return _directive_log_dir(log_dir)
 
     def _log_context(self, base_dir: str) -> Dict[str, str]:
         """The two log-directory forms a template needs: the shell path the job
@@ -660,7 +747,7 @@ class HPCScriptGenerator:
         # run*.log too: the settle loop's RAMP_STATUS lines live only in
         # those, and `hpc enrich-provenance -r` needs them on this side.
         download = ('# rsync -avzhP --include="*/" --include="results/***"'
-                    ' --include="visuals/***" --include="run*.log"'
+                    ' --include="visuals/***" --include="run*.log" --include="job.log"'
                     f' --exclude="*" {target}{sim_root.name} ./')
         return upload, download
 
@@ -688,7 +775,8 @@ class HPCScriptGenerator:
             '# Optional: download results from HPC',
             download,
             '',
-            f'cd {sim_root}',
+            '# Submit from the simulation root: job logs (logs/) resolve against it',
+            f'cd {sim_root.name}',
             '',
         ]
         lines.extend(f'{submit_cmd} {output_dir.name}/{s.name}' for s in scripts)
@@ -855,7 +943,8 @@ class HPCScriptGenerator:
             '# Optional: upload to HPC',
             upload,
             '',
-            f'cd {sim_root}',
+            '# The simulation root (this script\'s parent): job logs (logs/) resolve against it',
+            'cd "$(dirname "$(readlink -f "$0")")/.." || exit 1',
             '',
             *(f'{submit_cmd} hpc/{script.name}' for script in scripts),
             '',
@@ -964,6 +1053,9 @@ class HPCScriptGenerator:
             '',
             '# Optional: upload to HPC',
             upload,
+            '',
+            '# The simulation root (this script\'s parent): job logs (logs/) resolve against it',
+            'cd "$(dirname "$(readlink -f "$0")")/.." || exit 1',
             '',
         ]
 

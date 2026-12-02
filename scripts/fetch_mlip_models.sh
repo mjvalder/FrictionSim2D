@@ -24,8 +24,8 @@ MODELS_DIR="${MODELS_DIR:-$HOME/opt/models}"
 VENV_DIR="${VENV_DIR:-$HOME/opt}"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 
-# DPA-3.1-3M + the Alex2D head are the measured defaults -- every number in
-# documentation/mlip.md section 5 rests on them, and `lat_c = 6.112` in the
+# DPA-3.1-3M + the Alex2D head are the measured defaults -- the reference
+# results rest on them, and `lat_c = 6.112` in the
 # shipped configs is that model's equilibrium. Overriding either is a
 # measurement exercise, not a config edit: re-run scripts/mlip_bilayer_benchmark.py
 # and update the configs. See frictionsim2d/data/potentials/mlip/README.md.

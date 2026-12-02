@@ -32,7 +32,7 @@ lmp -h
 ```
 
 Individual extras, external-binary checks, AiiDA bootstrap, and troubleshooting are
-covered in [documentation/installation.md](documentation/installation.md). The AiiDA
+covered in [documentation/start/installation.md](documentation/start/installation.md). The AiiDA
 store needs no RabbitMQ broker and no daemon: `FrictionSim2D aiida setup` creates the
 profile only, and an SQLite profile is enough.
 
@@ -109,7 +109,7 @@ extra key in the `.ini`:
 FrictionSim2D run sheetonsheet examples/sheetonsheet/mlip_full.ini --output-dir ./simulation_output
 ```
 
-See [documentation/mlip.md](documentation/mlip.md) and
+See [documentation/simulations/mlip.md](documentation/simulations/mlip.md) and
 [frictionsim2d/data/potentials/mlip/README.md](frictionsim2d/data/potentials/mlip/README.md).
 
 Generate static PES (corrugation-barrier) scans — cheap energy-vs-lateral-position maps:
@@ -119,7 +119,7 @@ FrictionSim2D run pes-sheet examples/pes-sheet/basic.ini --output-dir ./simulati
 FrictionSim2D run pes-tip   examples/pes-tip/basic.ini   --output-dir ./simulation_output
 ```
 
-See [documentation/pes_scan.md](documentation/pes_scan.md).
+See [documentation/simulations/pes_scan.md](documentation/simulations/pes_scan.md).
 
 Generate an indentation run — penetration on hold, adhesion on retract:
 
@@ -127,7 +127,7 @@ Generate an indentation run — penetration on hold, adhesion on retract:
 FrictionSim2D run indent examples/indent/basic.ini --output-dir ./simulation_output
 ```
 
-See [documentation/indent.md](documentation/indent.md).
+See [documentation/simulations/indent.md](documentation/simulations/indent.md).
 
 Import a finished run tree into the AiiDA provenance store:
 
@@ -154,7 +154,7 @@ FrictionSim2D hpc generate ./simulation_output/simulation_YYYYMMDD_HHMMSS --sche
 - `FrictionSim2D fetch materials|model`: the materials pack, the assistant model
 - `FrictionSim2D gui`
 
-Full reference: [documentation/commands.md](documentation/commands.md).
+Full reference: [documentation/reference/commands.md](documentation/reference/commands.md).
 
 ## Machine-learned potentials (DeePMD / MACE)
 
@@ -177,12 +177,12 @@ lat_c = 6.112                          # interlayer distance, MANDATORY for MLIP
   selects the CPU one. `precision = float32` is opt-in and adds `-f32` to the run directory.
 - Tip-bearing MLIP cells generate, but the two frameworks disagree by ~44% RMS on
   forces for the reference cell. Read
-  [documentation/mlip.md §13](documentation/mlip.md) before trusting an
+  [documentation/simulations/mlip.md §11](documentation/simulations/mlip.md#11-limitations) before trusting an
   AFM, pes-tip or indent number.
 - LAMMPS builds for the two frameworks are in [`scripts/hpc/`](scripts/hpc/); read
   its README first.
 
-Details: [documentation/mlip.md](documentation/mlip.md).
+Details: [documentation/simulations/mlip.md](documentation/simulations/mlip.md).
 
 ## AiiDA notes
 
@@ -201,19 +201,21 @@ Generated simulation roots typically contain:
 - per-run `lammps/`, `build/`, `data/`, `results/`, `visuals/`, `provenance/`, `provenance.json`
 - optional `hpc/` submission scripts
 
-Full layout in [documentation/overview.md](documentation/overview.md).
+Full layout in [documentation/start/overview.md](documentation/start/overview.md).
 
 ## Documentation
 
-The index at [documentation/README.md](documentation/README.md) lists everything in
-reading order. Most-used entries:
+The index at [documentation/README.md](documentation/README.md) lists everything, grouped
+as `start/` (read first), `guides/` (one job each), `simulations/` (PES, indentation, MLIP)
+and `reference/` (every command, setting and schema). Removed features are in
+[CHANGELOG.md](CHANGELOG.md). Most-used entries:
 
-- [documentation/installation.md](documentation/installation.md) — setup and troubleshooting
-- [documentation/overview.md](documentation/overview.md) — models, output layout, lifecycle
-- [documentation/configuration.md](documentation/configuration.md) — writing `.ini` configs
-- [documentation/commands.md](documentation/commands.md) — full CLI reference
-- [documentation/examples.md](documentation/examples.md) — end-to-end workflows
-- [documentation/mlip.md](documentation/mlip.md) — machine-learned potentials (DeePMD, MACE): capability matrix, models, builds
+- [documentation/start/installation.md](documentation/start/installation.md) — setup and troubleshooting
+- [documentation/start/overview.md](documentation/start/overview.md) — models, output layout, lifecycle
+- [documentation/guides/configuration.md](documentation/guides/configuration.md) — writing `.ini` configs
+- [documentation/reference/commands.md](documentation/reference/commands.md) — full CLI reference
+- [documentation/start/tutorial.md](documentation/start/tutorial.md) — end-to-end walkthrough
+- [documentation/simulations/mlip.md](documentation/simulations/mlip.md) — machine-learned potentials (DeePMD, MACE): capability matrix, models, builds
 
 ## Development
 
@@ -224,7 +226,7 @@ pytest                          # fast tier; real-LAMMPS tests are deselected
 pytest -m lammps                # the real-LAMMPS set (slow)
 ```
 
-See [documentation/testing.md](documentation/testing.md).
+See [tests/README.md](tests/README.md).
 
 Run lint (example):
 

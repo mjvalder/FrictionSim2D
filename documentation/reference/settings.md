@@ -2,7 +2,7 @@
 
 Every `settings.yaml` section and its defaults.
 
-Settings are global to a run and loaded through `load_settings()` in `frictionsim2d/core/config.py`. Per-run parameters live in `.ini` files instead — see [configuration.md](configuration.md).
+Settings are global to a run and loaded through `load_settings()` in `frictionsim2d/core/config.py`. Per-run parameters live in `.ini` files instead — see [configuration.md](../guides/configuration.md).
 
 ## Where settings come from
 
@@ -100,8 +100,8 @@ submission uses `afterany`), so a hard LAMMPS error mid-ramp also keeps the
 loads written before it.
 
 The 300 K floor is not cosmetic: a 1 K-target run legitimately reaches tens of
-K once minimisation strain energy is released (13–119 K measured across the
-LAMMPS test set), so a bare `factor x 1 K` threshold would abort healthy runs.
+K once minimisation strain energy is released, so a bare `factor x 1 K`
+threshold would abort healthy runs.
 Set the factor to `0` to disable the guard.
 
 `constraint_mode` options:
@@ -219,7 +219,7 @@ potential:
 ```
 
 The `d3_*` keys only matter for an MLIP sheet with `dispersion = d3`; see
-[mlip.md](mlip.md) §2.
+[mlip.md](../simulations/mlip.md) §2.
 
 ## quench
 
@@ -244,7 +244,7 @@ if its material, potential file (by sha256) and all six conditions above match,
 and it is at least as large as the component; it never melt-quenches. With no
 match the run stops before writing anything and prints the
 `FrictionSim2D run quench --for CONFIG` line that creates the job (see
-[examples.md](examples.md) §11). The defaults are the conditions of the shipped
+[tutorial.md](../start/tutorial.md) §11). The defaults are the conditions of the shipped
 amorphous Si block, so the examples find it.
 
 `quench_rate` is in K/s; the quench runs `(melt_temp - quench_temp) / (quench_rate * timestep * 1e-12)` steps (default: 1,100,000), so doubling the rate halves the run. Floats match to 6 significant digits (`1e12` and `1000000000000.0` are the same key).
@@ -262,10 +262,6 @@ recorded-vs-actual conditions, so such sets still rebuild.
 takes the axis-wise maximum of it and the size the run needs. It is not part of the
 key.
 
-Removed (2026-11): `run_local`, `n_procs` and `allow_generate`. An old
-settings file that names them still loads, with one `DeprecationWarning`; they
-are ignored. Use `FrictionSim2D run quench … --local` to quench on this machine.
-
 ## hpc
 
 Defaults:
@@ -278,13 +274,17 @@ hpc:
   account: ""
   hpc_host: null
   hpc_home: null
-  log_dir: null
+  log_dir: null          # scheduler -o/-e files; null: logs/ in the simulation root
   scratch_dir: $TMPDIR
+  rescue_dir: null       # e.g. $EPHEMERAL -- where a failed copy-back saves the scratch
+  copy_back_margin_minutes: 10   # LAMMPS stops this long before the walltime
   num_nodes: 1
   num_cpus: 32
-  memory_gb: 62
+  memory_gb: 62          # 0: leave memory out of the request
   walltime_hours: 20
   max_array_size: 300
+  max_concurrent: null   # at most N array tasks at once (PBS max_run_subjobs, SLURM --array=...%N)
+  extra_directives: []   # raw header lines without the prefix, e.g. ["--qos=standard"]
   modules: null
   conda_env: null        # e.g. $HOME/envs/lammps -- its bin/ and lib/ go on PATH
   mpi_command: mpirun
@@ -294,7 +294,8 @@ hpc:
   env_lines: []          # extra shell lines, rendered after the environment setup
   lmp_binary: null       # LAMMPS binary (null: `lmp` on PATH)
   gpu: null              # e.g. {ngpus: 1, gpu_type: L40S} -- requested by MLIP job groups
-  frameworks: {}         # per-MLIP overlay: {mace: {binary, backend, modules, env_lines, conda_env}, deepmd: {...}}
+  frameworks: {}         # per-MLIP overlay: {mace: {binary, backend, modules, env_lines, conda_env,
+                         #   queue, partition, num_cpus, memory_gb, walltime_hours, max_array_size, gpu}, deepmd: {...}}
 ```
 
 Job-script generation needs `modules`, `conda_env`, `env_lines`, or a
@@ -303,9 +304,13 @@ combination.
 MLIP runs (`pot_type = mace | deepmd`) are grouped into their own GPU job
 scripts (`run_gpu_mace.pbs`, ...). Each group gets `hpc.frameworks.<framework>`
 layered over the base block: `binary` replaces `lmp_binary`, `conda_env`
-replaces `conda_env`, `modules` and `env_lines` are appended. There are no named
+replaces `conda_env`, `modules` and `env_lines` are appended, and each resource
+set there (`queue`, `partition`, `num_cpus`, `memory_gb`, `walltime_hours`,
+`max_array_size`, `gpu`) replaces the base value for that group only -- so the
+base block describes the classical (CPU) jobs and each framework block only
+what differs. There are no named
 profiles; keep one settings file per cluster and pass it with
-`--settings-file`. Details in [mlip.md](mlip.md) §8.
+`--settings-file`. Details in [mlip.md](../simulations/mlip.md) §8.
 
 `hpc.frameworks.mace.backend` is `device` (the default: Kokkos GPU, launch flags
 `-k on g <hpc.gpu.ngpus> ... -sf kk`) or `host` (CPU, `-sf kk/host`, `hpc.gpu` dropped for that
@@ -315,13 +320,66 @@ not part of the run directory name. MACE runs one MPI rank per job, so `ngpus > 
 threads) is yours to set in `hpc.num_cpus`, `hpc.gpu` and the overlay's
 `env_lines`; nothing is cluster-specific in code. MACE's float32 style is not an
 HPC setting: it changes results, so it is the sheet key `precision = float32`
-(see [mlip.md](mlip.md)).
+(see [mlip.md](../simulations/mlip.md)).
 
-Job scripts -- PBS and SLURM alike -- load the environment, copy the simulation
-to `scratch_dir` when `use_tmpdir` is on, run LAMMPS with
-`-log lammps/run_<deck>.log`, copy `results/`, `visuals/`, `data/` and the run
-logs back, and remove scratch. Use `queue` for PBS and `partition` for SLURM;
-the other is ignored.
+Job scripts -- PBS and SLURM alike -- read their manifest line, load the
+environment, copy the simulation to `scratch_dir` when `use_tmpdir` is on (and
+link the campaign's `potentials/`, where MLIP models are staged), run LAMMPS
+with `-log lammps/run_<deck>.log`, copy `results/`, `visuals/`, `data/` and the
+run logs back, and remove scratch -- only if every file arrived whole. Use
+`queue` for PBS and `partition` for SLURM; the other is ignored.
+
+**Logs.** Submit from the simulation root (`qsub hpc/run.pbs`; the generated
+`submit_jobs.sh` changes there itself). Scheduler directives expand no shell
+variables -- PBS Pro takes `$PBS_O_WORKDIR/logs` literally -- so `log_dir` is a
+path relative to the simulation root (default `logs`) or an absolute one; a
+leading `$PBS_O_WORKDIR/` or `$SLURM_SUBMIT_DIR/` is dropped, any other variable
+is refused at generation. Those scheduler files keep only what the scheduler
+writes (e.g. walltime kills) and the copy-back report: everything the task
+prints goes to its simulation's own `lammps/job.log`, which the download rsync
+line brings home.
+
+**Copy-back safety.** Each output in scratch must exist in the work directory
+with the same size; a full or failing file system can let `cp` create a file it
+cannot fill and still exit 0. On a mismatch the scratch is not removed, the job
+exits 1, and the files that did not arrive are listed. Job-local scratch (PBS
+Pro `$TMPDIR`) is wiped when the job ends regardless, so set `rescue_dir` to a
+directory on another file system (e.g. `$EPHEMERAL`): the whole scratch is
+copied there, checked the same way, and only then removed. With `use_tmpdir`,
+LAMMPS is stopped `copy_back_margin_minutes` before the walltime (never earlier
+than half of it), so a walltime kill cannot skip the copy-back.
+
+**Site differences.** Clusters disagree on what a job header must carry, so
+nothing site-specific is in code:
+
+- `extra_directives` adds raw lines to every job and preflight header, prefixed
+  with `#PBS`/`#SBATCH` unless they already start with `#`: `--qos=standard`,
+  `--constraint=...`, `--exclusive`, `-l place=scatter`. Framework blocks can add
+  their own (e.g. a GPU QoS).
+- `memory_gb: 0` drops `--mem` / `mem=` for sites that allocate memory per core
+  and reject an explicit request.
+- `max_concurrent` throttles an array (`#SBATCH --array=1-N%M`, PBS Pro
+  `#PBS -W max_run_subjobs=M`). It is also a framework-block resource, e.g. for a
+  per-user GPU limit.
+- `mpi_command: srun` also exports `SRUN_CPUS_PER_TASK` from
+  `SLURM_CPUS_PER_TASK`, which `srun` stopped inheriting in Slurm 23.11.
+- `scratch_dir` names the site's node-local scratch (`$TMPDIR`, `$SLURM_TMPDIR`,
+  `/tmp`, ...); on sites without one set `use_tmpdir: false`.
+
+A SLURM cluster in the ARCHER2 style, for example:
+
+```yaml
+hpc:
+  scheduler_type: slurm
+  partition: standard
+  account: e123
+  num_cpus: 128
+  memory_gb: 0
+  mpi_command: srun --distribution=block:block --hint=nomultithread
+  use_tmpdir: false
+  extra_directives: ["--qos=standard"]
+  modules: [lammps]
+```
 
 With `preflight` (or `hpc generate --preflight`) you also get a check-only
 `preflight.sh` (run locally: `bash hpc/preflight.sh`) and a submit wrapper that
@@ -338,7 +396,7 @@ Settings of the AiiDA store, which is import-only: no simulation is submitted
 through AiiDA, finished runs are imported afterwards. The supported remote
 workflows are remote-manual (rsync out, `aiida import` on return) and
 hpc-direct (AiiDA runs in the HPC's own conda env, archive brought home) — see
-[aiida.md](aiida.md). None of these fields enters a run's parameter blocks.
+[aiida.md](../guides/aiida.md). None of these fields enters a run's parameter blocks.
 
 `aiida import`, `aiida postprocess` and `aiida dataset` read this block (and
 `integrity`) from `--settings-file` when given, else from the per-user
@@ -369,26 +427,7 @@ aiida:
   beside the old ones, never edits them.
 - `machine` — the machine label (Computer) a run tree was produced on; `null`
   lets the import fall back to each run's `hpc.hpc_host`, else `localhost`.
-- `enabled` and `lammps_code_label` are removed (AiiDA is import-only); an
-  old settings file naming them loads with one warning.
-
-Several fields that used to live here are gone: the settings that named a
-second CalcJob for postprocessing on the HPC (never built — postprocessing
-always runs locally), a provenance on/off switch (provenance is always
-written now), a results-import on/off switch (an AiiDA WorkChain step that
-ran unconditionally regardless of the switch), a mode enum consolidating
-three flags that already agreed with each other, and the whole SSH-transport
-block (host/workdir/user/port/key file) for the SSH-connected remote mode,
-which is removed (see [aiida.md](aiida.md) for the two supported remote
-workflows). See `docs/superpowers/specs/TO-DO/future-works.md`
-§15.3/§15.4/§15.6 for the closed triage of each.
-
-## Removed: database
-
-The `database` section is gone, with the central summary database, its REST
-API and the `db`/`api` command groups. The local AiiDA store (`aiida` above)
-is the only database. An old settings file with a `database:` block still
-loads: the block is ignored, with one warning.
+## Credentials in run trees
 
 Any mapping key named like a credential (`password`, `api_key`, `token`, ...),
 anywhere in a settings or config document, is blanked in the copy written into
@@ -397,7 +436,7 @@ every run tree (`provenance/settings.yaml` and the `settings` block of
 travel in archives and export bundles. This happens twice: once when the tree
 is written (`redact_secrets`), and again -- independently, and by the same
 rule -- the moment any settings/config document is staged into the AiiDA store
-(see [aiida.md](aiida.md#23-credentials-never-enter-the-store) for the precise
+(see [aiida.md](../guides/aiida.md#23-credentials-never-enter-the-store) for the precise
 guarantee), so a tree built before the first gate existed, or a hand-edited
 settings file with credentials still in it, cannot leak them either.
 
@@ -405,7 +444,7 @@ settings file with credentials still in it, cannot leak them either.
 
 Thresholds of the post-run integrity check (stage 3 of `postprocess read`). Every threshold is
 optional; `null` turns that rule off. The rules, statuses and quarantine are described in
-[integrity.md](integrity.md).
+[integrity.md](../guides/integrity.md).
 
 Defaults:
 
@@ -431,11 +470,11 @@ integrity:
 is in `[m * threshold, threshold)`. `postprocess read --integrity-settings <file>` replaces this
 block for one read; `--no-integrity` skips the check. Verdicts already in the AiiDA store keep
 the settings they were checked with until `aiida recheck LABEL` re-checks them
-([aiida.md](aiida.md#51-a-verdict-for-every-point-at-import)).
+([aiida.md](../guides/aiida.md#51-a-verdict-for-every-point-at-import)).
 
 ## Related docs
 
-- [configuration.md](configuration.md)
+- [configuration.md](../guides/configuration.md)
 - [commands.md](commands.md)
-- [aiida.md](aiida.md)
-- [integrity.md](integrity.md)
+- [aiida.md](../guides/aiida.md)
+- [integrity.md](../guides/integrity.md)

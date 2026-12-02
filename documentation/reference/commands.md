@@ -44,7 +44,7 @@ grid-scanned laterally over one surface unit cell, producing a per-cell normaliz
 energy map instead of a sliding run.
 
 Requires `[2D] layers = [2]` and a `[pes]` section. Same options as `run afm`. See
-[pes_scan.md](pes_scan.md).
+[pes_scan.md](../simulations/pes_scan.md).
 
 ### run pes-tip
 
@@ -57,7 +57,7 @@ substrate stack, places the rigid tip at a fixed contact gap, then grid-scans it
 laterally, recording energy and the lateral force on the tip.
 
 Requires a `[pes]` section. Omitting `[sub]` selects the freestanding builder. Same
-options as `run afm`. See [pes_scan.md](pes_scan.md).
+options as `run afm`. See [pes_scan.md](../simulations/pes_scan.md).
 
 ### run indent
 
@@ -75,7 +75,7 @@ curve, with a fresh recorded velocity seed per `(material, layer)`. Requires an
 `[indent]` section; loads come from `[general] force`. Same options as `run afm`.
 
 Replaces the former separate `run poke` (hold-only) and `run adhesion`
-(retract-only) commands. See [indent.md](indent.md).
+(retract-only) commands. See [indent.md](../simulations/indent.md).
 
 ### run quench
 
@@ -96,7 +96,7 @@ Options: those of `run afm`, plus
 
 An AFM-family `run` whose amorphous block is missing exits 1 before writing
 anything and prints the `run quench --for` line to use. See
-[examples.md](examples.md) §11.
+[tutorial.md](../start/tutorial.md) §11.
 
 ## quench
 
@@ -126,7 +126,7 @@ its key, box, atom count and conditions (`unkeyed (…)` when its sidecar cannot
 FrictionSim2D gui [--check] [--verbose]
 ```
 
-Launch the desktop simulation builder ([gui.md](gui.md)).
+Launch the desktop simulation builder ([gui.md](../guides/gui.md)).
 
 - `--check` — diagnose the GUI environment and exit without launching
 - `--verbose` — show all log output and library warnings in the terminal (also
@@ -185,7 +185,7 @@ Options:
 
 MLIP runs are split into per-framework GPU job scripts using `hpc.gpu` and
 `hpc.frameworks` from the settings file; point `--settings-file` at another
-cluster's `settings.yaml` to retarget ([mlip.md](mlip.md) §8).
+cluster's `settings.yaml` to retarget ([mlip.md](../simulations/mlip.md) §8).
 
 ### hpc enrich-provenance
 
@@ -200,75 +200,15 @@ Options:
   beneath it
 
 Folds a finished run's LAMMPS log into its `provenance.json`: the AFM settle
-loop's `# RAMP_STATUS converged=... r=... iterations=...` and
-`# UNLOADED_REF layer=... z=...` lines become the record's
+loop's `RAMP_STATUS` and `UNLOADED_REF` lines become the record's
 `ramp_converged`/`ramp_r`/`ramp_iterations` and `unloaded_reference_z` fields,
-plus `lammps_version`. Without this step a tip that never settled leaves no
-trace anywhere you would look.
+plus `lammps_version`. Prints one line per run (`enriched`, `unchanged`,
+`skipped`) and a tally. `SIM_DIR` is the directory holding `provenance.json`;
+`LOG_PATH` defaults to `SIM_DIR/lammps/run_system.log`, else the sole `run*.log`.
+Passing `-r` with a `LOG_PATH` is a usage error. It always exits 0 on missing data.
 
-**The recursive sweep is the expected workflow today.** Simulations are built
-on the workstation, transferred to the cluster, and run there; `FrictionSim2D`
-itself is *not* installed on the cluster, so the guarded call the generated job
-scripts carry never fires. The merge therefore happens here, after the results
-come back:
-
-```bash
-# 1. results back from the cluster (the submit helper's own download line --
-#    it includes run*.log, which is where RAMP_STATUS lives)
-rsync -avzhP --include="*/" --include="results/***" --include="visuals/***" \
-      --include="run*.log" --exclude="*" HPC_HOST:HPC_HOME/simulation_20260908_101500 ./
-
-# 2. one sweep over the whole tree
-FrictionSim2D hpc enrich-provenance -r ./simulation_20260908_101500
-```
-
-That prints one line per run directory and a closing tally:
-
-```
-enriched afm/h_MoS2/L1: from run_system.log
-enriched afm/h_MoS2/L2: from run_slide.log
-skipped afm/t_CoTe2/L1: no run log in .../lammps
-2 enriched, 0 unchanged, 1 skipped.
-```
-
-A run whose only log is a slide log still reports `enriched`: every LAMMPS run
-opens with a `LAMMPS (<version>)` banner, so the record gains a
-`lammps_version` even when no settle-loop line is present. It gains nothing
-else — the merge only writes fields the log actually supplied, so a slide log
-can never invent, or overwrite, a settle result. `unchanged` is what a repeat
-pass over an already-swept tree reports.
-
-Run directories are found with the same discovery helper `hpc generate` uses,
-but the sweep is deliberately broader: `hpc generate` filters by the script
-names configured in `settings.yaml`, while the sweep accepts any directory with
-a `lammps/` holding an `.in` file. That is the right breadth after a run —
-directories the generator would have filtered out simply report `skipped`, at
-no cost. Re-running the sweep is safe: it re-reads the same logs and writes the
-same values.
-
-**Single-run mode.** `SIM_DIR` is the directory holding `provenance.json` (the
-parent of `lammps/`). `LOG_PATH` is optional — omitted, it defaults to
-`SIM_DIR/lammps/run_system.log`, falling back to the sole `run*.log` when that
-name is absent. Several logs with none named `run_system.log` are reported and
-skipped rather than guessed at. Pointing it at a slide log is harmless: it can
-only re-record `lammps_version`, never touch the settle fields. (If the two
-phases ran against different LAMMPS builds, the last log passed wins that one
-field; both phases belong to the same run, so this is accepted rather than
-worked around.)
-
-The job scripts name each log after its input script (`run_system.log`,
-`run_slide.log`, and one per split for per-load/per-angle slide scripts), so
-the system phase's log is never overwritten by a later phase.
-
-It always exits 0 on missing data — a missing log, a missing or unreadable
-record, a log with no settle-loop lines, and a tree with no runs in it are all
-reported and ignored. A completed simulation is never reported as failed over
-a provenance nicety. (Passing `-r` together with a `LOG_PATH` is a usage error,
-since one log cannot describe a whole tree.)
-
-If `FrictionSim2D` is later installed in a conda env on the cluster, the job
-scripts' own call starts working by itself and this step becomes optional; the
-templates already carry it, guarded by `command -v`.
+The workflow, and what each output line means, is in
+[hpc.md](../guides/hpc.md#folding-run-logs-into-provenance).
 
 ## aiida
 
@@ -277,7 +217,7 @@ templates already carry it, guarded by `command -v`.
 The store is import-only: `run` generates, the scheduler runs, and `aiida
 import` registers the finished tree (one CalcJob per deck, an integrity
 verdict per point, the set's rulings). Nothing submits through AiiDA.
-See [aiida.md](aiida.md) for the node model.
+See [aiida.md](../guides/aiida.md) for the node model.
 
 Commands that read settings (`import`, `recheck`, `postprocess`, `dataset`) take
 `--settings-file PATH` to read that file instead of
@@ -324,7 +264,7 @@ Options:
 Ingest a `simulation_XXXXXXXX` directory as a new (or updated) simulation set.
 Idempotent, deck by deck: re-importing skips every unchanged deck and imports a
 changed deck as a new CalcJob that supersedes the old one (with its points,
-verdicts and summaries). See [aiida.md](aiida.md#43-re-import-and-supersession).
+verdicts and summaries). See [aiida.md](../guides/aiida.md#43-re-import-and-supersession).
 
 ```bash
 FrictionSim2D aiida import SIMULATION_FOLDER [OPTIONS]
@@ -366,24 +306,13 @@ FrictionSim2D aiida rule LABEL [--rulings PATH] [--withdraw-pending PATH] [--pro
   `DIR/integrity_rulings.yaml`) from the set's ruling ledger. The file need
   not exist; use it when the file is gone for good.
 
-Every pass reads the set's own file, the `--rulings` file, and every other
-file the set's ruling ledger already holds that still exists. The own file's
-ruling wins; else the one whose decision was most recently added or changed
-(a note edit does not count). An empty file changes nothing; `[]` withdraws
-every ruling of it. A file that is gone keeps its rulings: they still count and are listed as pending (see aiida.md
-§5.3).
-
-Idempotent. Prints
-`rulings for set '<label>' (<path>): applied N, replaced N, skipped N, withdrawn N`,
-then every live override of the set (`override <point>: <original> -> <new> (<note>)`),
-`withdrawn: <point>`, `unmatched: <point>` (no point of the set) and
-`not quarantined: <point>` (needs `override: true` and a note),
-`ruling changed: <point> <old> -> <new> (<file>, <why>)` (every change of the
-decision in force), `conflict <point>: ...` (files that disagree, naming the
-ruling in force and why), `ruling pending: <file> missing: <point>; ...`,
-`ruling archived: ...` (rulings from an archive, never read from disk),
-`ruling retracted by its file: ...` and `pending ruling withdrawn: ...`
-lines, and warnings.
+Idempotent. Every pass also reads every other rulings file the set's ruling ledger
+holds; the set's own file wins, else the most recently changed decision. The report
+counts `applied`, `replaced`, `skipped` and `withdrawn`, and lists every live
+override, conflict and pending ruling. Which files are read, which ruling is in
+force, and every report line are in
+[aiida.md §5.3](../guides/aiida.md#53-expert-overrides-of-any-verdict); the rulings file
+format is in [integrity.md](../guides/integrity.md#quarantine-and-rulings).
 
 ### aiida recheck
 
@@ -398,18 +327,11 @@ FrictionSim2D aiida recheck LABEL [--settings-file PATH] [--integrity KEY=VALUE]
 `--integrity KEY=VALUE` (repeatable) overrides single thresholds of the settings, as for
 `aiida import`; an override that changes a threshold re-checks the points like an edit does.
 
-- Re-checks every live point whose live verdict was checked with another
-  `integrity.version`, or with other integrity settings (any threshold edited
-  without a version bump counts).
-- The old verdict is superseded with its ruled and withdrawn verdicts, as when
-  a later import changes a point's context. Then the set's own rulings file is
-  applied again, so its rulings land on the new verdicts. A ruling from
-  another file is re-applied from the set's ruling ledger too, even if that
-  file is missing (it is then listed as pending; see aiida.md §5.3).
-- Prints `set '<label>': N point(s) checked under integrity thresholds v<version>`,
-  the new verdict counts, `re-checked <point>: <old> -> <new>` for every point
-  whose status changed, failures, warnings and the rulings report.
-- A second run checks nothing. Exits 1 if any check failed.
+Re-checks every live point whose verdict was checked under another
+`integrity.version` or other thresholds, supersedes the old verdict, and re-applies the
+set's rulings to the new one. Prints the new verdict counts and
+`re-checked <point>: <old> -> <new>` per changed status; a second run checks nothing.
+Exits 1 if any check failed. See [aiida.md §5.1](../guides/aiida.md#51-a-verdict-for-every-point-at-import).
 
 ### aiida postprocess
 
@@ -548,7 +470,7 @@ FrictionSim2D aiida delete SET_LABEL [--profile TEXT] [--yes]
   cascade into such a CalcJob (warning `Keeping CalcJob <pk> of '<label>' ...`).
 - Another set that held a deleted deck only as a superseded copy is left with
   no live copy; the delete warns and says to re-import the tree under that
-  label. See [aiida.md](aiida.md#10-deleting).
+  label. See [aiida.md](../guides/aiida.md#10-deleting).
 
 ### aiida clear
 
@@ -579,7 +501,7 @@ The AiiDA User email is kept for attribution. Dataset Groups are not included; t
 export separately (`frictionsim2d.aiida.export.export_dataset`, Python only). The stored analysis
 results of every dataset built from the set are included (Groups
 `friction2d/analyses/<dataset>`, with the dataset table `Dict`s they read). See
-[aiida.md](aiida.md#9-archives).
+[aiida.md](../guides/aiida.md#9-archives).
 
 ### aiida import-archive
 
@@ -595,7 +517,7 @@ FrictionSim2D aiida import-archive ARCHIVE_PATH [--profile TEXT]
 
 Analyses of an AiiDA dataset, stored in the profile and reused on identical params. The
 catalogue, parameters and the integrity-pass rule:
-[postprocessing.md](postprocessing.md#analyses).
+[postprocessing.md](../guides/postprocessing.md#analyses).
 
 ### analyse list
 
@@ -641,23 +563,28 @@ Writes the stored result's CSV to `OUT`; `--param` as for `analyse show`.
 Walk a simulation root and export its runs:
 
 ```bash
-FrictionSim2D postprocess read RESULTS_DIR [--export] [--skip-fraction FLOAT]
+FrictionSim2D postprocess read RESULTS_DIR [--export] [--skip-fraction FLOAT] [--complete-only]
                                 [--integrity-settings FILE] [--no-integrity]
 ```
+
+`RESULTS_DIR` is a simulation root, the directory holding `afm/`, `sheetonsheet/`,
+`indent/`, `pes_tip/`, `pes_sheet/`.
 
 Options:
 
 - `--export` — write `outputs/output_full_<size>.json` (schema 3) **and**
-  `outputs/summary_<size>.csv`
+  `outputs/summary_<size>.csv`, echoing each path
 - `--complete-only` — export only load points whose status is `complete`
-  (the pre-schema-3 behaviour)
+  (the pre-schema-3 behaviour); `metadata.status_counts` still counts every point
 - `--skip-fraction FLOAT` (default `0.2`) — transient fraction dropped before the
   summary statistics
 - `--integrity-settings FILE` — YAML with an `integrity:` mapping that replaces the
   thresholds of the user settings for this read
-- `--no-integrity` — skip the integrity check ([integrity.md](integrity.md))
+- `--no-integrity` — skip the integrity check ([integrity.md](../guides/integrity.md))
 
-See [postprocessing.md](postprocessing.md) for both schemas.
+The completeness reports (`incomplete_files_<size>.txt`, `incomplete_materials_<size>.txt`)
+are written either way. Both export schemas are in [output-schema.md](output-schema.md);
+what reads them is in [postprocessing.md](../guides/postprocessing.md).
 
 ### postprocess plot
 
@@ -677,9 +604,12 @@ Options:
 - `--init PATH` — write a valid starter plot document and exit
 - `--data-dir DIR` — with `--init`, a dataset directory to reference (repeatable)
 
+Every file written is echoed, and the count is reported at the end.
+
 `PLOT_CONFIG` must define `data_dirs`, `labels`, and `plots`; unknown keys are errors.
-See [postprocessing.md](postprocessing.md) for the full schema, [examples.md](examples.md),
-and the reference config at [publication/plots_publication.json](publication/plots_publication.json).
+See [plot-schema.md](plot-schema.md) for the full schema, [postprocessing.md](../guides/postprocessing.md#plot-documents)
+for how to write one, [tutorial.md](../start/tutorial.md),
+and the reference config at [publication/plots_publication.json](../publication/plots_publication.json).
 
 ### postprocess pes-scan
 
@@ -696,7 +626,7 @@ Options:
 - `--kind [sheet|tip|both]` (default: `both`)
 
 Scans `RUN_ROOT` for `pes_sheet/` and `pes_tip/` results and writes one row per
-material, merge key `material`. See [pes_scan.md](pes_scan.md).
+material, merge key `material`. See [pes_scan.md](../simulations/pes_scan.md).
 
 ### postprocess indent
 
@@ -721,7 +651,10 @@ Produces both descriptor sets from the one hold-and-retract run:
 - `indent/<material>_l<layer>.csv` — the tidied per-condition retract curves
 - `indent_manifest.csv` — `material, layer, load, seed, hold_steps, z_step, n_steps, wall_time`
 
-See [indent.md](indent.md).
+The per-load penetration JSON is the v2 export document restricted to one load, plus
+`metadata.indent_load_nN` and `metadata.indent_base_seed`.
+
+See [indent.md](../simulations/indent.md).
 
 ## compare
 
@@ -759,7 +692,7 @@ Downloads every file the pack's manifest lists into
 `$XDG_DATA_HOME/FrictionSim2D/materials-pack`, checking each sha256 before the
 pack replaces what is installed; a failed fetch changes nothing. Material
 lookups then find its blocks after the packaged ones (lookup order:
-[configuration.md](configuration.md)).
+[configuration.md](../guides/configuration.md)).
 
 ### fetch model
 
@@ -775,13 +708,7 @@ FrictionSim2D fetch model qwen3.5-4b --remove     # uninstall, delete the bundle
 To install or remove, a local Ollama that does not answer is started first, as
 the Assistant pane does, and stopped again when the command ends. The plain
 listing never starts Ollama: with it down, nothing shows as installed. See
-[assistant.md](assistant.md).
-
-## db and api (removed)
-
-The `db` and `api` command groups, the central PostgreSQL database and the REST
-API were removed. Share results as AiiDA archives instead (`FrictionSim2D aiida
-import`, see [aiida.md](aiida.md)).
+[assistant.md](../guides/assistant.md).
 
 ## Practical notes
 
@@ -791,6 +718,6 @@ import`, see [aiida.md](aiida.md)).
 
 ## Related docs
 
-- [configuration.md](configuration.md)
-- [examples.md](examples.md)
-- [aiida.md](aiida.md)
+- [configuration.md](../guides/configuration.md)
+- [tutorial.md](../start/tutorial.md)
+- [aiida.md](../guides/aiida.md)

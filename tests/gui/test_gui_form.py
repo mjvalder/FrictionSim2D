@@ -77,7 +77,7 @@ class TestLoopabilityHints:
     def test_a_scalar_field_gets_no_hint(self, form):
         """Bubbling every single-value field with a negative is noise; a list
         that is actually present is already reported by validation."""
-        bubble = form.sections['tip']._bubbles.get('r')
+        bubble = form.sections['tip']._bubbles.get('dspring')
         assert bubble is not None
         assert 'list' not in bubble.toolTip()
 

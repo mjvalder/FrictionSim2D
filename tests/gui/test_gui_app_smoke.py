@@ -230,10 +230,10 @@ class TestMainWindow:
         assert '1 config → 2 builds → 10 jobs' in window.counts.text()
 
     def test_an_unsupported_list_is_explained(self, window):
-        """Tip radius is not part of the output directory name, so sweeping it
-        would make every run overwrite the last. The editor keeps the list so
+        """The tip damper is not part of the output directory name, so sweeping
+        it would make every run overwrite the last. The editor keeps the list so
         validation can say that, rather than reporting 'not a number'."""
-        window.form.sections['tip'].editors['r'].set_value([10, 20])
+        window.form.sections['tip'].editors['dspring'].set_value([1e-6, 2e-6])
         window._validate()
         assert 'overwrite each other' in window.issues.toPlainText()
 

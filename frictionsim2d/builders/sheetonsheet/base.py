@@ -24,7 +24,7 @@ from ...core.config import SheetOnSheetSimulationConfig
 from ...core.mlip import validate_mlip_cell
 from ...potentials.manager import PotentialManager
 from ...potentials.utils import POTENTIALS_WITH_INTERNAL_LJ
-from ..utils.lammps_data import atomic2molecular
+from ..utils.lammps_data import atomic2molecular, write_mirror_bonds
 from ..utils.z_vacuum import (SHEET_VIRTUAL_ATOM_HEIGHT, VIRTUAL_ATOM_ROOM, ZBox,
                               data_atom_z_range)
 from ...core.utils.tokens import format_numeric_token
@@ -718,6 +718,15 @@ class SheetOnSheetSimulation(SimulationBase):
 
         if atom_style == 'molecular':
             atomic2molecular(self.structure_paths['sheet'])
+        if constraint_mode == 'atom_bonds':
+            # One harmonic bond per top-layer atom, to its mirror atom in the
+            # layer below, written into the data file (sheetonsheet/slide.lmp
+            # reads them with it). Bonding by distance also caught diagonal
+            # pairs in buckled and multi-atom-thick sheets.
+            write_mirror_bonds(
+                self.structure_paths['sheet'],
+                lower_types=[int(t) for t in self.groups[f'layer_{n_layers - 1}'].split()],
+                upper_types=[int(t) for t in self.groups[f'layer_{n_layers}'].split()])
 
         has_internal_lj = not self.pm.is_sheet_lj(pot_type)
         interlayer_ctx = interlayer_template_context(
@@ -756,8 +765,6 @@ class SheetOnSheetSimulation(SimulationBase):
             'bond_spring_ev': (
                 (self.config.general.bond_spring or 80.0) / NM_TO_EV_A2
             ),
-            'bond_min': self.lat_c - 0.15,
-            'bond_max': self.lat_c + 0.15,
             'driving_spring_ev': (
                 (self.config.general.driving_spring or 50.0) / NM_TO_EV_A2
             ),
@@ -787,7 +794,7 @@ class SheetOnSheetSimulation(SimulationBase):
             'pot_type': pot_type,
             # `mlip_sheet` suppresses `comm_style tiled` / `balance rcb`, which
             # make pair_deepmd derive a bogus ghost count and try to allocate
-            # hundreds of GB (F2 in documentation/mlip.md §12). Costs nothing:
+            # hundreds of GB (measured 2026-08-11). Costs nothing:
             # both frameworks run one MPI rank per GPU, and tiled/RCB only pay
             # off when spreading irregular work over many ranks.
             # `mlip_deck_directives`: extra deck lines the MLIP style demands

@@ -347,7 +347,7 @@ class OllamaServer:  # pylint: disable=too-many-instance-attributes
         binary = ollama_binary(self._which, self._home)
         if binary == 'ollama' and not self._which('ollama'):
             return ('Ollama is not installed: no ollama on PATH or in '
-                    '~/.local/ollama/bin (see documentation/assistant.md).')
+                    '~/.local/ollama/bin (see documentation/guides/assistant.md).')
         nice = self._which('nice')
         cmd = ([nice, '-n', '10'] if nice else []) + [binary, 'serve']
         extra = {'preexec_fn': _die_with_parent} if sys.platform.startswith('linux') else {}

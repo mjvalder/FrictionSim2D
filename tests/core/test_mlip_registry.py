@@ -85,7 +85,7 @@ def test_registry_capability_flags():
     # Device (Kokkos CUDA) is the explicit default; the host backend is opt-in.
     # The CUDA wrong-energy bug (`mace_types` overflow) is fixed by
     # scripts/hpc/symmetrix-mace_types-overflow.patch, which the build script
-    # insists on (documentation/mlip.md).
+    # insists on (documentation/simulations/mlip.md).
     assert mace.launcher.lmp_flags == (
         "-k on g 1 t ${OMP_NUM_THREADS:-1} -sf kk -pk kokkos newton on neigh half")
     assert " g 1 " in mace.launcher.lmp_flags

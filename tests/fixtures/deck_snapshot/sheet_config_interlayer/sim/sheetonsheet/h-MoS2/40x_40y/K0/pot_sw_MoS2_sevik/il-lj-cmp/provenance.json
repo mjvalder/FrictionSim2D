@@ -23,7 +23,7 @@
   "damp_ev": null,
   "git_commit": "<GITHASH>",
   "git_dirty": <GITDIRTY>,
-  "config_hash": "d41532c0a3a968df5058e6918fc519e3d2909422eea94ff5a6a3d75ba816149a",
+  "config_hash": "49629e5b7e236a6e3a0a7bdd36b855c0a0f3cb6a847bca8c6f8716a688129af6",
   "lammps_version": null,
   "layer_type_map": {
     "layer_1": [

@@ -20,15 +20,13 @@ import numpy as np
 import pandas as pd
 
 from .plot_config import TableSource
+from .plot_integrity_panel import draw_integrity_panel
 from .plot_mixin_base import PlotDataError, PlotterMixinBase
 from .plot_style import GEM24_COLORS
 from .run_status import completion_status
 from .snapshot_geometry import parse_type_groups, radial_profile
 
 logger = logging.getLogger(__name__)
-
-_STATUS_TEXT = {"halted": "halted (T guard)", "truncated": "truncated", "no_output": "crashed",
-                "not_reached": "not reached", "unreadable": "unreadable"}
 
 
 def _as_source(source: Any) -> TableSource:
@@ -95,7 +93,7 @@ def load_table(source: Any, required: Sequence[str] = ()) -> pd.DataFrame:
 
 
 class _DatasetRunFiles:
-    """The settings groups and snapshots of one AFM run, read from a stored dataset through
+    """The settings groups and snapshots of one run, read from a stored dataset through
     :class:`~frictionsim2d.analysis.source.RunSource`: the points of ``material`` at
     ``layer`` layers, every verdict (a failed load is what an integrity
     panel shows), one run only. ``material`` matches the stack as stored
@@ -140,23 +138,43 @@ class _DatasetRunFiles:
         text = self.source.settings_text(next(self.rows.itertuples()))
         return parse_type_groups(text)
 
+    @property
+    def family(self) -> str:
+        """The run's family (``afm``, ``sheetonsheet``, ...)."""
+        return self.source.family
+
+    @property
+    def load_kind(self) -> str:
+        """``pressure`` when the run's points are pressure loads, else ``force``."""
+        kinds = set(self.rows['load_kind'].dropna()) if 'load_kind' in self.rows else set()
+        return 'pressure' if kinds == {'pressure'} else 'force'
+
+    def loads(self) -> list:
+        """The run's loads, ascending."""
+        return sorted({float(v) for v in self.rows['load']})
+
+    def angles(self) -> list:
+        """The run's angles, ascending (0 when the rows carry none)."""
+        if 'angle' not in self.rows:
+            return [0.0]
+        return sorted({float(v) for v in self.rows['angle']})
+
     def statuses(self, kind: str = 'completion') -> dict:
-        """``{load: status}`` of the points at 0 degrees: the run's completion
+        """``{(load, angle): status}`` of the run's points: the run's completion
         status (a failed-integrity run finished) or, for ``kind='verdict'``,
         the stored integrity verdict."""
         rows = self.rows
-        if 'angle' in rows:
-            rows = rows[rows['angle'].astype(float) == 0.0]
+        angles = rows['angle'].astype(float) if 'angle' in rows else [0.0] * len(rows)
         pick = str if kind == 'verdict' else (lambda v: str(completion_status(v)))
-        return {float(load): pick(status) for load, status
-                in zip(rows['load'].astype(float), rows['verdict_status'])}
+        return {(float(load), float(angle)): pick(status) for load, angle, status
+                in zip(rows['load'].astype(float), angles, rows['verdict_status'])}
 
-    def snapshot(self, load: float, kind: str) -> Path | None:
-        """The stored snapshot of the point at ``load`` (0 degrees for a
+    def snapshot(self, load: float, kind: str, angle: float = 0.0) -> Path | None:
+        """The stored snapshot of the point at ``load`` (and ``angle``, for a
         ``final`` one), or None."""
         rows = self.rows[np.isclose(self.rows['load'].astype(float), float(load))]
         if kind == 'final' and 'angle' in rows:
-            rows = rows[rows['angle'].astype(float) == 0.0]
+            rows = rows[np.isclose(rows['angle'].astype(float), float(angle))]
         if rows.empty:
             return None
         return self.source.snapshot(next(rows.itertuples()), kind)
@@ -333,123 +351,19 @@ class PlotTablesMixin(PlotterMixinBase):  # pylint: disable=too-few-public-metho
         self._save_plot(fig, plot_config.get('filename'))
 
     def _generate_integrity_panel(self, plot_config: dict) -> None:
-        """End-of-slide integrity panel of one material and layer, a column per load.
+        """End-of-slide integrity panel of one material and stack.
 
-        Rows: side view (x-z; grey tip, blue lower, orange upper layer), top
-        view of each layer (wrapped into the box), sheet temperature over the
-        slide and, for bilayers, the interlayer gap (upper minus lower layer COM
-        z) on one y scale across loads. Snapshots and groups are the stored ones
-        of ``material`` at ``layer`` in ``dataset``, failed points included; run
-        ids are ``<material>/l<layer>/f<F>/a0``. Drawn in plain matplotlib at
-        its own size and dpi, not the shared figure settings.
+        A column per load (or, with ``columns: angle``, per angle) and one figure
+        per value of the other; rows as ``rows`` lists them, or without ``rows``
+        the legacy AFM layout (side view: grey tip, blue lower, orange upper
+        layer; a top view per layer; sheet T; for bilayers the interlayer gap on
+        one y scale across loads). Snapshots and groups are the stored ones of
+        ``material`` at ``layer`` in ``dataset``, failed points included; run
+        ids are ``<material>/l<layer>/<f|p><load>/a<angle>``. Drawn in plain
+        matplotlib at its own size and dpi, not the shared figure settings
+        (:mod:`.plot_integrity_panel`).
         """
         self._require_all(plot_config, 'material', 'traces_file', 'filename')
         layer = int(plot_config.get('layer') or 2)
         with self._run_files(plot_config, layer) as run:
-            self._draw_integrity_panel(plot_config, run, layer)
-
-    def _draw_integrity_panel(self, plot_config: dict, run: Any, layer: int) -> None:
-        """:meth:`_generate_integrity_panel` over an open :class:`_DatasetRunFiles`."""
-        import matplotlib.pyplot as plt  # noqa: PLC0415  # pylint: disable=import-outside-toplevel
-
-        from .integrity import read_snapshot  # noqa: PLC0415  # pylint: disable=import-outside-toplevel
-
-        material = self._required(plot_config, 'material')
-        loads = plot_config.get('loads', [2, 5, 10, 20, 30, 50, 70, 85, 100])
-        prefix = f"{material}/l{layer}/"
-
-        status = {}
-        if plot_config.get('status_file'):
-            st = self._table(plot_config['status_file'], ['run_id', 'force', 'status'])
-            st = st[st['run_id'].str.startswith(prefix)]
-            status = dict(zip(st['force'].astype(float), st['status']))
-        else:                              # the stored verdicts say which failed
-            status = run.statuses(plot_config.get('title_status') or 'completion')
-        ex = self._table(self._required(plot_config, 'traces_file'),
-                         ['run_id', 'step', 'temp_sheet_3d'])
-        ex = ex[ex['run_id'].str.startswith(prefix)].sort_values(["run_id", "step"])
-        temps = {r: g["temp_sheet_3d"].to_numpy() for r, g in ex.groupby("run_id")}
-        gaps = {}
-        if layer == 2:
-            ex = ex.assign(gap=ex["comz_L2"] - ex["comz_L1"])
-            gaps = {r: g["gap"].to_numpy() for r, g in ex.groupby("run_id")}
-
-        grp = {n: v for n, v in run.groups().items()
-               if n in ("layer_1", "layer_2", "tip_all")}
-        layers = [n for n in ("layer_2", "layer_1") if n in grp]   # upper first
-        rows = ["side"] + layers + ["T"] + (["gap"] if layer == 2 else [])
-        ratios = {'side': 1.6, 'layer_2': 2.3, 'layer_1': 2.3, 'T': 0.9, 'gap': 0.9}
-        fig, ax = plt.subplots(len(rows), len(loads),
-                               figsize=(2.5 * len(loads), 0.4 + sum(ratios[r] for r in rows)),
-                               gridspec_kw={'height_ratios': [ratios[r] for r in rows]},
-                               squeeze=False)
-        colour = {'layer_1': "tab:blue", 'layer_2': "tab:orange"}
-        for j, force in enumerate(loads):
-            col = {r: ax[i, j] for i, r in enumerate(rows)}
-            st = status.get(float(force), "complete" if not status else "not_reached")
-            col["side"].set_title(
-                f"{force:g} nN" + ("" if st == "complete" else f"\n{_STATUS_TEXT.get(st, st)}"),
-                fontsize=10, color="k" if st == "complete" else "firebrick")
-            snap = run.snapshot(force, 'final')
-            if snap is not None:
-                typ, xyz, box = read_snapshot(snap)
-                sheet = np.isin(typ, list(set().union(*(grp[n] for n in layers))))
-                tip = np.isin(typ, list(grp.get("tip_all", ())))
-                side = col["side"]
-                side.scatter(xyz[tip, 0], xyz[tip, 2], s=0.3, c="0.75", lw=0, rasterized=True)
-                for n in layers:
-                    m = np.isin(typ, list(grp[n]))
-                    side.scatter(xyz[m, 0], xyz[m, 2], s=0.5, c=colour[n], lw=0, rasterized=True)
-                    t = col[n]
-                    lx, ly = box["x"][1] - box["x"][0], box["y"][1] - box["y"][0]
-                    t.scatter((xyz[m, 0] - box["x"][0]) % lx, (xyz[m, 1] - box["y"][0]) % ly,
-                              s=1.2, c=colour[n], lw=0, rasterized=True)
-                    t.set_xlim(0, lx)
-                    t.set_ylim(0, ly)
-                    t.set_aspect("equal")
-                    t.tick_params(labelsize=6)
-                zc = np.median(xyz[sheet, 2])
-                side.set_ylim(zc - 25, zc + 40)
-                side.tick_params(labelsize=7)
-            else:
-                for r in ["side"] + layers:
-                    col[r].text(0.5, 0.5, "no snapshot", ha="center", va="center",
-                                transform=col[r].transAxes)
-                    col[r].set_axis_off()
-            rid = f"{prefix}f{force:g}/a0"
-            if rid in temps:
-                col["T"].plot(temps[rid], lw=0.7, c="k")
-            col["T"].axhline(300, c="0.6", lw=0.5, ls="--")
-            col["T"].set_ylim(270, 400)
-            col["T"].tick_params(labelsize=7)
-            if layer == 2:
-                if rid in gaps:
-                    col["gap"].plot(gaps[rid], lw=0.7, c="k")
-                col["gap"].tick_params(labelsize=7)
-            if j == 0:
-                col["side"].set_ylabel("side: z (Å)", fontsize=8)
-                for n in layers:
-                    col[n].set_ylabel(
-                        ("top view, upper layer" if n == "layer_2" else "top view, lower layer")
-                        + "\ny (Å)" if layer == 2 else "top view\ny (Å)", fontsize=8)
-                col["T"].set_ylabel("sheet T (K)", fontsize=8)
-                if layer == 2:
-                    col["gap"].set_ylabel("gap (Å)", fontsize=8)
-        if layer == 2:   # one gap scale per material, so a rise compares across loads
-            lim = [ax[-1, j].get_ylim() for j in range(len(loads)) if ax[-1, j].lines]
-            if lim:
-                lo, hi = min(v[0] for v in lim), max(v[1] for v in lim)
-                for j in range(len(loads)):
-                    ax[-1, j].set_ylim(lo, hi)
-        kind = "bilayer" if layer == 2 else "monolayer"
-        fig.suptitle(plot_config.get(
-            'title',
-            f"{material} {kind} (L{layer}): end of slide; "
-            "grey tip, blue lower, orange upper layer"),
-            fontsize=12)
-        fig.tight_layout(rect=(0, 0, 1, 0.97))
-        output_path = self.output_dir / self._required(plot_config, 'filename')
-        fig.savefig(output_path, dpi=plot_config.get('dpi', 100))
-        plt.close(fig)
-        self.written.append(output_path)
-        logger.info("Generated plot: %s", output_path)
+            draw_integrity_panel(self, plot_config, run, layer)

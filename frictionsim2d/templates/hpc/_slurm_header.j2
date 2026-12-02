@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-task={{ cpus_per_task }}
 #SBATCH --time={{ walltime }}
 {% if array_size > 1 %}
-#SBATCH --array=1-{{ array_size }}
+#SBATCH --array=1-{{ array_size }}{{ ('%' ~ max_concurrent) if max_concurrent else '' }}
 #SBATCH --output={{ directive_log_dir }}/{{ job_name }}_%a_out.txt
 #SBATCH --error={{ directive_log_dir }}/{{ job_name }}_%a_err.txt
 {% else %}
@@ -24,3 +24,6 @@
 {% if gres %}
 #SBATCH --gres={{ gres }}
 {% endif %}
+{% for d in extra_directives|default([]) %}
+{{ d if d.startswith('#') else '#SBATCH ' ~ d }}
+{% endfor %}

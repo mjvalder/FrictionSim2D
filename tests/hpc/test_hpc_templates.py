@@ -17,6 +17,7 @@ run over both. The one real difference is that SLURM does not expand shell
 variables in `#SBATCH` directives, which is pinned separately.
 """
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -176,6 +177,7 @@ done
 echo "LAMMPS (2 Aug 2023)" >"$log"
 sim=$(dirname "$(dirname "$deck")")
 echo done >"$sim/results/$(basename "$deck" .in).txt"
+[ -n "$LMP_SLEEP" ] && sleep "$LMP_SLEEP"
 case "$deck" in *"${FAIL_ON:-never}"*) exit 1 ;; esac
 exit 0
 '''
@@ -206,8 +208,33 @@ def _job_tree(base: Path, sim_rel: str = _SIM_REL) -> Path:
     return workdir
 
 
+#: A `cp` that reports success but leaves every file it copies into the work
+#: directory's results/ empty -- what a full file system did to a whole campaign
+#: (the files were created, their contents never written, and cp exited 0).
+_EMPTYING_CP = r'''#!/bin/bash
+/bin/cp "$@"; rc=$?
+dest="${@: -1}"
+case "$dest" in
+    */submit_root/*/results/) for f in "$dest"*; do [ -f "$f" ] && : > "$f"; done ;;
+esac
+exit $rc
+'''
+
+
+#: A `cp` that fails (exit 1, nothing written) when copying into the work
+#: directory's results/, and copies everything else normally.
+_FAILING_CP = r'''#!/bin/bash
+case "${@: -1}" in
+    */submit_root/*/results/) echo "cp: cannot write: No space left on device" >&2; exit 1 ;;
+esac
+exec /bin/cp "$@"
+'''
+
+
 def _run_job(base: Path, workdir: Path, scheduler: str, shape: str, use_tmpdir: bool,
-             sim_rel: str = _SIM_REL, fail_on: str = "", **settings):
+             sim_rel: str = _SIM_REL, fail_on: str = "", emptying_cp: bool = False,
+             failing_cp: bool = False, stop_at: int = 0, lmp_sleep: int = 0,
+             **settings):
     config = _config()
     config.hpc_settings.mpi_command = ""
     config.hpc_settings.use_tmpdir = use_tmpdir
@@ -223,9 +250,17 @@ def _run_job(base: Path, workdir: Path, scheduler: str, shape: str, use_tmpdir: 
                                             workdir / "hpc", scheduler=scheduler)
     (base / "scratch").mkdir(exist_ok=True)
     stub_bin = _stub_bin(base, _PBS_STUB)
+    if emptying_cp or failing_cp:
+        (stub_bin / "cp").write_text(_EMPTYING_CP if emptying_cp else _FAILING_CP,
+                                     encoding="utf-8")
+        (stub_bin / "cp").chmod(0o755)
     dialect = _DIALECT[scheduler]
+    if stop_at:
+        script = workdir / "hpc" / dialect["script"]
+        script.write_text(re.sub(r"STOP_AT=\d+", f"STOP_AT={stop_at}",
+                                 script.read_text(encoding="utf-8")), encoding="utf-8")
     env = dict(os.environ, PATH=f"{stub_bin}{os.pathsep}{os.environ['PATH']}",
-               FAIL_ON=fail_on)
+               FAIL_ON=fail_on, LMP_SLEEP=str(lmp_sleep or ""))
     env[dialect["workdir_var"]] = str(workdir)
     env[dialect["jobid_var"]] = "42"
     env.pop(dialect["index_var"], None)
@@ -245,10 +280,12 @@ def test_job_scripts_carry_no_troubleshooting_machinery(tmp_path, scheduler, sha
     text = _render_all(tmp_path, use_tmpdir=use_tmpdir)[(scheduler, shape)]
 
     for gone in ("tee", "PIPESTATUS", "save_run_log", "enrich-provenance",
-                 "rsync", "-l none", "STATUS", "RUN_ROOT", "while ", "exit"):
+                 "rsync", "-l none", "STATUS", "RUN_ROOT", "while "):
         assert gone not in text, (gone, text)
+    # The one exit: a copy-back that failed verification fails the job.
+    assert ("exit 1" in text) == use_tmpdir
     assert '-log "$SIM/lammps/run_' in text
-    assert "CASE=${LINE%%$'\\t'*}" in text
+    assert "IFS=$'\\t' read -r ROOT CASE " in text
     assert ("cp -a" in text) == use_tmpdir
     assert ('rm -rf "$SCRATCH"' in text) == use_tmpdir
 
@@ -302,6 +339,186 @@ def test_a_failed_run_still_brings_its_log_home(tmp_path, scheduler, shape, use_
 
 
 @pytest.mark.parametrize("scheduler", ["pbs", "slurm"])
+@pytest.mark.parametrize("shape", ["array", "combined"])
+def test_a_copy_back_that_leaves_empty_files_keeps_the_scratch(tmp_path, scheduler, shape):
+    """cp exits 0 but the results arrive empty: the sizes disagree, so the
+    scratch -- the only whole copy -- is kept and the job log says why."""
+    _require_bash()
+    workdir = _job_tree(tmp_path)
+    proc = _run_job(tmp_path, workdir, scheduler, shape, True, emptying_cp=True)
+
+    kept = list((tmp_path / "scratch").iterdir())
+    assert len(kept) == 1, proc.stderr
+    assert any(p.stat().st_size > 0 for p in kept[0].rglob("results/*"))
+    assert "scratch kept at" in proc.stderr
+    assert "results/" in proc.stderr
+    assert all(p.stat().st_size == 0 for p in (workdir / _SIM_REL / "results").iterdir())
+
+
+@pytest.mark.parametrize("scheduler", ["pbs", "slurm"])
+@pytest.mark.parametrize("shape", ["array", "combined"])
+def test_a_copy_back_that_fails_keeps_the_scratch(tmp_path, scheduler, shape):
+    """cp itself fails copying results/ back: the scratch is kept."""
+    _require_bash()
+    workdir = _job_tree(tmp_path)
+    proc = _run_job(tmp_path, workdir, scheduler, shape, True, failing_cp=True)
+
+    kept = list((tmp_path / "scratch").iterdir())
+    assert len(kept) == 1, proc.stderr
+    assert any(kept[0].rglob("results/*"))
+    assert "scratch kept at" in proc.stderr
+
+
+@pytest.mark.parametrize("scheduler", ["pbs", "slurm"])
+@pytest.mark.parametrize("shape", ["array", "combined"])
+def test_a_failed_copy_back_fails_the_job(tmp_path, scheduler, shape):
+    """The scheduler must see the failure (qstat Exit_status), not exit 0."""
+    _require_bash()
+    workdir = _job_tree(tmp_path)
+    proc = _run_job(tmp_path, workdir, scheduler, shape, True, failing_cp=True)
+
+    assert proc.returncode == 1, proc.stderr
+    assert "hpc.rescue_dir" in proc.stderr
+
+
+@pytest.mark.parametrize("scheduler", ["pbs", "slurm"])
+@pytest.mark.parametrize("shape", ["array", "combined"])
+def test_a_failed_copy_back_rescues_the_whole_scratch(tmp_path, scheduler, shape):
+    """Job-local scratch ($TMPDIR) is wiped when the job ends, so keeping it is
+    not enough: with rescue_dir the scratch is copied there whole, checked, and
+    only then removed."""
+    _require_bash()
+    workdir = _job_tree(tmp_path)
+    rescue = tmp_path / "rescue"
+    proc = _run_job(tmp_path, workdir, scheduler, shape, True, emptying_cp=True,
+                    rescue_dir=str(rescue))
+
+    assert proc.returncode == 1, proc.stderr
+    assert "rescued whole to" in proc.stderr
+    assert list((tmp_path / "scratch").iterdir()) == []
+    (saved,) = rescue.iterdir()
+    results = list(saved.rglob("results/*.txt"))
+    assert results and all(p.stat().st_size > 0 for p in results)
+
+
+@pytest.mark.parametrize("scheduler", ["pbs", "slurm"])
+@pytest.mark.parametrize("shape", ["array", "combined"])
+def test_the_task_output_goes_to_the_simulations_job_log(tmp_path, scheduler, shape):
+    _require_bash()
+    workdir = _job_tree(tmp_path)
+    proc = _run_job(tmp_path, workdir, scheduler, shape, True)
+
+    assert proc.returncode == 0, proc.stderr
+    log = (workdir / _SIM_REL / "lammps" / "job.log").read_text(encoding="utf-8")
+    assert log.startswith("=== friction2d 42 on ")
+    assert f"task 42: {_SIM_REL} (log: ./{_SIM_REL}/lammps/job.log)" in proc.stdout
+
+
+@pytest.mark.parametrize("scheduler", ["pbs", "slurm"])
+def test_lammps_is_stopped_before_the_walltime_so_the_copy_back_runs(tmp_path, scheduler):
+    _require_bash()
+    if shutil.which("timeout") is None:
+        pytest.skip("coreutils timeout not available")
+    workdir = _job_tree(tmp_path)
+    proc = _run_job(tmp_path, workdir, scheduler, "array", True, stop_at=1, lmp_sleep=30)
+
+    assert proc.returncode == 0, proc.stderr
+    sim = workdir / _SIM_REL
+    assert (sim / "lammps" / "run_system.log").is_file()
+    assert (sim / "results" / "system.txt").is_file()
+    assert list((tmp_path / "scratch").iterdir()) == []
+
+
+def test_the_stop_time_leaves_the_copy_back_margin():
+    config = _config()
+    config.hpc_settings.walltime_hours = 20
+    config.hpc_settings.copy_back_margin_minutes = 15
+    assert config.stop_at_seconds == 20 * 3600 - 15 * 60
+    config.hpc_settings.walltime_hours = 1
+    config.hpc_settings.copy_back_margin_minutes = 59
+    assert config.stop_at_seconds == 1800   # never below half the walltime
+
+
+@pytest.mark.parametrize("scheduler", ["pbs", "slurm"])
+@pytest.mark.parametrize("shape", ["array", "combined"])
+def test_the_campaign_mlip_models_are_reachable_from_scratch(tmp_path, scheduler, shape):
+    """MLIP models are staged once at <root>/potentials/, outside the case
+    directory the job copies; the scratch must see them."""
+    _require_bash()
+    workdir = _job_tree(tmp_path)
+    (workdir / "potentials").mkdir()
+    (workdir / "potentials" / "model.pth").write_text("m\n", encoding="utf-8")
+    deck = workdir / _SIM_REL / "lammps" / "system.in"
+    deck.write_text("read_data potentials/model.pth\n", encoding="utf-8")
+    proc = _run_job(tmp_path, workdir, scheduler, shape, True)
+
+    assert proc.returncode == 0, proc.stderr + (
+        workdir / _SIM_REL / "lammps" / "job.log").read_text(encoding="utf-8")
+    assert (workdir / "potentials" / "model.pth").is_file()   # the link went, not the model
+    assert list((tmp_path / "scratch").iterdir()) == []
+
+
+def _built_root(parent: Path, name: str) -> str:
+    """A built root under ``parent`` whose decks, like real ones, name their
+    files relative to that root; returns the simulation path from ``parent``."""
+    root = parent / name
+    sim = root / _SIM_REL
+    for d in ("lammps", "results", "visuals", "data"):
+        (sim / d).mkdir(parents=True)
+    (root / "afm" / "mat0" / "provenance").mkdir()
+    (root / "afm" / "mat0" / "provenance" / "pot.sw").write_text("x\n", encoding="utf-8")
+    for script in ("system.in", "slide.in"):
+        (sim / "lammps" / script).write_text(
+            f"read_data afm/mat0/provenance/pot.sw\ndump d all atom 1 {_SIM_REL}/visuals/x\n",
+            encoding="utf-8")
+    return f"{name}/{_SIM_REL}"
+
+
+@pytest.mark.parametrize("scheduler", ["pbs", "slurm"])
+@pytest.mark.parametrize("shape", ["array", "combined"])
+@pytest.mark.parametrize("use_tmpdir", [False, True])
+def test_one_array_runs_simulations_from_several_built_roots(tmp_path, scheduler, shape,
+                                                             use_tmpdir):
+    """`hpc generate parent/` over several roots: each task runs from its own
+    root, so the decks' root-relative paths resolve."""
+    _require_bash()
+    parent = tmp_path / "submit_root"
+    sims = [_built_root(parent, "simulation_r25"), _built_root(parent, "simulation_r40")]
+    config = _config()
+    config.hpc_settings.mpi_command = ""
+    config.hpc_settings.use_tmpdir = use_tmpdir
+    config.hpc_settings.scratch_dir = str(tmp_path / "scratch")
+    (tmp_path / "scratch").mkdir()
+    generator = HPCScriptGenerator(config)
+    if shape == "array":
+        generator.generate_scripts([f"{s}/lammps/system.in" for s in sims], parent / "hpc",
+                                   scheduler=scheduler, simulation_root=parent)
+        manifest = "manifest_1.txt"
+    else:
+        generator.generate_combined_scripts(
+            JobManifest(jobs=[JobEntry(job_id=f"{i}{p}", simulation_path=s, lammps_script=p)
+                              for i, s in enumerate(sims) for p in ("system.in", "slide.in")]),
+            parent / "hpc", scheduler=scheduler, simulation_root=parent)
+        manifest = "manifest_combined.txt"
+    lines = (parent / "hpc" / manifest).read_text(encoding="utf-8").split()
+    assert lines[:2] == ["simulation_r25", "afm/mat0"]
+
+    stub_bin = _stub_bin(tmp_path, _PBS_STUB)
+    dialect = _DIALECT[scheduler]
+    for index, sim in ((1, sims[0]), (2, sims[1])):
+        env = dict(os.environ, PATH=f"{stub_bin}{os.pathsep}{os.environ['PATH']}")
+        env[dialect["workdir_var"]] = str(parent)
+        env[dialect["jobid_var"]] = str(40 + index)
+        env[dialect["index_var"]] = str(index)
+        proc = subprocess.run(["bash", str(parent / "hpc" / dialect["script"])], env=env,
+                              capture_output=True, text=True, check=False)
+        log = (parent / sim / "lammps" / "job.log").read_text(encoding="utf-8")
+        assert proc.returncode == 0, proc.stderr + log
+        assert (parent / sim / "results" / "system.txt").is_file(), log
+    assert list((tmp_path / "scratch").iterdir()) == []
+
+
+@pytest.mark.parametrize("scheduler", ["pbs", "slurm"])
 def test_a_slide_failure_keeps_both_phase_logs(tmp_path, scheduler):
     _require_bash()
     workdir = _job_tree(tmp_path)
@@ -321,17 +538,17 @@ def test_the_manifest_names_the_case_directory_to_copy(tmp_path, shape):
     generator = HPCScriptGenerator(_config())
     if shape == "array":
         generator.generate_scripts([f"{_SIM_REL}/lammps/slide.in"], workdir / "hpc")
-        manifest, expected = "manifest_1.txt", f"afm/mat0\t{_SIM_REL}/lammps/slide.in"
+        manifest, expected = "manifest_1.txt", f".\tafm/mat0\t{_SIM_REL}/lammps/slide.in"
     else:
         generator.generate_combined_scripts(_combined_manifest(), workdir / "hpc")
-        manifest, expected = "manifest_combined.txt", f"afm/mat0\t{_SIM_REL}"
+        manifest, expected = "manifest_combined.txt", f".\tafm/mat0\t{_SIM_REL}"
     assert (workdir / "hpc" / manifest).read_text(encoding="utf-8").strip() == expected
 
     bare = HPCScriptGenerator(_config())
     bare.generate_combined_scripts(_combined_manifest("afm/mat1/L1"),
                                    tmp_path / "other" / "submit_root" / "hpc")
     assert (tmp_path / "other" / "submit_root" / "hpc" / "manifest_combined.txt").read_text(
-        encoding="utf-8").strip() == "afm/mat1/L1\tafm/mat1/L1"
+        encoding="utf-8").strip() == ".\tafm/mat1/L1\tafm/mat1/L1"
 
 
 @pytest.mark.parametrize("scheduler", ["pbs", "slurm"])

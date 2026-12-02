@@ -1,0 +1,64 @@
+{#
+  Copy a task's outputs from scratch back to the work directory, then remove
+  the scratch -- only if every file arrived whole.
+
+  A failed copy-back must not delete the only copy of the results. A full or
+  failing file system can let `cp` create a destination file it then cannot
+  fill (0 bytes), so the exit status alone is not enough: every file under the
+  scratch results/, visuals/ and data/, and every run log, must exist in the
+  work directory with the same size.
+
+  On any mismatch the scratch is not removed -- but job-local scratch (PBS Pro's
+  $TMPDIR) is wiped by the scheduler when the job ends anyway, so with
+  hpc.rescue_dir set the whole scratch is first copied there (another file
+  system, e.g. $EPHEMERAL) and checked the same way. Either way the job exits 1
+  so the scheduler records the failure, and the reason goes to the job log and
+  the scheduler's error file (fd 4).
+#}
+# Files under $1 missing from $2 or of a different size, as "<path> <size>" lines
+missing_in() {
+    LC_ALL=C comm -23 \
+        <(cd "$1" && find . -type f -printf '%P %s\n' | LC_ALL=C sort) \
+        <(cd "$2" 2>/dev/null && find . -type f -printf '%P %s\n' | LC_ALL=C sort)
+}
+
+# Copy results back
+copy_ok=1
+for d in results visuals data; do
+    [ -d "$SIM/$d" ] || continue
+    mkdir -p "$SRC/$SIM/$d"
+    cp -a "$SIM/$d/." "$SRC/$SIM/$d/" || copy_ok=0
+done
+cp -a "$SIM"/lammps/run_*.log "$SRC/$SIM/lammps/" || copy_ok=0
+
+# Verify: every scratch output exists in the work directory with the same size
+missing=$(
+    for d in results visuals data lammps; do
+        [ -d "$SIM/$d" ] && missing_in "$SIM/$d" "$SRC/$SIM/$d" | sed "s|^|$d/|"
+    done
+)
+if [ "$copy_ok" -eq 1 ] && [ -z "$missing" ]; then
+    # Remove scratch
+    rm -rf "$SCRATCH"
+else
+    report="ERROR: copy-back of $SIM incomplete"
+    if [ -n "$missing" ]; then
+        report+=$'\n'"  $(printf '%s\n' "$missing" | wc -l) file(s) missing or of a different size, e.g. (path size):"
+        report+=$'\n'"$(printf '%s\n' "$missing" | head -20 | sed 's/^/    /')"
+    fi
+{% if rescue_dir %}
+    RESCUE="{{ rescue_dir }}/{{ job_name }}_{{ '${' ~ jobid_var ~ '}' }}"
+    if mkdir -p "$RESCUE" && cp -a "$SCRATCH/." "$RESCUE/" \
+            && [ -z "$(missing_in "$SCRATCH" "$RESCUE")" ]; then
+        rm -rf "$SCRATCH"
+        report+=$'\n'"  scratch rescued whole to $RESCUE"
+    else
+        report+=$'\n'"  rescue to $RESCUE failed too; scratch kept at $SCRATCH"
+    fi
+{% else %}
+    report+=$'\n'"  scratch kept at $SCRATCH (job-local scratch such as \$TMPDIR is wiped when the job ends: set hpc.rescue_dir)"
+{% endif %}
+    printf '%s\n' "$report" >&2
+    printf '%s\n' "$report" >&4
+    exit 1
+fi
