@@ -121,7 +121,7 @@ def _settings(**kwargs):
 
 def _pane(events, *, consent=True, settings=None, ask_key=lambda: None, session=None,
           server=None, models_fn=lambda s: None, save_settings=lambda *a, **k: None,
-          schema_hash_fn=lambda: 'b8b78921bc6dd497', **kwargs):
+          schema_hash_fn=lambda: '06dce8f045182397', **kwargs):
     s = settings or _settings()
     s.gemini.consent_given = consent
     pane = AssistantPane(session or FakeSession(events), lambda: object(), s,
