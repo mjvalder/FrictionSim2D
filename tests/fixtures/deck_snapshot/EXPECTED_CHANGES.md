@@ -15,6 +15,7 @@ Each intentional change to a rendered deck is logged here before the snapshot is
 | 2026-11-24 | 29ef1b89 (Q7) | 64 files (`lammps/*.in`, `provenance.json`) | one eV/Å -> nN constant, CODATA 2018 `e`: 1.602176565 -> 1.602176634, so `drive_k` 3.12075467163009 -> 3.1207545372303813; `config_hash` follows |
 | 2026-11-24 | d645381e (Q1) | twist hetero case: `hetero.data`, `b_twist_supercell.lmp`; `b_twist_rotated.lmp` removed | the no-op layer-B rotation is gone from `build_twisted_supercells`: coordinates move by float noise only, and the intermediate rotated file is no longer written |
 | 2026-11-24 | 061111e7 + afe6f8ea (MACE) | 50 `provenance/config.json`, matching `provenance.json` | `precision: "float64"` now in every config (the `-f32` opt-in is the other value), so `config_hash` moves; `mlip_backend` added by 061111e7 and dropped again by afe6f8ea (internal, not serialised) |
+| 2026-12-04 | trajectory viewer, Task 1 | 33 `provenance/config.json` (and `provenance/settings.yaml`), 37 `provenance.json` | `settings.output.dump_frequency.system_init` default 1000 -> 10000 (user ruling): AFM `system.in` now reads its own dump switch and frequency instead of `slide`'s, so the default keeps every deck identical; `config_hash` follows. No `lammps/*.in` changed |
 
 Physics changes no snapshot covers (older runs differ from what a rebuild would now produce):
 

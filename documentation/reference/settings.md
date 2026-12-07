@@ -170,7 +170,7 @@ output:
     system_init: true
     slide: true
   dump_frequency:
-    system_init: 1000
+    system_init: 10000
     slide: 10000
   results_frequency: 1000
   channels:
@@ -179,6 +179,16 @@ output:
     peratom: true
   optional_channels: []
 ```
+
+### `output.dump` / `output.dump_frequency`
+
+Trajectories (`visuals/*.lammpstrj`), switched and paced per deck:
+
+- `system_init`: the AFM `system.in` (approach and indent), written to
+  `L{n}/visuals/system.lammpstrj`.
+- `slide`: every sliding and indentation deck.
+
+A settings file that leaves out `system_init` gets the `slide` values for it.
 
 ### `output.channels`
 

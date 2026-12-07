@@ -1216,6 +1216,64 @@ def postprocess_indent(run_root: Path, out_dir: Path, data_dir: Optional[Path]):
         click.echo(f"✅ {name} -> {path.resolve()}")
 
 
+@postprocess_group.command('trajectories')
+@click.argument('root', type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.option('--run', 'run_filter', default=None,
+              help='Only runs whose path contains this text (e.g. "h-MoS2" or "L2").')
+@click.option('--name', 'name_filter', default=None,
+              help='Only trajectories whose file name or label contains this text '
+                   '(e.g. "system" or "f10").')
+@click.option('--json', 'as_json', is_flag=True, help='Print JSON instead of a table.')
+@click.option('--open', 'open_it', is_flag=True,
+              help='Open the one matching trajectory in the OVITO desktop application.')
+def postprocess_trajectories(root: Path, run_filter: Optional[str],
+                             name_filter: Optional[str], as_json: bool, open_it: bool):
+    """List the trajectory (.lammpstrj) files of every run under ROOT.
+
+    ROOT is a simulation root or a folder of them, such as a GUI workspace.
+    Trajectories live only in run folders: they are not imported into AiiDA.
+
+    Examples:
+        FrictionSim2D postprocess trajectories ./simulation_output --run L2
+        FrictionSim2D postprocess trajectories ./out --run L2 --name system --open
+    """
+    import json
+    from .run.trajectories import discover_trajectories, open_in_ovito  # noqa: PLC0415
+    runs = []
+    for run in discover_trajectories(root):
+        if run_filter is not None and run_filter not in run.label:
+            continue
+        if name_filter is not None:
+            run.trajectories = [t for t in run.trajectories
+                                if name_filter in t.path.name or name_filter in t.label]
+        if run.trajectories:
+            runs.append(run)
+
+    if open_it:
+        matches = [t for run in runs for t in run.trajectories]
+        if len(matches) != 1:
+            raise click.ClickException(
+                f"--open needs exactly one trajectory; {len(matches)} match. "
+                "Narrow it with --run and --name.")
+        try:
+            open_in_ovito(matches[0].path)
+        except FileNotFoundError as exc:
+            raise click.ClickException(str(exc)) from exc
+        click.echo(f"Opened {matches[0].path} in OVITO.")
+        return
+
+    if as_json:
+        click.echo(json.dumps([r.to_dict() for r in runs], indent=1))
+        return
+    if not runs:
+        click.echo(f"No trajectories found under {root}.", err=True)
+        return
+    for run in runs:
+        click.echo(f"{run.simulation_root.name}/{run.label}")
+        for traj in run.trajectories:
+            click.echo(f"  {traj.label:<34} {traj.size / 1e6:9.1f} MB  {traj.path}")
+
+
 # =============================================================================
 # COMPARE
 # =============================================================================

@@ -847,3 +847,43 @@ def test_afm_flake_with_ilp_is_refused(tmp_path, monkeypatch):
             tmp_path, monkeypatch, "afm_flake_config.ini",
             general={"interlayer_style": "ilp"},
             **{"2D": {"layers": [2], "lat_c": 6.15}})
+
+
+# --- per-deck dump switches: system.in has its own --------------------------
+
+def _dump_lines(path: Path) -> list:
+    return [l for l in path.read_text(encoding="utf-8").splitlines()
+            if l.startswith("dump ")]
+
+
+@pytest.mark.parametrize("dump, freq, system_dump, slide_dump", [
+    # Each deck follows its own switch and frequency.
+    ({"system_init": False, "slide": True}, {"system_init": 500, "slide": 200},
+     None, "200"),
+    ({"system_init": True, "slide": False}, {"system_init": 500, "slide": 200},
+     "500", None),
+    # A settings file without 'system_init' keeps today's decks: it follows 'slide'.
+    ({"slide": True}, {"slide": 200}, "200", "200"),
+    ({"slide": False}, {"slide": 200}, None, None),
+])
+def test_afm_system_and_slide_dumps_are_switched_separately(
+        tmp_path: Path, dump, freq, system_dump, slide_dump) -> None:
+    config = _make_afm_config(tmp_path, layers=[1])
+    config.settings.output.dump = dump
+    config.settings.output.dump_frequency = freq
+    builder = AFMSimulation(config, output_dir=str(tmp_path / "out"))
+    lammps_dir = _seed_builder_state(builder, tmp_path) / "lammps"
+    builder.write_inputs(1)
+
+    for name, expected in (("system.in", system_dump), ("slide.in", slide_dump)):
+        lines = _dump_lines(lammps_dir / name)
+        if expected is None:
+            assert not lines, f"{name}: {lines}"
+        else:
+            assert len(lines) == 1 and lines[0].split()[4] == expected, f"{name}: {lines}"
+
+
+def test_default_dump_frequencies_match() -> None:
+    """Both decks default to one frame per 10000 steps (user ruling, 2026-12-04)."""
+    from frictionsim2d.core.config import OutputSettings  # pylint: disable=import-outside-toplevel
+    assert OutputSettings().dump_frequency == {"system_init": 10000, "slide": 10000}

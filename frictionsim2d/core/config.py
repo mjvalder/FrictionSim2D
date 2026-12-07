@@ -189,9 +189,16 @@ class QuenchSimulationConfig(BaseModel):
 class OutputSettings(BaseModel):
     """Output and dump settings."""
     dump: Dict[str, bool] = Field(
-        default_factory=lambda: {'system_init': True, 'slide': True})
+        default_factory=lambda: {'system_init': True, 'slide': True},
+        description=(
+            "Whether each deck writes a trajectory: 'system_init' is the AFM "
+            "system.in (approach and indent), 'slide' every sliding deck. A "
+            "missing 'system_init' entry follows 'slide'."))
     dump_frequency: Dict[str, int] = Field(
-        default_factory=lambda: {'system_init': 1000, 'slide': 10000})
+        default_factory=lambda: {'system_init': 10000, 'slide': 10000},
+        description=(
+            "Steps between trajectory frames, per deck as in 'dump'. A missing "
+            "'system_init' entry follows 'slide'."))
     results_frequency: int = 1000
     channels: Dict[str, bool] = Field(
         default_factory=lambda: {'window': True, 'raw': True, 'peratom': True},

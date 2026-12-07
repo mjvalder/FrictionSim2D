@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import colorsys
 import logging
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 import numpy as np
 from PySide6.QtCore import Qt
@@ -24,8 +24,10 @@ from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPushButton,
     QSizePolicy,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -134,6 +136,10 @@ class ViewportPanel(QWidget):
         self._viewport = None
         self._widget: Optional[QWidget] = None
         self._visibility: Dict[str, bool] = {}
+        #: Hidden ``(component, layer)`` pairs and element names. Kept across
+        #: renders of the same structure, like the component ticks.
+        self._hidden_layers: Set[Tuple[str, int]] = set()
+        self._hidden_elements: Set[str] = set()
         self._framed = False
         self._last_cell: object = _UNFRAMED
         #: Which components the periodic-image check applies to. Overridable
@@ -209,6 +215,21 @@ class ViewportPanel(QWidget):
         self._component_row = QHBoxLayout()
         row.addLayout(self._component_row)
 
+        self.layers_button = QToolButton(self)
+        self.layers_button.setText('Layers')
+        self.layers_button.setToolTip('Show or hide single sheet layers')
+        self.layers_button.setPopupMode(QToolButton.InstantPopup)
+        self.layers_button.setMenu(QMenu(self.layers_button))
+        row.addWidget(self.layers_button)
+        self.elements_button = QToolButton(self)
+        self.elements_button.setText('Elements')
+        self.elements_button.setToolTip('Show or hide every atom of an element')
+        self.elements_button.setPopupMode(QToolButton.InstantPopup)
+        self.elements_button.setMenu(QMenu(self.elements_button))
+        row.addWidget(self.elements_button)
+        self.layers_button.setEnabled(False)
+        self.elements_button.setEnabled(False)
+
         row.addStretch(1)
 
         for label, direction in (('Top', 'top'), ('Front', 'front'),
@@ -236,6 +257,64 @@ class ViewportPanel(QWidget):
             box.toggled.connect(
                 lambda checked, name=component.name: self._set_visible(name, checked))
             self._component_row.addWidget(box)
+        self._rebuild_filter_menus()
+
+    def _rebuild_filter_menus(self) -> None:
+        """Fill the Layers and Elements menus from the current system."""
+        layers_menu = self.layers_button.menu()
+        elements_menu = self.elements_button.menu()
+        layers_menu.clear()
+        elements_menu.clear()
+        keys = self.system.layer_keys() if self.system else []
+        for key in keys:
+            action = layers_menu.addAction(f'{key[0]} layer {key[1]}')
+            action.setCheckable(True)
+            action.setChecked(key not in self._hidden_layers)
+            action.toggled.connect(lambda checked, k=key: self.set_layer_visible(k, checked))
+        self.layers_button.setEnabled(bool(keys))
+        for element in self._elements():
+            action = elements_menu.addAction(element)
+            action.setCheckable(True)
+            action.setChecked(element not in self._hidden_elements)
+            action.toggled.connect(
+                lambda checked, e=element: self.set_element_visible(e, checked))
+        self.elements_button.setEnabled(bool(self._elements()))
+
+    def _elements(self) -> List[str]:
+        if not self.system:
+            return []
+        return list(dict.fromkeys(self.system.legend[t] for t in sorted(self.system.legend)))
+
+    def set_layer_visible(self, key: Tuple[str, int], visible: bool) -> None:
+        """Show or hide one ``(component, layer)``."""
+        if visible:
+            self._hidden_layers.discard(key)
+        else:
+            self._hidden_layers.add(key)
+        self._sync_menu_checks()
+        self._update_pipeline()
+
+    def set_element_visible(self, element: str, visible: bool) -> None:
+        """Show or hide every atom of ``element``."""
+        if visible:
+            self._hidden_elements.discard(element)
+        else:
+            self._hidden_elements.add(element)
+        self._sync_menu_checks()
+        self._update_pipeline()
+
+    def _sync_menu_checks(self) -> None:
+        """Tick the menu entries from the hidden sets (callers other than a
+        click change them too)."""
+        keys = self.system.layer_keys() if self.system else []
+        for action, key in zip(self.layers_button.menu().actions(), keys):
+            action.blockSignals(True)
+            action.setChecked(key not in self._hidden_layers)
+            action.blockSignals(False)
+        for action in self.elements_button.menu().actions():
+            action.blockSignals(True)
+            action.setChecked(action.text() not in self._hidden_elements)
+            action.blockSignals(False)
 
     # ----------------------------------------------------------------- state
 
@@ -273,11 +352,20 @@ class ViewportPanel(QWidget):
         same_names = (self.system is not None and
                       [c.name for c in self.system.components] ==
                       [c.name for c in system.components])
+        same_filters = (same_names and self.system.layer_keys() == system.layer_keys()
+                        and self._elements() == list(dict.fromkeys(
+                            system.legend[t] for t in sorted(system.legend))))
         self.system = system
         self._visibility = {c.name: self._visibility.get(c.name, True)
                             for c in system.components}
+        self._hidden_layers &= set(system.layer_keys())
+        self._hidden_elements &= set(self._elements())
         if not same_names:
             self._rebuild_component_toggles()
+        elif not same_filters:
+            self._rebuild_filter_menus()
+        else:
+            self._sync_menu_checks()
         # The placeholder is what the user sees until the first real render;
         # hidden here rather than in _ensure_widget, which now runs eagerly
         # during __init__ -- long before there is anything to show.
@@ -315,8 +403,17 @@ class ViewportPanel(QWidget):
         assert self.system is not None
         mask = np.ones(self.system.count, dtype=bool)
         for component in self.system.components:
+            block = slice(component.first, component.last)
             if not self._visibility.get(component.name, True):
-                mask[component.first:component.last] = False
+                mask[block] = False
+            elif self._hidden_layers and self.system.layers is not None:
+                hidden = [n for name, n in self._hidden_layers if name == component.name]
+                if hidden:
+                    mask[block] &= ~np.isin(self.system.layers[block], hidden)
+        if self._hidden_elements:
+            hidden_types = [t for t, e in self.system.legend.items()
+                            if e in self._hidden_elements]
+            mask &= ~np.isin(self.system.type_ids, hidden_types)
         return mask
 
     def _update_pipeline(self) -> None:

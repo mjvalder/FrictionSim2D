@@ -21,7 +21,7 @@ from frictionsim2d.gui.preview.init_script import (
     parse_assembly,
     read_data_file_box,
 )
-from frictionsim2d.gui.preview.settings_file import expand_type_range, parse_identity
+from frictionsim2d.run.type_identity import expand_type_range, parse_identity
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = REPO_ROOT / 'tests' / 'fixtures' / 'examples'

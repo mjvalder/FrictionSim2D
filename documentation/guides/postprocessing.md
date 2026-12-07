@@ -308,6 +308,6 @@ needs a shorter axis than the honest one.
 
 ## Commands
 
-`postprocess read`, `postprocess plot`, `postprocess pes-scan` and `postprocess indent`
-— with every option, including `--export`, `--validate`, `--preset` and `--schema` — are
+`postprocess read`, `postprocess plot`, `postprocess pes-scan`, `postprocess indent` and
+`postprocess trajectories` — with every option, including `--export`, `--validate`, `--preset` and `--schema` — are
 in [commands.md](../reference/commands.md#postprocess).

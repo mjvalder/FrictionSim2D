@@ -76,6 +76,10 @@ class DetailPanel(QWidget):
                          format_bytes(int(detail.get('total_bytes') or 0))))
             self._group('Files', rows)
 
+        run_dir = detail.get('run_dir')
+        if run_dir:
+            self._group('Run folder', [('imported from', str(run_dir))])
+
         self.tree.expandAll()
 
     def _group(self, title: str, rows: List[Tuple[str, str]]) -> None:

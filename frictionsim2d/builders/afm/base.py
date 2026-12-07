@@ -810,6 +810,11 @@ class AFMSimulation(SimulationBase):
             'minimization_command': sim.minimization_command,
             'output_dir': self._layer_path(n_layers, "data"),
             'dump_file': self._layer_path(n_layers, "visuals", "system.lammpstrj"),
+            # system.in has its own switch; settings without one follow 'slide'.
+            'system_dump_enabled': out.dump.get(
+                'system_init', out.dump.get('slide', False)),
+            'system_dump_freq': out.dump_frequency.get(
+                'system_init', out.dump_frequency.get('slide', 1000)),
             'atom_style': atom_style,
             'ev_a_to_nn': EV_A_TO_NN,
             'finite_sheet_enabled': bool(self.config.general.finite_sheet),

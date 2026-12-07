@@ -179,7 +179,7 @@
         "slide": true
       },
       "dump_frequency": {
-        "system_init": 1000,
+        "system_init": 10000,
         "slide": 10000
       },
       "results_frequency": 1000,

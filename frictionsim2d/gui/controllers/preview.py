@@ -26,7 +26,7 @@ from ...run.expand import expand_config_sweeps
 from .staged_paths import absolutize_staged_paths
 from ..preview.assemble import assemble, assemble_data_file
 from ..preview.init_script import parse_assembly
-from ..preview.settings_file import parse_identity
+from ...run.type_identity import parse_identity
 from ..workspace import Workspace
 
 logger = logging.getLogger(__name__)

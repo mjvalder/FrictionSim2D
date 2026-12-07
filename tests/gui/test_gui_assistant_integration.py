@@ -59,8 +59,9 @@ def _open_assistant(window):
 
 
 def test_dock_is_hidden_and_unbuilt_at_startup(window):
-    assert window.top_tabs.count() == 3
-    assert [window.top_tabs.tabText(i) for i in range(3)] == ['Builder', 'Database', 'Plots']
+    assert window.top_tabs.count() == 4
+    assert [window.top_tabs.tabText(i) for i in range(4)] == ['Builder', 'Database', 'Plots',
+                                                              'Runs']
     assert not window.assistant_dock.isVisibleTo(window)
     assert not window.assistant_button.isChecked()
     assert window._assistant_pane is None  # pylint: disable=protected-access

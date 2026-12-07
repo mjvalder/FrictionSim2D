@@ -327,7 +327,7 @@ def _system_init_context(**overrides):
         "tip_x": 30, "tip_y": 30, "tip_z": 60, "sub_natypes": 2, "offset_2d": 4,
         "sheet_shift_x": 0, "sheet_shift_y": 0, "sheet_z": 15,
         "flake_enabled": False, "potential_file": "lammps/system.in.settings",
-        "dump_enabled": False, "min_style": "cg",
+        "system_dump_enabled": False, "min_style": "cg",
         "minimization_command": "minimize 1e-4 1e-8 1000 1000",
         "finite_sheet_enabled": False, "finite_sheet_edge_mode": "none",
         "finite_sheet_edge_spring_k": 10.0, "timestep": 0.001, "thermo": 1000,

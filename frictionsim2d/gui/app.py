@@ -247,6 +247,8 @@ class MainWindow(QMainWindow):
         self.top_tabs.addTab(self.database_page, 'Database')
         self.plots_page = self._build_plots_tab()
         self.top_tabs.addTab(self.plots_page, 'Plots')
+        self.runs_page = self._build_runs_tab()
+        self.top_tabs.addTab(self.runs_page, 'Runs')
         self.top_tabs.currentChanged.connect(self._on_top_tab_changed)
 
         # The Assistant docks beside the tabs, so one conversation stays in
@@ -332,6 +334,17 @@ class MainWindow(QMainWindow):
 
         self.plots_pane = PlotsPane(self.workspace, self)
         return self.plots_pane
+
+    def _build_runs_tab(self) -> QWidget:
+        """The Runs tab: trajectories of the runs in the workspace, and a player.
+
+        Imported here, like the Plots tab, so `import frictionsim2d.gui.app` stays
+        light; the pane lists nothing until it is first shown.
+        """
+        from .trajectory.pane import RunsPane  # noqa: PLC0415  # pylint: disable=import-outside-toplevel
+
+        self.runs_pane = RunsPane(self.workspace.root, self)
+        return self.runs_pane
 
     def _render_plot(self) -> None:
         """Render the Plots tab's preview (replaced in tests, which must never
@@ -987,7 +1000,28 @@ class MainWindow(QMainWindow):
         self.generate_button.clicked.connect(self._generate)
         row.addWidget(self.generate_button)
 
+        self.show_runs_button = QPushButton('Show runs', self)
+        self.show_runs_button.setToolTip(
+            'Open the last generated package in the Runs tab, to play its '
+            'trajectories once it has been run.')
+        self.show_runs_button.setEnabled(False)
+        self.show_runs_button.clicked.connect(self._show_last_package)
+        row.addWidget(self.show_runs_button)
+        self._last_package: Optional[Path] = None
+
         return row
+
+    def _show_last_package(self) -> None:
+        """The Runs tab, listing the package Generate last wrote."""
+        if self._last_package is None:
+            return
+        self.top_tabs.setCurrentWidget(self.runs_page)
+        self.runs_pane.show_package(self._last_package)
+
+    def _show_run_trajectories(self, run_dir: Path) -> None:
+        """The Runs tab, playing a Database row's run."""
+        self.top_tabs.setCurrentWidget(self.runs_page)
+        self.runs_pane.show_run(run_dir)
 
     def _connect(self) -> None:
         self.family_box.currentIndexChanged.connect(self._on_family_changed)
@@ -1024,6 +1058,7 @@ class MainWindow(QMainWindow):
         pane.query_requested.connect(self._on_db_query)
         pane.refresh_requested.connect(self._on_db_refresh)
         pane.detail_requested.connect(self._on_db_detail)
+        pane.trajectories_requested.connect(self._show_run_trajectories)
         pane.export_requested.connect(self._on_db_export)
         pane.import_requested.connect(self._on_db_import)
         pane.check_requested.connect(self._on_db_check)
@@ -1760,6 +1795,7 @@ class MainWindow(QMainWindow):
         self.preview.workspace = self.workspace
         self.generator.workspace = self.workspace
         self.database.workspace = self.workspace
+        self.runs_pane.set_root(self.workspace.root)
         self._restore_database_state()
         if hasattr(self._assistant_pane, 'new_chat'):
             self._assistant_pane.new_chat()
@@ -1939,6 +1975,9 @@ class MainWindow(QMainWindow):
             detail += "\n\nFailures:\n" + '\n'.join(result['failures'])
         run_local, self._run_local_requested = self._run_local_requested, False
         root = result.get('simulation_root')
+        if root and created and self.document.model != QUENCH_MODEL:
+            self._last_package = Path(root)
+            self.show_runs_button.setEnabled(True)
         if run_local and root:
             detail += "\n\nStarting the local melt-quench now."
         elif self.document.model == QUENCH_MODEL:

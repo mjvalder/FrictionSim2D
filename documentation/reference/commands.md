@@ -656,6 +656,29 @@ The per-load penetration JSON is the v2 export document restricted to one load, 
 
 See [indent.md](../simulations/indent.md).
 
+### postprocess trajectories
+
+List the trajectory (`.lammpstrj`) files of every run under a folder:
+
+```bash
+FrictionSim2D postprocess trajectories ROOT [--run TEXT] [--name TEXT] [--json] [--open]
+```
+
+Options:
+
+- `--run TEXT` — only runs whose path contains `TEXT` (e.g. `h-MoS2` or `L2`)
+- `--name TEXT` — only trajectories whose file name or label contains `TEXT` (e.g. `system` or `f10`)
+- `--json` — print JSON instead of a table
+- `--open` — open the one matching trajectory in the OVITO desktop application;
+  fails with the number of matches unless the filters leave exactly one, and
+  when the `ovito` application is not on `PATH`
+
+`ROOT` is a simulation root or a folder of them, such as a GUI workspace. Each run
+is listed with its trajectories: `system (approach and indent)` for the AFM
+`system.in` dump, and `<load> nN|GPa, <angle>°, <speed> m/s` for each slide. The
+same listing feeds the GUI's Runs tab ([gui.md](../guides/gui.md#runs)).
+Trajectories are never imported into AiiDA, so they are found only in run folders.
+
 ## compare
 
 Compare the parameter blocks of two runs or campaigns, field by field, each in

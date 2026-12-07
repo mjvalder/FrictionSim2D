@@ -63,7 +63,7 @@ from frictionsim2d.gui.preview.assemble import (  # noqa: E402
     AssembledSystem, ComponentSlice, assemble,
 )
 from frictionsim2d.gui.preview.init_script import parse_assembly  # noqa: E402
-from frictionsim2d.gui.preview.settings_file import parse_identity  # noqa: E402
+from frictionsim2d.run.type_identity import parse_identity  # noqa: E402
 from frictionsim2d.gui.preview_worker import run as run_preview_build  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]

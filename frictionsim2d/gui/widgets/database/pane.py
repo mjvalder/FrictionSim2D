@@ -111,6 +111,7 @@ class DatabasePane(QWidget):
     import_requested = Signal(str, dict)    # source, {'root', 'label', 'dry_run'}
     check_requested = Signal(str)           # source
     cancel_requested = Signal()             # stop whatever is running
+    trajectories_requested = Signal(object)  # Path: the selected run's folder
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -121,6 +122,8 @@ class DatabasePane(QWidget):
         self.set_sizes: Dict[str, int] = {}
         #: Stored bytes of the last inspected run, as a per-run yardstick.
         self.last_detail_bytes: Optional[int] = None
+        #: The shown run's folder, from its import CalcJob (Show trajectories).
+        self._run_dir: Optional[Path] = None
         #: One standing explanation per unavailable source (Task 14).
         self._notes: Dict[str, str] = {}
 
@@ -229,6 +232,15 @@ class DatabasePane(QWidget):
             'stored config')
         row.addWidget(self.rebuild_box)
 
+        self.trajectories_button = QPushButton('Show trajectories', self)
+        self.trajectories_button.setEnabled(False)
+        self.trajectories_button.setToolTip(
+            'Play the selected run\'s trajectories in the Runs tab. Trajectories are '
+            'not stored in the database: this needs the folder the run was imported '
+            'from to still be on this machine.')
+        self.trajectories_button.clicked.connect(self._request_trajectories)
+        row.addWidget(self.trajectories_button)
+
         self.import_button = QPushButton('Import run directory…', self)
         self.import_button.setToolTip(
             'Ingest a simulation directory into the local store')
@@ -310,6 +322,17 @@ class DatabasePane(QWidget):
     def show_detail(self, detail: Dict[str, Any]) -> None:
         self.detail.show_detail(detail)
         self.last_detail_bytes = detail.get('total_bytes') or None
+        run_dir = detail.get('run_dir')
+        self._run_dir = Path(run_dir) if run_dir else None
+        here = self._run_dir is not None and self._run_dir.is_dir()
+        self.trajectories_button.setEnabled(here)
+        if self._run_dir is not None and not here:
+            self.trajectories_button.setToolTip(
+                f"The run was imported from {self._run_dir}, which is not on this machine.")
+
+    def _request_trajectories(self) -> None:
+        if self._run_dir is not None:
+            self.trajectories_requested.emit(self._run_dir)
 
     def message(self, text: str, level: str = 'info') -> None:
         """The pane's one error surface. `level` is 'info', 'warn' or 'error'."""

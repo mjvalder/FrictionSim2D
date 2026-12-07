@@ -21,7 +21,7 @@ pytest.importorskip('ovito')
 from frictionsim2d.run.artifacts import discover_preview_target, generate_package
 from frictionsim2d.gui.preview.assemble import assemble, build_data_collection
 from frictionsim2d.gui.preview.init_script import parse_assembly
-from frictionsim2d.gui.preview.settings_file import parse_identity
+from frictionsim2d.run.type_identity import parse_identity
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = REPO_ROOT / 'tests' / 'fixtures' / 'examples'

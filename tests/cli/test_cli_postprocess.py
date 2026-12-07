@@ -336,3 +336,72 @@ def test_read_uses_user_settings_thresholds(runner, tmp_path, monkeypatch):
     result = runner.invoke(cli, ['postprocess', 'read', str(tmp_path)])
 
     assert '(thresholds v7.7)' in result.output, result.output
+
+
+# --- postprocess trajectories ---------------------------------------------------
+
+def _workspace_with_dumps(tmp_path):
+    import shutil  # pylint: disable=import-outside-toplevel
+    from tests.run.test_trajectories import AFM_RUN, SNAPSHOT  # pylint: disable=import-outside-toplevel
+    root = tmp_path / 'ws' / 'gen_1'
+    shutil.copytree(SNAPSHOT / 'afm_config' / 'sim', root)
+    visuals = root / AFM_RUN / 'L2' / 'visuals'
+    visuals.mkdir()
+    for name in ('system.lammpstrj', 'slide_f10_a0_s2.lammpstrj'):
+        (visuals / name).write_text('ITEM: TIMESTEP\n0\n', encoding='utf-8')
+    return tmp_path / 'ws'
+
+
+def test_trajectories_table_names_run_and_files(runner, tmp_path):
+    ws = _workspace_with_dumps(tmp_path)
+    result = runner.invoke(cli, ['postprocess', 'trajectories', str(ws)])
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    assert lines[0].startswith('gen_1/afm/MoS2/') and lines[0].endswith('/L2')
+    assert 'system (approach and indent)' in lines[1]
+    assert '10 nN, 0°, 2 m/s' in lines[2]
+
+
+def test_trajectories_json_and_run_filter(runner, tmp_path):
+    ws = _workspace_with_dumps(tmp_path)
+    result = runner.invoke(cli, ['postprocess', 'trajectories', str(ws), '--json'])
+    (run,) = json.loads(result.output)
+    assert run['family'] == 'afm'
+    assert [t['kind'] for t in run['trajectories']] == ['system', 'slide']
+    none = runner.invoke(cli, ['postprocess', 'trajectories', str(ws), '--run', 'L3'])
+    assert 'No trajectories found' in none.output
+
+
+def test_trajectories_name_filter(runner, tmp_path):
+    ws = _workspace_with_dumps(tmp_path)
+    result = runner.invoke(cli, ['postprocess', 'trajectories', str(ws), '--name', 'f10'])
+    assert result.exit_code == 0 and 'system' not in result.output
+    assert '10 nN, 0°, 2 m/s' in result.output
+
+
+def test_trajectories_open_needs_exactly_one_match(runner, tmp_path):
+    ws = _workspace_with_dumps(tmp_path)
+    result = runner.invoke(cli, ['postprocess', 'trajectories', str(ws), '--open'])
+    assert result.exit_code != 0 and '2 match' in result.output
+
+
+def test_trajectories_open_launches_ovito(runner, tmp_path, monkeypatch):
+    import frictionsim2d.run.trajectories as traj_mod  # pylint: disable=import-outside-toplevel
+    started = []
+    monkeypatch.setattr(traj_mod, 'ovito_app', lambda: '/opt/ovito/bin/ovito')
+    monkeypatch.setattr('subprocess.Popen', lambda args, **kw: started.append(args))
+    ws = _workspace_with_dumps(tmp_path)
+    result = runner.invoke(cli, ['postprocess', 'trajectories', str(ws),
+                                 '--name', 'system', '--open'])
+    assert result.exit_code == 0, result.output
+    assert started[0][0] == '/opt/ovito/bin/ovito'
+    assert started[0][1].endswith('L2/visuals/system.lammpstrj')
+
+
+def test_trajectories_open_without_ovito_says_how_to_get_it(runner, tmp_path, monkeypatch):
+    import frictionsim2d.run.trajectories as traj_mod  # pylint: disable=import-outside-toplevel
+    monkeypatch.setattr(traj_mod, 'ovito_app', lambda: None)
+    ws = _workspace_with_dumps(tmp_path)
+    result = runner.invoke(cli, ['postprocess', 'trajectories', str(ws),
+                                 '--name', 'system', '--open'])
+    assert result.exit_code != 0 and 'ovito.org' in result.output

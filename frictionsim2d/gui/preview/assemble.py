@@ -18,12 +18,14 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from ...run.trajectories import assign_layers_by_position, is_sheet_like
+from ...run.type_identity import Identity
 from .init_script import Assembly, Placement
-from .settings_file import Identity
 
 logger = logging.getLogger(__name__)
 
-__all__ = ['AssembledSystem', 'ComponentSlice', 'assemble', 'assemble_data_file']
+__all__ = ['AssembledSystem', 'ComponentSlice', 'assemble', 'assemble_data_file',
+           'component_layers']
 
 @dataclass
 class ComponentSlice:
@@ -52,10 +54,24 @@ class AssembledSystem:
     components: List[ComponentSlice] = field(default_factory=list)
     legend: Dict[int, str] = field(default_factory=dict)
     warnings: List[str] = field(default_factory=list)
+    #: Per atom: its sheet layer within its component, from 1 at the bottom;
+    #: 0 for atoms of components without layers (tip, substrate). None when
+    #: nobody worked them out.
+    layers: Optional[np.ndarray] = None
 
     @property
     def count(self) -> int:
         return int(self.positions.shape[0])
+
+    def layer_keys(self) -> List[Tuple[str, int]]:
+        """Every ``(component, layer)`` present, in component then layer order."""
+        if self.layers is None:
+            return []
+        keys = []
+        for component in self.components:
+            found = np.unique(self.layers[component.first:component.last])
+            keys.extend((component.name, int(n)) for n in found if n > 0)
+        return keys
 
     def touches_boundary(self, tolerance: float = 1.0) -> Dict[str, bool]:
         """Whether each component reaches the periodic x/y walls.
@@ -206,6 +222,7 @@ def assemble(assembly: Assembly, identity: Optional[Identity] = None) -> Assembl
 
     present = {int(t) for t in np.unique(types)}
     legend = identity.legend(present_types=present)
+    layers = component_layers(positions, types, components, identity)
 
     if identity.overlaps:
         for earlier, later, shared in identity.overlaps:
@@ -222,7 +239,45 @@ def assemble(assembly: Assembly, identity: Optional[Identity] = None) -> Assembl
         components=components,
         legend=legend,
         warnings=warnings,
+        layers=layers,
     )
+
+
+#: Preview component names for whole sheet stacks: the sheet family reads its
+#: stack as one pre-assembled file under one of these groups.
+_STACK_COMPONENTS = ('bot', 'top', 'all_atoms')
+
+
+def component_layers(positions: np.ndarray, types: np.ndarray,
+                     components: Sequence[ComponentSlice], identity: Identity) -> np.ndarray:
+    """Per atom, its layer within its component (1 = lowest); 0 for no layers.
+
+    Types win: atoms whose type is in a ``layer_N`` group of ``system.in.settings``
+    take that layer. In a sheet-like component, the atoms left over are
+    clustered by height and numbered above the typed layers -- the flake of a
+    flake slide sits on its typed substrate. A component with no typed layer at
+    all (a heterostructure stack shares types across layers) is clustered whole.
+    Typed layers are preferred because clustering needs the vdW gap to be the
+    widest vertical gap, which an unrelaxed build need not satisfy.
+    """
+    layer_of_type: Dict[int, int] = {}
+    for group, members in identity.groups.items():
+        if group.startswith('layer_') and group[len('layer_'):].isdigit():
+            for type_id in members:
+                layer_of_type[type_id] = int(group[len('layer_'):])
+
+    layers = np.zeros(len(types), dtype=int)
+    for component in components:
+        block = slice(component.first, component.last)
+        by_type = np.array([layer_of_type.get(int(t), 0) for t in types[block]], dtype=int)
+        untyped = by_type == 0
+        layered = is_sheet_like(component.name) or component.name in _STACK_COMPONENTS
+        if untyped.any() and layered:
+            heights = positions[block, 2][untyped]
+            above = by_type.max() if by_type.size else 0
+            by_type[untyped] = above + assign_layers_by_position(heights)
+        layers[block] = by_type
+    return layers
 
 
 def build_data_collection(system: AssembledSystem,

@@ -39,8 +39,8 @@ include         {{ potential_file }}
 
 {% call parallel.emit_balance_rcb(mlip_sheet | default(false)) %}{% endcall %}
 
-{% if dump_enabled %}
-dump            sys all atom {{ dump_freq }} {{ dump_file }}
+{% if system_dump_enabled %}
+dump            sys all atom {{ system_dump_freq }} {{ dump_file }}
 {% endif %}
 
 min_style       {{ min_style }}

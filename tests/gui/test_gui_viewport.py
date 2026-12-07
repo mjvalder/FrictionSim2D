@@ -270,3 +270,83 @@ def test_lammps_type_mode_gives_distinct_colours(panel):
 def test_legend_carries_swatches(panel, two_component_system):
     panel.show_system(two_component_system)
     assert '■' in panel.legend.text()
+
+
+# --- layer and element hiding in the build preview --------------------------
+
+def _layered_system():
+    """A tip (Si, no layers) over a bilayer 2D (Mo/S, layers 1 and 2)."""
+    return AssembledSystem(
+        positions=np.array([[0., 0., 30.], [0., 0., 31.],
+                            [0., 0., 0.], [0., 0., 1.5], [0., 0., 6.], [0., 0., 7.5]]),
+        type_ids=np.array([1, 1, 2, 3, 4, 5]),
+        group_ids=np.array([0, 0, 1, 1, 1, 1]),
+        cell=(0., 10., 0., 10., 0., 40.),
+        components=[ComponentSlice('tip', 0, 0, 2, [1]),
+                    ComponentSlice('2D', 1, 2, 4, [2, 3, 4, 5])],
+        legend={1: 'Si', 2: 'Mo', 3: 'S', 4: 'Mo', 5: 'S'},
+        layers=np.array([0, 0, 1, 1, 2, 2]),
+    )
+
+
+def test_preview_hides_layers_and_elements(panel):
+    panel.show_system(_layered_system())
+    assert panel.system.layer_keys() == [('2D', 1), ('2D', 2)]
+    assert [a.text() for a in panel.layers_button.menu().actions()] == ['2D layer 1',
+                                                                       '2D layer 2']
+    assert [a.text() for a in panel.elements_button.menu().actions()] == ['Si', 'Mo', 'S']
+
+    panel.layers_button.menu().actions()[1].setChecked(False)      # hide 2D layer 2
+    assert panel._visible_mask().tolist() == [True, True, True, True, False, False]
+    panel.elements_button.menu().actions()[2].setChecked(False)    # and every S
+    assert panel._visible_mask().tolist() == [True, True, True, False, False, False]
+    panel._set_visible('2D', False)                 # the component box hides it all
+    assert panel._visible_mask().tolist() == [True, True, False, False, False, False]
+
+
+def test_preview_filters_survive_a_rerender_of_the_same_structure(panel):
+    panel.show_system(_layered_system())
+    panel.set_layer_visible(('2D', 1), False)
+    panel.set_element_visible('Si', False)
+    panel.show_system(_layered_system())
+    assert panel._hidden_layers == {('2D', 1)} and panel._hidden_elements == {'Si'}
+    assert not panel.layers_button.menu().actions()[0].isChecked()
+
+    monolayer = _layered_system()
+    monolayer.layers = np.array([0, 0, 1, 1, 1, 1])
+    monolayer.legend = {1: 'Si', 2: 'Mo', 3: 'S', 4: 'Mo', 5: 'S'}
+    panel.set_layer_visible(('2D', 1), True)
+    panel.set_layer_visible(('2D', 2), False)
+    panel.show_system(monolayer)                        # layer 2 is gone: forgotten
+    assert panel._hidden_layers == set()
+    assert len(panel.layers_button.menu().actions()) == 1
+
+
+def test_component_layers_by_type_or_by_height():
+    from frictionsim2d.gui.preview.assemble import component_layers
+    from frictionsim2d.run.type_identity import Identity
+    identity = Identity(groups={'layer_1': [2, 3], 'layer_2': [4, 5]})
+    system = _layered_system()
+    layers = component_layers(system.positions, system.type_ids, system.components, identity)
+    assert layers.tolist() == [0, 0, 1, 1, 2, 2]
+
+    # A heterostructure stack: one 'all_atoms' component, types shared by layers.
+    stack = [ComponentSlice('all_atoms', 0, 0, 6, [1, 2])]
+    z = np.array([0., 1.5, 3.0, 6.1, 7.6, 9.1])
+    positions = np.column_stack([np.zeros(6), np.zeros(6), z])
+    layers = component_layers(positions, np.array([1, 2, 1, 1, 2, 1]), stack, Identity())
+    assert layers.tolist() == [1, 1, 1, 2, 2, 2]
+
+
+def test_component_layers_types_first_then_the_rest_by_height():
+    """A flake slide's stack: a typed bilayer substrate (with a wide S-Mo gap
+    that would fool clustering) and an untyped flake on top."""
+    from frictionsim2d.gui.preview.assemble import component_layers
+    from frictionsim2d.run.type_identity import Identity
+    identity = Identity(groups={'layer_1': [1, 3], 'layer_2': [2, 4]})
+    types = np.array([3, 1, 3, 4, 2, 4, 8, 6, 8])
+    z = np.array([0.0, 3.46, 5.59, 9.72, 11.85, 15.31, 19.84, 21.41, 22.97])
+    positions = np.column_stack([np.zeros(9), np.zeros(9), z])
+    stack = [ComponentSlice('all_atoms', 0, 0, 9, [1, 2, 3, 4, 6, 8])]
+    assert component_layers(positions, types, stack, identity).tolist() == [
+        1, 1, 1, 2, 2, 2, 3, 3, 3]

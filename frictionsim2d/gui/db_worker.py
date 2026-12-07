@@ -227,6 +227,19 @@ def _related_counts(db, point) -> Dict[str, int]:
     return counts
 
 
+def _run_dir(point) -> Optional[str]:
+    """The folder the point's run was imported from, or None.
+
+    The import CalcJob takes it as its `remote_folder` input. Trajectories are
+    never stored, so that folder is the only place they can be -- if it is
+    still there and on this machine.
+    """
+    try:
+        return point.creator.inputs.remote_folder.get_remote_path()
+    except Exception:  # pylint: disable=broad-except  # no creator, no such input, old node
+        return None
+
+
 def _detail(request: Dict[str, Any]) -> Dict[str, Any]:
     """Everything about one selected row -- without downloading anything:
     the point's attributes and stored files, the verdict and summary the
@@ -241,6 +254,7 @@ def _detail(request: Dict[str, Any]) -> Dict[str, Any]:
         'summary': _node_dict(db.latest(point, 'summary')),
         'related': _related_counts(db, point),
         'files': files, 'total_bytes': sum(f['bytes'] for f in files),
+        'run_dir': _run_dir(point),
     }
 
 

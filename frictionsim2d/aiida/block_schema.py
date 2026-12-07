@@ -37,7 +37,7 @@ from ..run.naming import AFM_LIKE_MODELS, SHEET_LIKE_MODELS
 
 #: Version of the block layout, the canonical form and the units below.
 #: Stamped into every block's content, so a bump changes every hash.
-BLOCK_SCHEMA_VERSION = '1.1.0'
+BLOCK_SCHEMA_VERSION = '1.2.0'
 
 #: Schema version -> {FIELD_MAP path: its default in that version}, for each
 #: default that changed in the bump *out of* that version. It is a refill
@@ -56,6 +56,9 @@ LEGACY_DEFAULTS: Dict[str, Dict[str, Any]] = {
     # amor_Si block's real conditions (amorphous-quench spec §8, §11.1).
     '1.0.0': {'settings.quench.melt_steps': 50000,
               'settings.quench.equilibrate_steps': 20000},
+    # 1.1.0 -> 1.2.0 (2026-12): AFM system.in reads its own dump switch and
+    # frequency, and system_init's default rose from 1000 to the slide's 10000.
+    '1.1.0': {'settings.output.dump_frequency': {'system_init': 1000, 'slide': 10000}},
 }
 
 

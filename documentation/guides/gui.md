@@ -459,6 +459,12 @@ The viewport controls:
 - **Box** toggles the simulation cell;
 - **Show** hides individual components. Sheets are what most often generate
   incorrectly, and you cannot inspect one through a substrate;
+- **Layers** and **Elements** menus hide one layer of a sheet, or every atom of
+  an element, on top of the component ticks. Layers come from the builder's
+  `layer_N` type groups where it has them; atoms without one (a heterostructure
+  stack, the flake of a flake slide) are grouped by height and numbered above
+  the typed layers. What is hidden survives a re-render, as long as the layer
+  or element still exists;
 - **Top / Front / Side / Perspective** camera presets. Drag to rotate, scroll
   to zoom.
 
@@ -518,6 +524,10 @@ list of output directories does not.
 Like Render, this never melt-quenches: a missing amorphous block stops the
 generation with the `run quench --for` command that creates its job, and the
 [Create quench job](#a-missing-block) button.
+
+Once a package has been generated, **Show runs** opens it in the
+[Runs](#runs) tab. A package that has not been run yet says so there; run it
+(or copy `visuals/` back from the cluster) and press **Refresh**.
 
 Validation (not just the Generate confirmation) also warns — without
 blocking — when an AFM-like sheet's footprint is under twice the tip
@@ -664,6 +674,12 @@ worth downloading" without downloading it. A query the row limit cut short
 reports it honestly, e.g. "5000 results (limit 5000)", rather than implying
 that is the whole store.
 
+The panel's **Run folder** row names the folder the run was imported from.
+**Show trajectories** opens that folder in the [Runs](#runs) tab and plays its
+first trajectory. Trajectories are not stored in the database, so the button is
+disabled when that folder is not on this machine (a run imported elsewhere, or
+moved since).
+
 **Downloads.** Four buttons, each asking once for a destination directory —
 there is no separate confirmation dialog:
 
@@ -783,6 +799,55 @@ and that is deliberate. Rendering happens in a subprocess
   the process;
 - the figures on disk are the same files the CLI produces, not a screen-only
   approximation of them.
+
+## Runs
+
+The **Runs** tab finds the trajectories (`visuals/*.lammpstrj`) of every run in the
+workspace and plays them, so they no longer have to be dug out of run folders.
+
+- **Folder** is the workspace by default; **Show runs** (Builder) and **Show
+  trajectories** (Database) point it at a package or run folder outside it.
+  Otherwise, **Choose…** points it anywhere that holds
+  generated packages, and **Refresh** walks it again. The list is built the first
+  time the tab is shown, not at startup.
+- Each run is listed with its trajectories: `system (approach and indent)` for the
+  AFM `system.in` dump, and one row per slide named by load, angle and speed. A run
+  that has not been run yet, or ran with the dumps off (Settings › Output), has no
+  rows. Trajectories are never imported into AiiDA, so this tab reads run folders
+  only; `FrictionSim2D postprocess trajectories` lists the same files.
+- Selecting a row plays it. The frame bar steps, plays and pauses, with the speed in
+  frames per second; the label shows the frame and its timestep. Frames are read from
+  the file one at a time, after a scan for where each frame starts. That scan
+  runs in the background with a progress line, so a multi-GB dump does not
+  freeze the window, and choosing another row abandons it. An incomplete last
+  frame (a run still writing) is left out. Dumps in a layout the built-in reader
+  does not know are opened through OVITO instead.
+
+### Hiding parts of the system
+
+The tree on the right hides atoms three ways, and an atom is shown only if all three
+allow it:
+
+- **Components** — `tip`, `sub`, `2D`, `flake`, or `sheet_1`/`sheet_2` for a
+  heterostructure. Under each sheet, one box per **layer**, counted from the bottom.
+- **Elements** — one box per element, across all components.
+
+For example, untick `2D` › `Layer 2` and `S` to see only the bottom layer's metal
+atoms. The presets set the boxes in one click: **All**, **Sheet only** (tip and
+substrate hidden), **Hide tip**, and **Interface** — the two bodies either side of
+the sliding interface: the tip and the top sheet layer for AFM runs, otherwise the
+two highest sheet layers.
+
+Where the builder gives each layer its own atom types (AFM, sheet-on-sheet, the flake
+slide's substrate), layers come from the types. Heterostructure sheets and flakes
+share types across layers, so their layers are found from the atoms' heights in the
+first frame and then followed by atom id.
+
+What is hidden stays hidden while you step frames or switch between trajectories of
+the same run, and resets for a different run. Colour (by element, component or
+LAMMPS type), the box outline and the camera buttons work as in the build preview.
+The trajectory is drawn in a scene of its own, so it never appears in the Builder
+tab's viewport.
 
 ## Not included
 

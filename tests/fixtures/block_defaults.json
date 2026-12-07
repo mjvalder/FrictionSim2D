@@ -1,5 +1,5 @@
 {
- "block_schema": "1.1.0",
+ "block_schema": "1.2.0",
  "families": {
   "afm": {
    "flake.center_x": null,
@@ -65,7 +65,7 @@
    },
    "settings.output.dump_frequency": {
     "slide": 10000,
-    "system_init": 1000
+    "system_init": 10000
    },
    "settings.output.optional_channels": [],
    "settings.output.results_frequency": 1000,
@@ -207,7 +207,7 @@
    },
    "settings.output.dump_frequency": {
     "slide": 10000,
-    "system_init": 1000
+    "system_init": 10000
    },
    "settings.output.optional_channels": [],
    "settings.output.results_frequency": 1000,
@@ -337,7 +337,7 @@
    },
    "settings.output.dump_frequency": {
     "slide": 10000,
-    "system_init": 1000
+    "system_init": 10000
    },
    "settings.output.optional_channels": [],
    "settings.output.results_frequency": 1000,
@@ -471,7 +471,7 @@
    },
    "settings.output.dump_frequency": {
     "slide": 10000,
-    "system_init": 1000
+    "system_init": 10000
    },
    "settings.output.optional_channels": [],
    "settings.output.results_frequency": 1000,
@@ -613,7 +613,7 @@
    },
    "settings.output.dump_frequency": {
     "slide": 10000,
-    "system_init": 1000
+    "system_init": 10000
    },
    "settings.output.optional_channels": [],
    "settings.output.results_frequency": 1000,
@@ -747,7 +747,7 @@
    },
    "settings.output.dump_frequency": {
     "slide": 10000,
-    "system_init": 1000
+    "system_init": 10000
    },
    "settings.output.optional_channels": [],
    "settings.output.results_frequency": 1000,
@@ -889,7 +889,7 @@
    },
    "settings.output.dump_frequency": {
     "slide": 10000,
-    "system_init": 1000
+    "system_init": 10000
    },
    "settings.output.optional_channels": [],
    "settings.output.results_frequency": 1000,
