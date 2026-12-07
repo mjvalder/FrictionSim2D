@@ -38,7 +38,7 @@ def test_cli_version(runner):
     ('run', ['afm', 'indent', 'pes-sheet', 'pes-tip', 'quench', 'sheetonsheet']),
     ('settings', ['init', 'reset', 'show']),
     ('hpc', ['enrich-provenance', 'generate']),
-    ('postprocess', ['indent', 'pes-scan', 'plot', 'read']),
+    ('postprocess', ['indent', 'pes-scan', 'plot', 'read', 'trajectories']),
 ])
 def test_group_help_lists_its_commands(runner, group, names):
     result = runner.invoke(cli, [group, '--help'])
