@@ -520,7 +520,11 @@ class LammpsFrictionParser(Parser):
                       if points_for(deck, [SimpleNamespace(load=key[1], angle=key[2],
                                                            speed=key[3])])]
         expected = expected_tier_rows(config, family) if config else {}
+        # The path's L<n> level; a sheet-like run has none, so its points
+        # carry the count resolved from provenance instead.
         layers_token = _layers_token(rel_path)
+        if layers_token is None:
+            layers_token = n_layers
 
         labels = _unique(((point_label(SimpleNamespace(
             load_kind=k[0], load=k[1], angle=k[2], speed=k[3])), k)
@@ -557,7 +561,8 @@ class LammpsFrictionParser(Parser):
                                   POINT_UNITS),
                 'family': family, 'load_kind': ident.load_kind,
                 'load': float(ident.load), 'angle': float(ident.angle),
-                'speed': float(ident.speed), 'layers': ident.layers,
+                'speed': float(ident.speed),
+                'layers': layers_token if ident.layers is None else ident.layers,
                 'status': status, 'status_detail': detail,
                 'content_sha256': content_hash(list(files.values())),
                 'rel_path': rel_path, 'deck_name': deck.name,

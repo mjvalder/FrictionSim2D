@@ -78,11 +78,16 @@ def deck_key(run_uuid: str, deck_name: str) -> str:
     return f'{run_uuid}|{deck_name}'
 
 
-def run_tokens(rel_path: Optional[str], family: Optional[str] = None
-               ) -> Optional[Dict[str, Any]]:
+def run_tokens(rel_path: Optional[str], family: Optional[str] = None,
+               n_layers: Optional[int] = None) -> Optional[Dict[str, Any]]:
     """``RunTokens`` of ``rel_path`` as a JSON dict, ``family`` replacing the
     path's guess; None for a path :func:`frictionsim2d.run.naming.parse_run_path`
-    cannot read."""
+    cannot read.
+
+    ``layers`` is the path's ``L<n>`` level, which only the AFM-like models
+    write. A sheet-like run (sheetonsheet, hetero, flake, pes_sheet) has none,
+    so its count comes from ``n_layers``: the count the import resolved from
+    the run's provenance (``parameters['n_layers']``)."""
     from dataclasses import asdict  # pylint: disable=import-outside-toplevel
 
     from ..run.naming import parse_run_path  # pylint: disable=import-outside-toplevel
@@ -94,6 +99,8 @@ def run_tokens(rel_path: Optional[str], family: Optional[str] = None
     except ValueError:
         return None
     tokens['materials'] = list(tokens['materials'])
+    if tokens['layers'] is None and n_layers is not None:
+        tokens['layers'] = int(n_layers)
     if family:
         tokens['family'] = family
     return tokens
@@ -108,7 +115,7 @@ def calcjob_extras(params: Mapping[str, Any]) -> Dict[str, Any]:
         out[RUN_UUID_EXTRA] = params['run_uuid']
         if params.get('deck_name'):
             out[DECK_KEY_EXTRA] = deck_key(params['run_uuid'], params['deck_name'])
-    tokens = run_tokens(params.get('rel_path'), params.get('family'))
+    tokens = run_tokens(params.get('rel_path'), params.get('family'), params.get('n_layers'))
     if tokens is not None:
         out[TOKENS_EXTRA] = tokens
     return out
