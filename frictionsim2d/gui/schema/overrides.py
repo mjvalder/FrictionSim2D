@@ -26,8 +26,9 @@ __all__ = [
     'INTERLAYER_STYLE_LABELS', 'interlayer_styles', 'sheet_sections',
 ]
 
-#: A numbered sheet section as it is written to disk: ``[2D-1]``, ``[2D-2]``.
-_NUMBERED_SHEET = re.compile(r'^2D-\d+$')
+#: A numbered sheet section as it is written to disk: ``[2D-1]``, ``[2D-2]``,
+#: and a hetero flake's ``[Flake-1]``, ``[Flake-2]``.
+_NUMBERED_SHEET = re.compile(r'^(2D|Flake)-\d+$')
 
 #: Sentinel for ``enable_if``: the other field just has to hold a truthy value.
 #: Wrong for a field whose valid range includes a falsy-but-meaningful value
@@ -786,6 +787,12 @@ def overrides_for(model: str) -> Dict[str, SectionOverride]:
         key: value for key, value in general.fields.items()
         if family.supports('general', key)
     }
+    # The scan-angle loads are compared against the family's own load: a force
+    # in nN for the AFM family, v_pressure in GPa for sheet-on-sheet.
+    if 'scan_angle_force' in fields and 'force' in family.unsupported_general:
+        fields['scan_angle_force'] = replace(
+            fields['scan_angle_force'], unit='GPa',
+            label='Scan angles apply at these pressures')
     outer_loop_choices = family.outer_loop_choices_for(mode)
     # outer_loop_choices_for always returns a tuple (never None), so an empty
     # tuple here is deliberate -- a mode whose build never reads outer_loop at
@@ -806,6 +813,23 @@ def overrides_for(model: str) -> Dict[str, SectionOverride]:
         label=general.label, help=general.help, order=general.order, fields=fields,
         detail=general.detail,
     )
+
+    if 'Flake' in mode.sections:
+        # The sheet-on-sheet root reads its flake as [Flake] (an alias), never
+        # as [flake], and a hetero flake's two materials as [Flake-1]/[Flake-2].
+        # Those two, like [2D-2], declare no order: the form places them
+        # directly after [Flake].
+        flake = result.pop('flake')
+        result['Flake'] = replace(
+            flake,
+            help='A finite flake slid over the sheet (the flake slide).',
+            detail='With [Flake-1] and [Flake-2] the flake is carved from their '
+                   'matched bilayer, and only its shape is read here.')
+        sheet = _COMMON['2D']
+        for n in (1, 2):
+            result[f'Flake-{n}'] = SectionOverride(
+                label=f'Flake material {n}', fields=sheet.fields,
+                help=f'Layer {n} of a two-material flake, bottom first.')
 
     return result
 

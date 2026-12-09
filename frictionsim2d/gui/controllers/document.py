@@ -75,6 +75,8 @@ class ExpansionDirs(NamedTuple):
 #: merely looks like one (`2D-`, `2Dx`) is folded (mirrors
 #: `frictionsim2d.run.naming.loopability_section`).
 _NUMBERED_SHEET = re.compile(r'^2D-(\d+)$')
+#: A hetero-flake material section: ``[Flake-1]``, ``[Flake-2]``.
+_FLAKE_SHEET = re.compile(r'^Flake-\d+$')
 
 #: The written spelling of the first sheet when there is a second one. The
 #: document itself always calls it `2D` -- see `normalised_values`.
@@ -373,6 +375,18 @@ class ConfigDocument:
             SheetConfig, name='second_material', key=self.SECOND_SHEET,
             optional=True,
         )
+        spec.fields = [f for f in spec.fields if f.key != 'materials_list']
+        return spec
+
+    def flake_material_keys(self) -> List[str]:
+        """The hetero-flake material sections (``[Flake-1]``, ``[Flake-2]``)
+        this config holds, in order. Only the flake slide reads them."""
+        return sorted((k for k in self.values if _FLAKE_SHEET.match(k)),
+                      key=lambda k: int(k.split('-')[1]))
+
+    def flake_material_spec(self, key: str) -> SectionSpec:
+        """The schema of one ``[Flake-N]``: a ``SheetConfig`` without the sweep list."""
+        spec = describe_section(SheetConfig, name=key, key=key, optional=False)
         spec.fields = [f for f in spec.fields if f.key != 'materials_list']
         return spec
 

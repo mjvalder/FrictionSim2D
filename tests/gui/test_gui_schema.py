@@ -145,7 +145,9 @@ class TestSectionOrder:
         default_order = SectionOverride().order
         undeclared = sorted(key for key, s in overrides_for(model).items()
                             if s.order == default_order)
-        assert undeclared == ['2D-2']
+        # [Flake-1]/[Flake-2] are placed after [Flake] the same way.
+        placed_by_the_form = {'2D-2', 'Flake-1', 'Flake-2'}
+        assert '2D-2' in undeclared and set(undeclared) <= placed_by_the_form
 
         orders = [s.order for s in overrides_for(model).values()
                   if s.order != default_order]
@@ -474,3 +476,16 @@ def test_the_spring_help_quotes_the_exact_conversion_factor(field):
     detail = overrides_for('sheetonsheet')['general'].fields[field].detail
     assert f'{NM_TO_EV_A2}' in detail
     assert 'divide by 16.02)' not in detail
+
+
+@pytest.mark.parametrize('model, unit, label_end', [
+    ('afm', 'nN', 'loads'),
+    ('indent', 'nN', 'loads'),
+    ('sheetonsheet', 'GPa', 'pressures'),
+])
+def test_scan_angle_loads_take_the_familys_load_unit(model, unit, label_end):
+    """Sheet-on-sheet compares the scan-angle loads against v_pressure (GPa)."""
+    from frictionsim2d.gui.schema.overrides import field_override  # pylint: disable=import-outside-toplevel
+    override = field_override(model, 'general', 'scan_angle_force')
+    assert override.unit == unit
+    assert override.label.endswith(label_end)

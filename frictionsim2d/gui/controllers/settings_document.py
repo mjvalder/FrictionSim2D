@@ -6,8 +6,12 @@ built by the same form machinery as the config tab rather than a parallel one.
 
 **The file is always written complete.** ``load_settings`` takes the first file
 it finds and does not merge, so a partial file would reset what it omitted.
-Groups in `HIDDEN_SETTINGS` are kept in the values and the file, but get no
-form section (the ``aiida`` CLI owns them).
+Groups in `HIDDEN_SETTINGS` (only ``integrity``) are kept in the values and the
+file, but get no form section.
+
+**Values are keyed by alias**, the spelling ``settings.yaml`` documents
+(``LJ_cutoff``, ``quench_melt_temp``, ``time_int_type``): the form's editors are
+keyed by alias, and the models accept both spellings on input.
 
 **A settings.yaml in the working directory is not picked up automatically.**
 The search is the explicit ``--settings-file`` argument, then
@@ -65,11 +69,11 @@ class SettingsDocument:
         """
         settings = load_settings(settings_file=settings_file)
         origin = Path(settings_file) if settings_file else _origin_or_none()
-        return cls(values=settings.model_dump(mode='json'), source_path=origin)
+        return cls(values=settings.model_dump(mode='json', by_alias=True), source_path=origin)
 
     @classmethod
     def defaults(cls) -> 'SettingsDocument':
-        return cls(values=GlobalSettings().model_dump(mode='json'))
+        return cls(values=GlobalSettings().model_dump(mode='json', by_alias=True))
 
     # ---------------------------------------------------------------- schema
 
@@ -145,7 +149,7 @@ class SettingsDocument:
         target = Path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(
-            yaml.safe_dump(settings.model_dump(mode='json'), sort_keys=False),
+            yaml.safe_dump(settings.model_dump(mode='json', by_alias=True), sort_keys=False),
             encoding='utf-8',
         )
         self.source_path = target
@@ -154,7 +158,7 @@ class SettingsDocument:
 
     def differs_from_defaults(self) -> Dict[str, List[str]]:
         """Which values are not the built-in default, per section."""
-        defaults = GlobalSettings().model_dump(mode='json')
+        defaults = GlobalSettings().model_dump(mode='json', by_alias=True)
         changed: Dict[str, List[str]] = {}
         for section, values in self.values.items():
             if not isinstance(values, dict):

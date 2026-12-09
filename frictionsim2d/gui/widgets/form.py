@@ -1652,6 +1652,10 @@ class ConfigForm(QWidget):
                         # Directly after the first sheet: a config whose two
                         # materials are pages apart is one nobody can read.
                         self._add_section(second)
+                if section.key == 'Flake':
+                    # A hetero flake's two materials, after the shape spec.
+                    for spec in self._flake_material_sections():
+                        self._add_section(spec)
 
             # A material change lives in a component section, not
             # [lj_override], but it changes which elements the pair combos
@@ -1713,6 +1717,19 @@ class ConfigForm(QWidget):
         spec = self.document.second_material_spec()
         spec.optional = False
         return spec
+
+    def _flake_material_sections(self) -> List[SectionSpec]:
+        """Synthetic specs for the ``[Flake-N]`` sections the config holds.
+
+        Like `[2D-2]`, they are folded into a derived list by a model
+        validator, so introspection cannot produce them. They are shown when
+        a loaded config has them, so they can be edited rather than carried
+        unseen.
+        """
+        keys = getattr(self.document, 'flake_material_keys', None)
+        if keys is None:
+            return []
+        return [self.document.flake_material_spec(k) for k in keys()]
 
     def _material_sweep_state(self) -> bool:
         """Whether `[2D]`'s sweep box is currently ticked, before a rebuild
@@ -1780,7 +1797,7 @@ class ConfigForm(QWidget):
 
     #: Sections `scan_config_elements` actually reads; only these need to
     #: trigger a refresh.
-    _LJ_ELEMENT_SECTIONS = ('2D', '2D-2', 'tip', 'sub', 'flake')
+    _LJ_ELEMENT_SECTIONS = ('2D', '2D-2', 'tip', 'sub', 'flake', 'Flake', 'Flake-1', 'Flake-2')
 
     def _wire_lj_known_elements_refresh(self) -> None:
         if 'lj_override' not in self.sections:

@@ -994,7 +994,8 @@ class FlakeConfig(ComponentConfig):
     )
     corner_spring_k: float = Field(
         default=10.0,
-        description="xy spring constant (eV/Å²) tethering corner atoms during indentation.",
+        description=("xy spring constant (eV/Å²) tethering the flake's corner atoms: during "
+                     "AFM indentation, and in the flake slide when corner_hold is on."),
     )
     corner_hold: bool = Field(
         default=False,
@@ -1031,8 +1032,9 @@ class GeneralConfig(BaseModel):
     scan_angle_force: Optional[Union[float, List[float]]] = Field(
         None,
         description=(
-            "Which force/pressure values the scan_angle list applies to; one value "
-            "or a list. Omitted: every angle is applied to every force/pressure."
+            "Which loads the scan_angle list applies to; one value or a list. The "
+            "load is the family's own: force in nN for AFM, pressure in GPa for "
+            "sheet-on-sheet. Omitted: every angle is applied to every load."
         )
     )
     scan_speed: Optional[Union[float, List[float]]] = 2.0

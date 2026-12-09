@@ -163,6 +163,9 @@ SHEET_ON_SHEET = SimulationFamily(
             # slide_a<angle>.in per angle here); the PES scan below
             # overrides write_inputs entirely and never looks at outer_loop.
             outer_loop_choices=('pressure', 'scan_speed', 'scan_angle'),
+            # A [Flake] routes the build to the flake slide
+            # (run/simulate.py); the PES sheet scan never reads it.
+            sections=('Flake',),
         ),
         SimulationMode(
             key='pes', model='pes_sheet',

@@ -55,7 +55,10 @@ The Amorphous block family makes the amorphous blocks the other two consume;
 see [Amorphous blocks](#amorphous-blocks).
 
 The mode changes which sections are offered — `[indent]` only for an indent run,
-`[pes]` only for a scan — and which run scripts the build produces. The form
+`[pes]` only for a scan, `[Flake]` only for a sheet-on-sheet slide — and which
+run scripts the build produces. Ticking `[Flake]` turns a sheet-on-sheet slide
+into a flake slide. A config with `[Flake-1]` and `[Flake-2]` (a two-material
+flake, bottom layer first) shows them directly after `[Flake]`. The form
 keeps its scroll position across the switch, so re-picking a mode does not
 throw you back to the top of a long section list.
 
@@ -580,6 +583,10 @@ The Settings tab shows the effective `GlobalSettings` and which file they came
 from. Editing a value and pressing Render or Generate applies it: the tab edits
 a document, a build reads a file, so the build writes `settings.yaml` into the
 workspace first and passes it explicitly.
+
+Fields are keyed by the spelling `settings.yaml` documents, so a saved file
+writes `LJ_cutoff`, `quench_melt_temp` and `time_int_type`, not their field
+names.
 
 **Save to workspace** writes the file without building. **Revert to defaults**
 discards the file's values for the built-in ones. The file written is always

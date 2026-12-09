@@ -37,7 +37,7 @@ __all__ = ['scan_config_elements']
 #: and `tip` for AFM-like models, just `2D` for sheet-on-sheet); `2D-2` and
 #: `flake` are included for forward compatibility with configs this GUI
 #: version does not itself build but may still hold in `document.values`.
-_COMPONENT_SECTIONS = ('2D', '2D-2', 'tip', 'sub', 'flake')
+_COMPONENT_SECTIONS = ('2D', '2D-2', 'tip', 'sub', 'flake', 'Flake', 'Flake-1', 'Flake-2')
 
 #: Sections a material sweep templates. Only the sheets: the list names sheet
 #: materials, so unioning a templated tip or substrate over it would scan
