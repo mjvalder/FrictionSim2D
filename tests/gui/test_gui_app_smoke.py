@@ -1065,10 +1065,11 @@ class TestFamilyFieldFiltering:
         assert 'force' in fields
         assert 'pressure' not in fields
 
-    def test_afm_hides_the_sheet_only_springs(self, general_fields):
+    def test_afm_hides_the_bond_spring_but_keeps_the_drive_spring(self, general_fields):
+        """driving_spring is the AFM tip's drive spring too (afm/base.py)."""
         fields = general_fields('afm')
         assert 'bond_spring' not in fields
-        assert 'driving_spring' not in fields
+        assert 'driving_spring' in fields
 
     def test_sheet_on_sheet_offers_pressure_but_not_load(self, general_fields):
         fields = general_fields('sheetonsheet')

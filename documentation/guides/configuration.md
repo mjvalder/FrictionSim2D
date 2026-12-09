@@ -553,6 +553,28 @@ Common failures:
 - Invalid sheet-on-sheet layer count
 - A `run sheetonsheet` slide (plain, hetero or `[Flake]`) with no `[general] pressure`
 - Incompatible `constraint_mode` with potentials that already include internal interlayer interactions
+- `[lattice_match]` on a run that is never matched: one material, a twisted stack
+  (`twist_angle`), or the flake slide. Only an aligned `[2D-1]`/`[2D-2]` pair is matched.
+
+### Settings this run does not use
+
+Before anything is built, every field set to a non-default value is checked
+against the run it is in (`frictionsim2d/core/applicability.py`, which the GUI
+asks too). There are three outcomes:
+
+- **Error, the build is refused:** the config asks for something the run cannot
+  do. Today that is only the `[lattice_match]` case above.
+- **Warning, not built yet:** a valid option that has no effect for this kind of
+  run yet: `[general] finite_sheet` in sheet-on-sheet, and
+  `settings.geometry.finite_sheet_sheetonsheet_edge_mode = rigid`.
+- **Warning, does not apply:** the field belongs to another kind of run. For
+  example `force` or AFM tip geometry in a sheet-on-sheet run, `pressure` in AFM,
+  `dispersion` on a non-MLIP sheet, `[pes]` outside a PES scan, or `settings.quench`
+  with no amorphous tip or substrate.
+
+Warnings are logged once per sweep as `Ignored: [section] key: why`, and the
+build goes ahead. Settings warnings come from `settings.yaml`, so a value tuned
+for one kind of run is reported when you build another.
 
 ## Tips
 

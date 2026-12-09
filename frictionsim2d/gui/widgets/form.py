@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import html
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from PySide6.QtCore import QTimer, Qt, Signal
 from PySide6.QtGui import QCursor
@@ -29,6 +29,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ...core.applicability import (field_is_restricted, field_objection, run_view,
+                                   section_objection)
 from ...run.placeholders import has_template_marker
 from ..controllers.document import ConfigDocument, DocumentError
 from ..controllers.elements import scan_config_elements
@@ -37,11 +39,13 @@ from ..controllers.interlayer import (
     interlayer_g_placeholder,
 )
 from ..schema.introspect import FieldKind, FieldSpec, SectionSpec
+from ..schema.simulation_types import MODES
 from ..schema.overrides import (
     DOC_PREDICATES,
     ENABLED,
     INTERLAYER_STYLE_LABELS,
     SET,
+    SETTINGS_MODEL,
     SectionOverride,
     field_override,
     hidden_fields,
@@ -250,6 +254,13 @@ class SectionForm(QGroupBox):
         self._gate_first_row: Dict[str, int] = {}
         self._loading = False
         self._collapsed = False
+        #: The owning ConfigForm's `run_view`, for what applies to this run
+        #: (core.applicability). None for a form with no run to ask about.
+        self._run_view = getattr(parent, 'run_view', None)
+        #: The key the applicability rules know this section by.
+        self._rule_key = (f'settings.{section.key}'
+                          if getattr(document, 'model', None) == SETTINGS_MODEL
+                          else section.key)
 
         locked = document.is_section_locked(section.key)
         if section.optional and not locked:
@@ -824,6 +835,8 @@ class SectionForm(QGroupBox):
         """Whether `key`'s row is currently visible, i.e. not hidden behind
         an unticked gate checkbox or a false `visible_if`. A field with
         neither (the common case) is always open."""
+        if not self.applies(key):
+            return False
         key_override = self.override.fields.get(key) if self.override else None
         if not key_override:
             return True
@@ -833,6 +846,28 @@ class SectionForm(QGroupBox):
             return True
         box = self._gate_boxes.get(key_override.gate)
         return box is None or box.isChecked()
+
+    def _current_view(self):
+        return self._run_view() if self._run_view is not None else None
+
+    def applies(self, key: str, view=None) -> bool:
+        """Whether `key` is read by the run this config builds
+        (:mod:`frictionsim2d.core.applicability`). True when there is no run
+        to ask about."""
+        view = view if view is not None else self._current_view()
+        if view is None:
+            return True
+        return field_objection(view, self._rule_key, key,
+                               self.document.values.get(self.section.key, {})) is None
+
+    def _drops_hidden(self) -> bool:
+        """Whether a field hidden as not applicable leaves the document.
+
+        A config's does: it belongs to this run alone. Settings never do: one
+        `settings.yaml` serves every kind of run, and dropping an AFM value
+        while a sheet config is open would reset it for the next AFM run.
+        """
+        return self._rule_key == self.section.key
 
     def _predicate_holds(self, key: str) -> bool:
         """`key`'s `visible_if`, evaluated over the whole document.
@@ -862,18 +897,22 @@ class SectionForm(QGroupBox):
         Run parameters offers an interlayer style), which this section's own
         commits never see change.
         """
-        if not self.override:
-            return
-        for key, key_override in self.override.fields.items():
-            if not key_override.visible_if:
+        view = self._current_view()
+        fields = self.override.fields if self.override else {}
+        for key in list(self._rows):
+            key_override = fields.get(key)
+            restricted = view is not None and field_is_restricted(self._rule_key, key)
+            if key_override and key_override.gate:
+                continue                       # its gate checkbox shows and hides it
+            if not restricted and not (key_override and key_override.visible_if):
                 continue
-            label, _cell = self._rows.get(key, (None, None))
-            if label is None:
-                continue
+            label, _cell = self._rows[key]
             row, _role = self.form.getWidgetPosition(label)
             if row >= 0:
-                self.form.setRowVisible(row, self._predicate_holds(key))
-        self._apply_interlayer_placeholders()
+                self.form.setRowVisible(
+                    row, self._predicate_holds(key) and self.applies(key, view))
+        if self.override:
+            self._apply_interlayer_placeholders()
 
     def _apply_interlayer_placeholders(self) -> None:
         """What an empty interlayer file / Gaussian g will run with."""
@@ -968,6 +1007,21 @@ class SectionForm(QGroupBox):
 
         for key, editor in self.editors.items():
             if is_material_section and key == 'materials_list':
+                continue
+
+            if self._drops_hidden() and not self.applies(key):
+                # Not read by this run, so not offered: a value typed before
+                # (or loaded from a file) must not survive in the config. One
+                # equal to its default is left alone -- it asks for nothing
+                # (core.applicability ignores defaults too), and dropping the
+                # defaults a blank config is seeded with would make an untouched
+                # commit change the document.
+                section_values = self.document.values.get(self.section.key, {})
+                spec = specs.get(key)
+                current = section_values.get(key)
+                if current is not None and (spec is None or current != spec.default):
+                    section_values.pop(key)
+                    self.document.dirty = True
                 continue
 
             key_override = self.override.fields.get(key) if self.override else None
@@ -1610,10 +1664,34 @@ class ConfigForm(QWidget):
         #: Fields the assistant set, ``(section, key) -> "before → after"``.
         #: Kept here, not only on the editors, so they survive `rebuild()`.
         self._highlights: Dict[Tuple[str, str], str] = {}
+        #: For the Settings form: ``() -> (config values, model)`` of the config
+        #: being edited, so the settings shown follow the run being built.
+        self.run_context: Optional[Callable[[], Tuple[Mapping[str, Any], str]]] = None
 
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
         self.rebuild()
+
+    def run_view(self):
+        """The run this form's fields are judged against, or None.
+
+        A config form judges its own document; the Settings form judges the
+        config `run_context` names, with these settings.
+        """
+        document = self.document
+        model = getattr(document, 'model', None)
+        if model == SETTINGS_MODEL:
+            if self.run_context is None:
+                return None
+            values, config_model = self.run_context()
+            try:
+                settings = document.as_settings()
+            except Exception:  # pylint: disable=broad-except  # mid-edit, invalid
+                settings = None
+            return run_view(values, config_model, settings)
+        if model not in MODES:
+            return None
+        return run_view(document.values, model)
 
     @property
     def document(self) -> ConfigDocument:
@@ -1825,6 +1903,7 @@ class ConfigForm(QWidget):
         interlayer controls depend on other sections (the sheet potential,
         the style in Run parameters), so every edit re-asks all of them.
         """
+        self._apply_section_applicability()
         for form in self.sections.values():
             form.apply_visibility()
         section_form = self.sections.get('lj_override')
@@ -1842,6 +1921,29 @@ class ConfigForm(QWidget):
                 partial=len(many_body) < len(all_styles))
         else:
             pair_editor.set_interlayer_note(None)
+
+    def _apply_section_applicability(self) -> None:
+        """Hide every section this run does not read; a config also loses it.
+
+        `[lattice_match]` is the case in point: offered only once a second
+        material is added, and gone again when the stack is twisted.
+        """
+        view = self.run_view()
+        if view is None:
+            return
+        settings_form = self.document.model == SETTINGS_MODEL
+        for key, form in self.sections.items():
+            rule_key = f'settings.{key}' if settings_form else key
+            objection = section_objection(view, rule_key, self.document.values.get(key, {}))
+            form.setVisible(objection is None)
+            if (objection is not None and not settings_form and form.section.optional
+                    and self.document.has_section(key)
+                    and not self.document.is_section_locked(key)):
+                self.document.enable_section(key, False)
+                if form.isCheckable():
+                    form.blockSignals(True)
+                    form.setChecked(False)
+                    form.blockSignals(False)
 
     def _refresh_lj_known_elements(self) -> None:
         section_form = self.sections.get('lj_override')

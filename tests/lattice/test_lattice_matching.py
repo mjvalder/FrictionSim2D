@@ -207,7 +207,6 @@ def test_find_coincidence_lattice_skips_degenerate_sub_angstrom_cells():
 class TestLatticeMatchConfig:
     def test_defaults(self):
         cfg = LatticeMatchConfig()
-        assert cfg.method == 'zur_mcgill'
         assert cfg.strain_tol == 0.02
         assert cfg.max_supercell == 10
         assert cfg.area_tol == 0.10

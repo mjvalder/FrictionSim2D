@@ -478,7 +478,6 @@ def test_settings_origin_returns_explicit_path(tmp_path, monkeypatch):
 def test_lattice_match_section_is_parsed(tmp_path):
     from frictionsim2d.core.config import LatticeMatchConfig
     lm = LatticeMatchConfig()
-    assert lm.method == "zur_mcgill"
     assert lm.strain_tol == 0.02
     assert lm.max_supercell == 10
     assert lm.area_tol == 0.10
@@ -1393,3 +1392,10 @@ def test_write_effective_settings_round_trips(tmp_path, monkeypatch):
     assert load_settings(settings_file=target) == GlobalSettings()
     assert effective_settings_yaml(target) == yaml.dump(GlobalSettings().model_dump(),
                                                         default_flow_style=False)
+
+
+def test_lattice_match_method_is_gone_and_an_old_key_is_ignored():
+    """`method` had one value and was never read; an old config may still carry it."""
+    from frictionsim2d.core.config import LatticeMatchConfig
+    assert 'method' not in LatticeMatchConfig.model_fields
+    assert LatticeMatchConfig.model_validate({'method': 'zur_mcgill'}) == LatticeMatchConfig()

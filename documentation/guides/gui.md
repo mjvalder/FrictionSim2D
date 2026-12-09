@@ -54,6 +54,15 @@ Three families, each with a mode:
 The Amorphous block family makes the amorphous blocks the other two consume;
 see [Amorphous blocks](#amorphous-blocks).
 
+**Only what the run reads is offered.** The form asks the same table the build
+checks (`frictionsim2d/core/applicability.py`, see
+[configuration.md](configuration.md#settings-this-run-does-not-use)) and hides
+every field and section the run being configured would not use. For example:
+`[lattice_match]` appears only once a second material is added, and leaves again
+with a twist angle; the MLIP fields appear only for an MLIP sheet; the twist
+tolerances appear only with a twist angle; `finite_sheet` is offered for AFM
+only. A hidden field that holds a non-default value is dropped from the config.
+
 The mode changes which sections are offered — `[indent]` only for an indent run,
 `[pes]` only for a scan, `[Flake]` only for a sheet-on-sheet slide — and which
 run scripts the build produces. Ticking `[Flake]` turns a sheet-on-sheet slide
@@ -592,6 +601,11 @@ names.
 discards the file's values for the built-in ones. The file written is always
 complete — `load_settings` replaces rather than merges, so a partial file would
 silently reset every value it omitted.
+
+The Settings tab follows the Builder: it shows only the groups and fields the
+config being built reads, so AFM tip geometry disappears while a sheet-on-sheet
+config is open, and `quench` shows only with an amorphous tip or substrate.
+Hidden settings keep their values: one `settings.yaml` serves every kind of run.
 
 Two groups are worth knowing about:
 

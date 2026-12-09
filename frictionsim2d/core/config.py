@@ -1253,8 +1253,11 @@ class IndentConfig(BaseModel):
 
 
 class LatticeMatchConfig(BaseModel):
-    """Lattice-matching parameters for heterostructure interfaces."""
-    method: Literal['zur_mcgill'] = 'zur_mcgill'
+    """Lattice-matching parameters for heterostructure interfaces.
+
+    The coincidence supercell is always found by the Zur-McGill search; an old
+    config's ``method = zur_mcgill`` is ignored like any unknown key.
+    """
     strain_tol: float = Field(default=0.02, ge=0.0, le=1.0)
     max_supercell: int = Field(default=10, ge=1)
     area_tol: float = Field(default=0.10, ge=0.0, le=1.0)

@@ -102,9 +102,10 @@ AFM = SimulationFamily(
     sections=('2D', 'tip', 'sub', 'general'),
     optional_sections=('flake', 'lattice_match', 'lj_override'),
     has_layer_levels=True,
-    # The AFM templates drive the tip with a normal load; pressure and the two
-    # spring constants appear only in the sheet-on-sheet templates.
-    unsupported_general=('pressure', 'bond_spring', 'driving_spring'),
+    # The AFM templates drive the tip with a normal load; pressure and the bond
+    # spring appear only in the sheet-on-sheet templates. driving_spring is the
+    # tip's drive spring here (afm/base.py), so it stays.
+    unsupported_general=('pressure', 'bond_spring'),
     outer_loop_choices=('force',),
     modes=(
         SimulationMode(

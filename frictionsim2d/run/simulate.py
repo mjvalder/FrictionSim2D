@@ -21,6 +21,7 @@ from ..core.config import (
     parse_config,
     redact_secrets,
 )
+from ..core.applicability import ignored_settings
 from .expand import (
     _validate_runtime_sweep_ordering,
     expand_config_sweeps,
@@ -135,6 +136,26 @@ def _select_sheet_builder_cls(model, config_obj):
 # pylint: enable=import-outside-toplevel
 
 
+def _report_ignored_settings(configs: List[Dict[str, Any]], model: str, settings) -> None:
+    """Refuse a sweep any member of which is the wrong run; warn, once per
+    sweep, about every field set where the run does not use it
+    (:mod:`frictionsim2d.core.applicability`)."""
+    errors: List[str] = []
+    warned = set()
+    for run_dict in configs:
+        for notice in ignored_settings(run_dict, model, settings):
+            text = notice.render()
+            if notice.is_error:
+                if text not in errors:
+                    errors.append(text)
+            elif text not in warned:
+                warned.add(text)
+                logger.warning("Ignored: %s", text)
+    if errors:
+        raise ValueError("This config asks for something the run cannot do:\n  "
+                         + "\n  ".join(errors))
+
+
 def run_simulations(
     config_file: str,
     model: str,
@@ -207,6 +228,7 @@ def run_simulations(
         no_load = missing_pressure(run_dict, model)
         if no_load is not None:
             raise ValueError(no_load)
+    _report_ignored_settings(configs_to_run, model, defaults)
     if model in AFM_LIKE_MODELS:
         preflight_amorphous(configs_to_run, defaults, config_file, settings_file)
 

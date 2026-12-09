@@ -402,7 +402,7 @@ _COMMON: Dict[str, SectionOverride] = {
             ),
             'driving_spring': FieldOverride(
                 label='Driving spring constant', order=10, unit='N/m',
-                help='Stiffness of the spring dragging the moving sheet.',
+                help='Stiffness of the spring dragging the tip or the moving sheet.',
                 detail='Converted to eV/Å² in the builder (divide by NM_TO_EV_A2 = 16.02176634).',
                 required_if_settings=('simulation.drive_method', 'virtual_atom'),
             ),

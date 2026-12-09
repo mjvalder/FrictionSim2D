@@ -142,8 +142,9 @@ _PES = _fields(_PROTOCOL, 'grid_n', 'grid_n_refine', 'z_relax', 'tip_load',
                'scan_cells', 'eval_mode', 'md_steps')
 _INDENT = {**_fields(_PROTOCOL, 'hold_steps', 'z_step', 'n_steps'),
            'seed': _REALIZATION}
-_LATTICE_MATCH = _fields(_GEOMETRY, 'method', 'strain_tol', 'max_supercell',
-                         'area_tol')
+# `method` was here until 2026-12: it had one value and was never read, so it
+# was always elided; an old tree's copy is ignored by the split.
+_LATTICE_MATCH = _fields(_GEOMETRY, 'strain_tol', 'max_supercell', 'area_tol')
 
 _SETTINGS = {
     'geometry': _fields(

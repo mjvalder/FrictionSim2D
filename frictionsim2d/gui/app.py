@@ -915,6 +915,10 @@ class MainWindow(QMainWindow):
         self.settings_form = ConfigForm(self.settings_document, page,
                                         start_collapsed=True)
         self.settings_form.changed.connect(self._on_settings_changed)
+        # Settings that the config being built never reads are hidden (never
+        # dropped: one settings.yaml serves every kind of run).
+        self.settings_form.run_context = lambda: (self.document.values, self.document.model)
+        self.settings_form.refresh_visibility()
         layout.addLayout(_fold_controls(page, self.settings_form))
 
         scroll = QScrollArea(page)
@@ -1704,6 +1708,8 @@ class MainWindow(QMainWindow):
 
     def _on_config_changed(self) -> None:
         self._refresh_counts()
+        if getattr(self, 'settings_form', None) is not None:
+            self.settings_form.refresh_visibility()
         if self._render_snapshot is not None:
             self.viewport.set_stale(self.document.to_dict() != self._render_snapshot)
 

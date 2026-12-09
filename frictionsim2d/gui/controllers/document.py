@@ -41,6 +41,7 @@ from ...run.expand import (
 )
 from ...run.naming import AFM_LIKE_MODELS, loopability, output_dir_for
 from ...core.utils.paths import find_existing
+from ...core.applicability import ignored_settings
 from ..schema.introspect import SectionSpec, describe_model, describe_section
 from ..schema.overrides import override_for_section, overrides_for
 from ..schema.simulation_types import MODES, sections_for
@@ -662,8 +663,17 @@ class ConfigDocument:
             return self._validate_quench(settings)
 
         payload = self.normalised_values()
-        payload['settings'] = (settings or load_settings()).model_dump()
+        effective = settings or load_settings()
+        payload['settings'] = effective.model_dump()
         result = self._validate_styles(payload)
+
+        # A field this run would not use and that makes it the wrong run
+        # (core.applicability): refused here as `run_simulations` refuses it.
+        for notice in ignored_settings(self.values, self.model, effective):
+            if notice.is_error:
+                result.issues.append(ConfigIssue(
+                    message=notice.message, section=notice.section, key=notice.key,
+                    kind='applicability'))
 
         conflict = outer_loop_conflict(self.values, self.model)
         if conflict is not None:
