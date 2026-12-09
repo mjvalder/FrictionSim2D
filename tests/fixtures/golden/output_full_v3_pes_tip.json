@@ -249,13 +249,20 @@
    "ejected_bonds": 8.0,
    "heating_sigma": 8.0,
    "gap_rise": 0.05,
+   "sheet_hole_bonds": 1.2,
+   "sheet_heating_sigma": 30.0,
+   "sheet_gap_rise": 0.1,
+   "broken_bond_stretch": 1.5,
+   "broken_bonds": 0.01,
+   "broken_bonds_shift": 0.02,
+   "broken_bonds_slip": 0.001,
    "collapse": true,
    "frozen_std": 1e-06,
    "gap_start_samples": 25,
    "sheet_heating_skip_samples": 5,
    "sheet_gap_end_samples": 50,
    "margins": {},
-   "version": "1.0.0"
+   "version": "1.1.0"
   },
   "summary_definition": {
    "cof": "ratio_of_means: mean(LF)/mean(NF)",
@@ -559,7 +566,7 @@
      "gap_rise": null,
      "gap_min_any": null
     },
-    "thresholds_version": "1.0.0",
+    "thresholds_version": "1.1.0",
     "ruled_by_user": false,
     "overridden": false,
     "original_status": "",

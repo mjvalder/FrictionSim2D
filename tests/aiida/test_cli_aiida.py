@@ -188,12 +188,12 @@ def test_recheck_reports_flipped_points_and_is_idempotent(store, tmp_path):
     _imported(root, eject=(30.0,))
     settings = tmp_path / 'settings.yaml'
     settings.write_text('integrity:\n  ejected_atoms: 3\n  isolated_atoms: 3\n'
-                        "  version: '1.1.0'\n", encoding='utf-8')
+                        "  version: '1.2.0'\n", encoding='utf-8')
 
     result = _run('recheck', 'camp', '--settings-file', str(settings))
 
     assert result.exit_code == 0, result.output
-    assert 'thresholds v1.1.0' in result.output
+    assert 'thresholds v1.2.0' in result.output
     assert f're-checked {_pid(root, 30.0)}: failed_integrity -> complete' in result.output
     again = _run('recheck', 'camp', '--settings-file', str(settings))
     assert again.exit_code == 0, again.output
@@ -207,7 +207,7 @@ def test_recheck_exits_1_when_a_point_cannot_be_checked(store, tmp_path, monkeyp
     root = tmp_path / 'sim'
     _imported(root, eject=(30.0,))
     settings = tmp_path / 'settings.yaml'
-    settings.write_text("integrity:\n  version: '1.1.0'\n", encoding='utf-8')
+    settings.write_text("integrity:\n  version: '1.2.0'\n", encoding='utf-8')
 
     def broken(*_args, **_kwargs):
         raise RuntimeError('structure unreadable')
@@ -229,7 +229,7 @@ def test_rule_withdraw_pending_drops_a_lost_files_ruling(store, tmp_path):
     assert _run('rule', 'camp', '--rulings', str(review)).exit_code == 0
     review.unlink()
     settings = tmp_path / 'settings.yaml'
-    settings.write_text("integrity:\n  version: '1.1.0'\n", encoding='utf-8')
+    settings.write_text("integrity:\n  version: '1.2.0'\n", encoding='utf-8')
 
     recheck = _run('recheck', 'camp', '--settings-file', str(settings))
     assert f'ruling pending: {review.resolve()} missing: {pid}' in recheck.output

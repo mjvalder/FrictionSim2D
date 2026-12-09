@@ -329,14 +329,18 @@ from frictionsim2d.run.tree import discover_runs  # noqa: E402
 from tests.helpers.results_tree import make_family_run  # noqa: E402
 
 CLEAN = {'non_finite': False, 'frozen': False, 'hole': 1.0, 'isolated': 0,
-         'ejected': 0, 'T_sigma': 1.0, 'gap_rise': 0.01, 'gap_min_any': 3.0}
+         'ejected': 0, 'T_sigma': 1.0, 'gap_rise': 0.01, 'gap_min_any': 3.0,
+         'broken_bonds': 0.0, 'bond_end_over_built': 0.0, 'bond_shift_coherence': 0.0,
+         'under_bonded': 0.0}
 
 BAD = {'hole': 2.0, 'isolated': 5, 'ejected': 5, 'T_sigma': 10.0,
-       'gap_rise': 0.1, 'gap_min_any': -0.5, 'non_finite': True, 'frozen': True}
+       'gap_rise': 0.1, 'gap_min_any': -0.5, 'non_finite': True, 'frozen': True,
+       'broken_bonds': 0.05}
 
 RULE_OF = {'hole': 'hole', 'isolated': 'isolated_atoms', 'ejected': 'ejected_atoms',
            'T_sigma': 'sheet_heating', 'gap_rise': 'gap_rise',
-           'gap_min_any': 'collapse', 'non_finite': 'non_finite', 'frozen': 'frozen'}
+           'gap_min_any': 'collapse', 'non_finite': 'non_finite', 'frozen': 'frozen',
+           'broken_bonds': 'broken_bonds'}
 
 
 @pytest.mark.parametrize('status,failed,observed', [
@@ -364,7 +368,8 @@ def test_each_rule_fires(key):
 def test_reason_text_and_order():
     v = verdict('complete', {**CLEAN, **BAD, 'hole': 3.6}, IntegritySettings())
     assert v.reasons == ['non_finite', 'frozen', 'hole 3.6 bonds', 'isolated_atoms 5',
-                         'ejected_atoms 5', 'sheet_heating 10 sigma_T', 'gap_rise 0.1',
+                         'ejected_atoms 5', 'broken_bonds 0.05 (scattered swaps)',
+                         'sheet_heating 10 sigma_T', 'gap_rise 0.1',
                          'collapse -0.5']
 
 
@@ -642,3 +647,82 @@ def test_check_files_afm_n_heat_sums_all_sheet_layers(tmp_path):
     v = check_files('complete', None, 'afm', 2, 300.0, f, r,
                     {'layer_1': {1}, 'layer_2': {2}}, S)
     assert v.measures['n_heat'] == 512 and v.measures['hole'] < 1.5
+
+
+# --------------------------------------------------------------------------
+# Broken bonds (v1.1.0, sheet-like families)
+# --------------------------------------------------------------------------
+
+from frictionsim2d.postprocessing.integrity import (  # noqa: E402
+    bond_kind, bond_measures, family_settings)
+
+
+def _write_bonds_data(path, xyz, box, ids=None, types=None):
+    ids = np.arange(1, len(xyz) + 1) if ids is None else ids
+    types = np.ones(len(xyz), dtype=int) if types is None else types
+    rows = '\n'.join(f'{i} 1 {t} {x:.6f} {y:.6f} {z:.6f}'
+                     for i, t, (x, y, z) in zip(ids, types, xyz))
+    path.write_text(f"""test\n\n{len(xyz)} atoms\n\n{box['x'][0]} {box['x'][1]} xlo xhi
+{box['y'][0]} {box['y'][1]} ylo yhi\n{box['z'][0]} {box['z'][1]} zlo zhi\n
+Atoms # molecular\n\n{rows}\n""")
+    return path
+
+
+def _bilayer():
+    a, _ = _hex_layer(0.0)
+    b, box = _hex_layer(3.5)
+    types = np.r_[np.ones(len(a), int), np.full(len(b), 2)]
+    return np.vstack([a, b]), box, types
+
+
+LAYERS = {'layer_1': {1}, 'layer_2': {2}}
+
+
+def test_intact_bilayer_has_no_broken_bonds(tmp_path):
+    xyz, box, types = _bilayer()
+    ref = _write_bonds_data(tmp_path / 'ref.lmp', xyz, box, types=types)
+    rng = np.random.default_rng(1)
+    end = _write_bonds_data(tmp_path / 'end.data', xyz + rng.normal(0, 0.05, xyz.shape) + [30, 0, 0],
+                      box, types=types)
+    m = bond_measures(end, ref, LAYERS, S)
+    assert m['broken_bonds'] == 0.0 and m['under_bonded'] == 0.0
+    assert bond_kind(m) == 'none'
+
+
+def test_slid_half_layer_is_an_intralayer_slip(tmp_path):
+    xyz, box, types = _bilayer()
+    ref = _write_bonds_data(tmp_path / 'ref.lmp', xyz, box, types=types)
+    end = xyz.copy()
+    top = (types == 2) & (xyz[:, 1] < box['y'][1] / 2)
+    end[top, 0] += 8.0 * np.sqrt(3.0)              # 8 cells along x: partners swap, far away
+    extra = np.vstack([end, [[0.0, 0.0, 20.0]]])  # a drive anchor the reference lacks
+    path = _write_bonds_data(tmp_path / 'end.data', extra, box,
+                       types=np.r_[types, 17])
+    m = bond_measures(path, ref, LAYERS, S)
+    assert 0 < m['broken_bonds'] < 0.05
+    assert m['bond_end_over_built'] > 3 and m['under_bonded'] == 0.0
+    assert bond_kind(m) == 'intralayer slip'
+    v = verdict('complete', {**CLEAN, **m}, family_settings(S, 'sheetonsheet'))
+    assert v.status == 'failed_integrity'
+    assert v.reasons[0].startswith('broken_bonds') and 'intralayer slip' in v.reasons[0]
+
+
+def test_bond_rule_thresholds_by_kind():
+    sheet = family_settings(S, 'sheetonsheet')
+    def status(**m):
+        return verdict('complete', {**CLEAN, **m}, sheet).status
+    shift = dict(bond_shift_coherence=0.9, bond_end_over_built=1.6)
+    assert status(broken_bonds=0.015, **shift) == 'complete'          # shift needs 2%
+    assert status(broken_bonds=0.025, **shift) == 'failed_integrity'
+    assert status(broken_bonds=0.015, bond_shift_coherence=0.2) == 'failed_integrity'
+    assert status(broken_bonds=0.005, bond_shift_coherence=0.2) == 'complete'
+    assert status(broken_bonds=0.002, bond_end_over_built=5.0) == 'failed_integrity'
+
+
+def test_family_settings():
+    sheet, afm = family_settings(S, 'sheetonsheet'), family_settings(S, 'afm')
+    assert (sheet.hole_bonds, sheet.heating_sigma, sheet.gap_rise) == (1.2, 30.0, 0.1)
+    assert (afm.hole_bonds, afm.heating_sigma, afm.gap_rise) == (1.5, 8.0, 0.05)
+    assert afm.broken_bonds is None and sheet.broken_bonds == 0.01
+    v = verdict('complete', {k: v for k, v in CLEAN.items() if 'bond' not in k}, afm)
+    assert v.not_applicable == [] and v.status == 'complete'

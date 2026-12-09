@@ -40,6 +40,37 @@ structure. Setting a threshold to `null` turns that rule off.
 | `sheet_heating` | peak sheet temperature is at least this many sigma_T above target, sigma_T = T sqrt(2 / 3N) | `heating_sigma` (8.0) |
 | `gap_rise` | the interlayer gap moves by at least this fraction of its starting value (needs two layers, three for sheet-on-sheet) | `gap_rise` (0.05) |
 | `collapse` | any adjacent-layer gap is negative: the layers passed through each other (sheet-on-sheet only) | `collapse` (true) |
+| `broken_bonds` | at least this fraction of the built same-layer bonds is broken at the end of the slide (sheet-on-sheet family only; see below) | `broken_bonds` (0.01), `broken_bonds_shift` (0.02), `broken_bonds_slip` (0.001), `broken_bond_stretch` (1.5) |
+
+### Sheet-on-sheet thresholds and broken bonds (v1.1.0)
+
+The sheet-on-sheet family (sheetonsheet, hetero, flake, pes_sheet) uses its own thresholds for
+three rules, in place of the shared ones: `sheet_hole_bonds` (1.2), `sheet_heating_sigma` (30)
+and `sheet_gap_rise` (0.10). The centre layers of an intact sheet pair warm by tens of sigma_T
+at high load, and their shear gap can settle 5-10% away from its start, so the shared AFM values
+failed many clean runs. These values, and the broken-bond rule, were fitted to a hand review of
+the 2806 points of the 156-material 261107 sheet-on-sheet set. The AFM family is unchanged.
+
+**Broken bonds.** Stillinger-Weber has no fixed bonds, so a layer can re-bond into a wrong
+structure without a hole or a stray atom. The rule compares the built structure (`build/*.lmp`)
+with the end-of-slide snapshot, atom by atom (matched by id):
+
+1. A bond is a pair of atoms in one layer closer than a cutoff halfway between the first and the
+   second neighbour shell of the built structure (at most 1.35 median nearest-neighbour distances).
+2. Each bond is measured again at the end of the slide, across the periodic box. It is broken
+   when it is longer than `broken_bond_stretch` (1.5) times its built length.
+3. The breakage is sorted into a kind. Each kind has its own threshold on the broken fraction:
+
+| kind | how it is told | threshold |
+|---|---|---|
+| intralayer slip | the median broken bond ends more than 3 times its built length: part of a layer slid away | `broken_bonds_slip` (0.1%) |
+| damage | at least 0.12% of the atoms end with fewer same-layer neighbours than built | `broken_bonds` (1%) |
+| ordered shift | at least 70% of the broken bonds changed by the same in-plane vector: a block of a layer moved one site, every atom keeps its coordination | `broken_bonds_shift` (2%) |
+| scattered swaps | any other breakage | `broken_bonds` (1%) |
+
+Under 0.1% broken counts as no breakage. The reason names the kind, e.g.
+`broken_bonds 0.0421 (ordered shift)`. The measures `broken_bonds`, `bond_end_over_built`,
+`bond_shift_coherence` and `under_bonded` are stored with the verdict.
 
 The snapshot rules (`hole`, `isolated_atoms`, `ejected_atoms`) read the end-of-slide `data/final_*.data`.
 The others read the point's time series. A single stray atom is not a failure, which is why the
