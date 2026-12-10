@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPushButton,
     QToolButton,
@@ -34,6 +35,7 @@ from ...core.applicability import (field_is_restricted, field_objection, run_vie
 from ...run.placeholders import has_template_marker
 from ..controllers.document import ConfigDocument, DocumentError
 from ..controllers.elements import scan_config_elements
+from ..controllers.quench import QUENCH_MODEL
 from ..controllers.interlayer import (
     interlayer_file_placeholder,
     interlayer_g_placeholder,
@@ -321,6 +323,7 @@ class SectionForm(QGroupBox):
 
         self.load()
         self._apply_dependencies()
+        self._apply_settings_fallbacks()
 
     # ------------------------------------------------------ second material
 
@@ -741,6 +744,40 @@ class SectionForm(QGroupBox):
             self._prefill_required()
         finally:
             self._loading = False
+        self._apply_settings_fallbacks()
+
+    #: `[quench]` field -> the ``settings.quench`` field an empty one falls back to.
+    _QUENCH_FALLBACKS = {'slab': 'quench_slab_dims', 'melt_temp': 'melt_temp',
+                         'quench_temp': 'quench_temp', 'quench_rate': 'quench_rate',
+                         'timestep': 'timestep', 'melt_steps': 'melt_steps',
+                         'equilibrate_steps': 'equilibrate_steps'}
+
+    def _apply_settings_fallbacks(self) -> None:
+        """Show what an empty `[quench]` field will run with.
+
+        In quench mode the Settings tab hides its Quench group (the config
+        holds the conditions), so the value an empty field falls back to is
+        shown here instead, where it is used.
+        """
+        if (getattr(self.document, 'model', None) != QUENCH_MODEL
+                or self.section.key != 'quench' or self.settings is None):
+            return
+        quench = getattr(self.settings, 'quench', None)
+        if quench is None:
+            return
+        for key, name in self._QUENCH_FALLBACKS.items():
+            editor = self.editors.get(key)
+            if editor is None:
+                continue
+            value = getattr(quench, name)
+            edits = editor.findChildren(QLineEdit)
+            values = list(value) if isinstance(value, (list, tuple)) else [value]
+            if len(values) != len(edits):
+                values = [', '.join(f'{v:g}' if isinstance(v, float) else str(v)
+                                    for v in values)] * len(edits)
+            for edit, one in zip(edits, values):
+                text = f'{one:g}' if isinstance(one, float) else str(one)
+                edit.setPlaceholderText(f'{text} (Settings › Quench)')
 
     # ---------------------------------------------------------------- state
 
@@ -1903,9 +1940,9 @@ class ConfigForm(QWidget):
         interlayer controls depend on other sections (the sheet potential,
         the style in Run parameters), so every edit re-asks all of them.
         """
-        self._apply_section_applicability()
         for form in self.sections.values():
             form.apply_visibility()
+        self._apply_section_applicability()
         section_form = self.sections.get('lj_override')
         pair_editor = section_form.pair_editor if section_form else None
         if pair_editor is None:
@@ -1935,7 +1972,11 @@ class ConfigForm(QWidget):
         for key, form in self.sections.items():
             rule_key = f'settings.{key}' if settings_form else key
             objection = section_objection(view, rule_key, self.document.values.get(key, {}))
-            form.setVisible(objection is None)
+            # A settings group whose every field is hidden is an empty box:
+            # hidden too (in quench mode, Geometry, Thermostat, Output, ...).
+            emptied = settings_form and bool(form.editors) and not any(
+                form.is_row_visible(k) for k in form.editors)
+            form.setVisible(objection is None and not emptied)
             if (objection is not None and not settings_form and form.section.optional
                     and self.document.has_section(key)
                     and not self.document.is_section_locked(key)):

@@ -511,14 +511,16 @@ _COMMON: Dict[str, SectionOverride] = {
 #: Display metadata of the ``[quench]`` section of a quench config. The
 #: integrity thresholds are deliberately not here (CFG-19): they are a
 #: judgement about results, not a condition of the quench.
-_QUENCH_LIST_HELP = 'Empty: the settings value. A list makes one block each.'
+_QUENCH_LIST_HELP = 'Empty: Settings › Quench (shown greyed). A list makes one block each.'
 _QUENCH_RUN: Dict[str, SectionOverride] = {
     'quench': SectionOverride(
         label='Amorphous block', order=1,
         help='What to melt-quench; one block per material and condition.',
-        detail=('Every condition left empty comes from the Quench group on the '
-                'Settings tab. A list makes one block per value; a block is '
-                'found again only under the same conditions.'),
+        detail=('Every condition left empty comes from Settings › Quench, shown '
+                'greyed in the empty field. That group is hidden on the Settings '
+                'tab in this mode, since the conditions belong here. A list makes '
+                'one block per value; a block is found again only under the same '
+                'conditions.'),
         fields={
             'material': FieldOverride(
                 label='Material', order=1, required=True,
@@ -533,7 +535,7 @@ _QUENCH_RUN: Dict[str, SectionOverride] = {
                 help="Empty: <material>.cif next to the config."),
             'slab': FieldOverride(
                 label='Crystal slab', unit=A, order=5, editor='xyz_dims',
-                help='Empty: the settings quench slab.'),
+                help='Empty: Settings › Quench › Quench slab (shown greyed).'),
             'melt_temp': FieldOverride(
                 label='Melt temperature', unit='K', order=6,
                 help=_QUENCH_LIST_HELP),

@@ -163,3 +163,44 @@ def test_static_family_hiding_agrees_with_the_map(model):
     for key in ('force', 'pressure', 'bond_spring', 'driving_spring'):
         if field_objection(view, 'general', key, {}) is not None:
             assert key in family.unsupported_general, key
+
+
+# ------------------------------------------------------------------ quench (B3)
+
+def test_quench_mode_is_the_quench_section_alone():
+    assert [s.key for s in ConfigDocument.blank('quench').sections()] == ['quench']
+
+
+def test_quench_settings_show_only_what_the_deck_reads(make_form):
+    form = make_form(SettingsDocument.defaults(), start_collapsed=True)
+    form.run_context = lambda: (ConfigDocument.blank('quench').values, 'quench')
+    form.refresh_visibility()
+    shown = {key for key, section in form.sections.items() if not section.isHidden()}
+    assert shown == {'simulation', 'hpc', 'aiida'}
+    simulation = form.sections['simulation']
+    assert {k for k in simulation.editors if simulation.is_row_visible(k)} == {
+        'min_style', 'minimization_command', 'neighbor_list', 'neigh_modify_command'}
+
+
+def test_a_reaxff_quench_shows_the_reaxff_settings(make_form):
+    quench = ConfigDocument.blank('quench')
+    quench.set('quench', 'pot_type', 'reaxff')
+    form = make_form(SettingsDocument.defaults(), start_collapsed=True)
+    form.run_context = lambda: (quench.values, 'quench')
+    form.refresh_visibility()
+    potential = form.sections['potential']
+    assert not potential.isHidden()
+    assert potential.is_row_visible('reaxff_safezone')
+    assert not potential.is_row_visible('lj_cutoff')
+
+
+def test_empty_quench_conditions_show_their_settings_fallback(make_form):
+    from PySide6.QtWidgets import QLineEdit  # pylint: disable=import-outside-toplevel
+    from frictionsim2d.core.config import GlobalSettings  # pylint: disable=import-outside-toplevel
+    settings = GlobalSettings()
+    form = make_form(ConfigDocument.blank('quench'), settings=settings)
+    quench = form.sections['quench']
+    melt = quench.editors['melt_temp'].findChildren(QLineEdit)[0]
+    assert melt.placeholderText() == f'{settings.quench.melt_temp:g} (Settings › Quench)'
+    slab = [e.placeholderText() for e in quench.editors['slab'].findChildren(QLineEdit)]
+    assert slab == [f'{v:g} (Settings › Quench)' for v in settings.quench.quench_slab_dims]

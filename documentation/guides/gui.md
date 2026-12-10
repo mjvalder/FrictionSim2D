@@ -142,8 +142,14 @@ no tip, sheet or substrate, no layer levels and no outer loop: one `[quench]`
 section, the same fields as [`run quench`](../reference/settings.md) (`material`, `potential`,
 `pot_type`, `cif`, `slab`, and the six conditions `melt_temp`, `quench_temp`,
 `quench_rate`, `timestep`, `melt_steps`, `equilibrate_steps`). A condition left
-empty comes from Settings → Quench; a list makes one block per value. The
-integrity thresholds are not offered here: they judge results, not the quench.
+empty comes from Settings › Quench, and its field shows that value greyed; a list
+makes one block per value.
+
+In this family the Settings tab shows only what the melt-quench deck reads: the
+neighbour-list and minimisation fields of Simulation, the HPC group, AiiDA, and
+the ReaxFF fields for a ReaxFF potential. The Quench group itself is hidden,
+because the conditions belong in the config. The integrity thresholds are not
+offered either: they judge results, not the quench.
 
 - **Header.** It reads **N blocks → N jobs**, and a block the library already has
   is listed in the issues panel as skipped. When every block is present,

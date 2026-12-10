@@ -247,6 +247,11 @@ CONFIG_RULES: Dict[str, SectionRules] = {
     ),
 }
 
+# The melt-quench deck (builders/construction/amorphous.py::_write_member and
+# templates/common/make_amorphous.lmp) reads the four neighbour/minimisation
+# settings, settings.quench (a [quench] field left empty) and the job scripts.
+_not_quench = only(lambda v, _: v.model != 'quench', 'not read by the melt-quench deck.')
+
 _has_reaxff = only(lambda v, _: 'reaxff' in v.pot_types, 'ReaxFF potentials only.')
 _has_d3 = only(lambda v, _: v.d3, 'read only for an MLIP sheet with dispersion = d3.')
 
@@ -256,7 +261,7 @@ SETTINGS_RULES: Dict[str, SectionRules] = {
         'tip_reduction_factor': _afm_only,
         'rigid_tip': _afm_only,
         'tip_start_clearance': _afm_only,
-        'lat_c_default': ALWAYS,
+        'lat_c_default': _not_quench,
         'finite_sheet_edge_width': only(
             lambda v, _: v.finite_sheet or (
                 v.sheet and v.settings.geometry.finite_sheet_sheetonsheet_edge_mode != 'none'),
@@ -272,30 +277,33 @@ SETTINGS_RULES: Dict[str, SectionRules] = {
             only(lambda *_: False, "'rigid' splits the edge atoms off, but no fix holds "
                  "them yet, so it has no effect.", kind='not_built'),
         ),
-        'z_vacuum_margin': ALWAYS,
+        'z_vacuum_margin': _not_quench,
     }),
     'thermostat': SectionRules({
-        'type': ALWAYS, 'time_integration': ALWAYS,
+        'type': _not_quench, 'time_integration': _not_quench,
         'langevin_boundaries': _afm_only,
     }),
     'simulation': SectionRules({
-        **{k: ALWAYS for k in ('timestep', 'thermo', 'min_style', 'minimization_command',
-                               'neighbor_list', 'neigh_modify_command', 'slide_run_steps',
-                               'drive_method', 'halt_temperature_factor',
-                               'ramp_max_iterations')},
+        **{k: ALWAYS for k in ('min_style', 'minimization_command', 'neighbor_list',
+                               'neigh_modify_command')},
+        **{k: _not_quench for k in ('timestep', 'thermo', 'slide_run_steps', 'drive_method',
+                                    'halt_temperature_factor', 'ramp_max_iterations')},
         'constraint_mode': _sheet_only,
         'sheet_hold_steps': _sheet_only,
     }),
     'quench': SectionRules(
         {k: ALWAYS for k in ('quench_slab_dims', 'quench_rate', 'melt_temp', 'quench_temp',
                              'timestep', 'melt_steps', 'equilibrate_steps')},
-        section=only(lambda v, _: v.model == 'quench' or (v.afm and v.amorphous),
+        # A quench config holds its own conditions; a field left empty there
+        # falls back to these, which the Config tab shows as placeholders.
+        section=only(lambda v, _: v.afm and v.amorphous,
                      'read only for an amorphous tip or substrate (amorph = a).'),
     ),
-    'output': SectionRules({k: ALWAYS for k in ('dump', 'dump_frequency', 'results_frequency',
-                                                 'channels', 'optional_channels')}),
+    'output': SectionRules({k: _not_quench for k in ('dump', 'dump_frequency',
+                                                      'results_frequency', 'channels',
+                                                      'optional_channels')}),
     'potential': SectionRules({
-        'lj_cutoff': ALWAYS, 'lj_type': ALWAYS,
+        'lj_cutoff': _not_quench, 'lj_type': _not_quench,
         'reaxff_safezone': _has_reaxff, 'reaxff_mincap': _has_reaxff,
         **{k: _has_d3 for k in ('d3_functional', 'd3_damping', 'd3_cutoff', 'd3_cn_cutoff')},
     }),
@@ -407,9 +415,11 @@ def run_view(config: Mapping[str, Any], model: str,
     flake_sheets = [k for k in sections if re.match(r'^Flake-\d+$', k)]
     sheets = [sections[k] for k in sections if _SHEET_KEY.match(k)]
     components = [v for k, v in sections.items()
-                  if _section_of(k) in ('sheet', 'tip', 'sub', 'flake')]
-    pot_types = tuple(sorted({str(c.get('pot_type')).lower() for c in components
-                              if not _blank(c.get('pot_type'))}))
+                  if _section_of(k) in ('sheet', 'tip', 'sub', 'flake') or k == 'quench']
+    pot_types = tuple(sorted({str(t).strip().lower() for c in components
+                              for t in (c.get('pot_type') if isinstance(c.get('pot_type'), list)
+                                        else [c.get('pot_type')])
+                              if not _blank(t)}))
     return RunView(
         model=model,
         settings=settings if settings is not None else GlobalSettings(),
