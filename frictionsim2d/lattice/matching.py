@@ -213,6 +213,11 @@ class FixedBoxMatch:
     box_cell: np.ndarray
 
 
+def _is_diagonal(cell: np.ndarray, tol: float = 1e-6) -> bool:
+    """Whether a 2x2 cell is an axis-aligned rectangle."""
+    return abs(float(cell[0, 1])) <= tol and abs(float(cell[1, 0])) <= tol
+
+
 def match_to_fixed_box(
     box_cell: np.ndarray,
     other_cell: np.ndarray,
@@ -253,6 +258,15 @@ def match_to_fixed_box(
 
     best: Optional[Tuple[np.ndarray, float]] = None
     best_eps = math.inf
+    # Two axis-aligned rectangles (a periodic sheet box and an orthogonal
+    # substrate surface cell): the best diagonal supercell is round(L/a) per
+    # axis, however large the box -- past max_supercell, which bounds the
+    # general enumeration below.
+    if _is_diagonal(box_cell) and _is_diagonal(other_cell):
+        reps = [max(1, round(box_cell[i, i] / other_cell[i, i])) for i in range(2)]
+        matrix = np.diag(reps).astype(int)
+        best = (matrix, max_strain(box_cell, matrix @ other_cell))
+        best_eps = best[1]
     for matrix, sup, sup_area in _supercell_candidates(other_cell, max_supercell):
         if sup_area < 1.0:
             continue
@@ -268,7 +282,7 @@ def match_to_fixed_box(
         got = ("no supercell within max_supercell/area_tol"
                if best is None else f"best residual strain {best[1]:.4f}")
         raise ValueError(
-            f"Substrate cannot be matched onto the fixed hetero box within "
+            f"Substrate cannot be matched onto the fixed sheet box within "
             f"{2 * strain_tol:.4f} strain ({got}). Use an amorphous substrate "
             f"([sub] amorph = a) or widen match_strain_tol."
         )

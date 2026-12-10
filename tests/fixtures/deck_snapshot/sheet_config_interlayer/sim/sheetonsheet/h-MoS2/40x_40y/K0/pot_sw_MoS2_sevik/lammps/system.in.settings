@@ -8,9 +8,9 @@ group layer_2 type 2 6 7
 group layer_3 type 3 8 9
 pair_style hybrid sw sw sw lj/cut 11.0
 # Self-interactions (intra-component)
-pair_coeff * * sw 1 sheetonsheet/h-MoS2/40x_40y/K0/pot_sw_MoS2_sevik/il-lj-cmp/provenance/potentials/MoS2_sevik.sw Mo NULL NULL S1 S2 NULL NULL NULL NULL NULL # sheet Layer 1
-pair_coeff * * sw 2 sheetonsheet/h-MoS2/40x_40y/K0/pot_sw_MoS2_sevik/il-lj-cmp/provenance/potentials/MoS2_sevik.sw NULL Mo NULL NULL NULL S1 S2 NULL NULL NULL # sheet Layer 2
-pair_coeff * * sw 3 sheetonsheet/h-MoS2/40x_40y/K0/pot_sw_MoS2_sevik/il-lj-cmp/provenance/potentials/MoS2_sevik.sw NULL NULL Mo NULL NULL NULL NULL S1 S2 NULL # sheet Layer 3
+pair_coeff * * sw 1 sheetonsheet/h-MoS2/40x_40y/K0/pot_sw_MoS2_sevik/provenance/potentials/MoS2_sevik.sw Mo NULL NULL S1 S2 NULL NULL NULL NULL NULL # sheet Layer 1
+pair_coeff * * sw 2 sheetonsheet/h-MoS2/40x_40y/K0/pot_sw_MoS2_sevik/provenance/potentials/MoS2_sevik.sw NULL Mo NULL NULL NULL S1 S2 NULL NULL NULL # sheet Layer 2
+pair_coeff * * sw 3 sheetonsheet/h-MoS2/40x_40y/K0/pot_sw_MoS2_sevik/provenance/potentials/MoS2_sevik.sw NULL NULL Mo NULL NULL NULL NULL S1 S2 NULL # sheet Layer 3
 
 # Cross-interactions (inter-component LJ)
 pair_coeff 1 2 lj/cut 0.0024283504 3.052 # Mo(L1)-Mo(L2)

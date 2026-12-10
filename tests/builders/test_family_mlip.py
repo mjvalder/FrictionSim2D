@@ -74,7 +74,8 @@ def _si_mlip(kind, model):
           'cif_path': str(MAT / 'Si.cif')}
     if kind == 'tip':
         return {**si, 'r': 5.0, 'dspring': 0.1}
-    return {**si, 'thickness': 10.0, 'amorph': 'c', 'match': True}
+    # A 25 A sheet box: Si needs ~6.4 % strain to tile it exactly.
+    return {**si, 'thickness': 10.0, 'amorph': 'c', 'match': True, 'match_strain_tol': 0.05}
 
 
 def _build(builder_cls, config, tmp_path):
@@ -288,8 +289,7 @@ def test_flake_slide_deepmd_builds_as_one_full_cell(tmp_path):
         'general': {'temp': 300.0, 'pressure': 1.0},
         '2D': _deepmd_sheet(tmp_path, mat='h-MoS2', layers=(2,),
                             x=24.0, y=24.0, model=model),
-        'Flake': {'shape': 'hexagon', 'edge_length': 5.0,
-                  'corner_radius': 3.5, 'corner_spring_k': 10.0,
+        'Flake': {'shape': 'hexagon', 'size': 10.0,
                   'mat': 'h-MoS2', 'pot_type': 'deepmd', 'pot_path': model,
                   'cif_path': str(MAT / 'h-MoS2.cif')},
         'settings': load_settings().model_dump(),
@@ -344,7 +344,9 @@ def _all_mlip_afm_like(tmp_path, extra):
     return AFMSimulationConfig(**{
         'general': {'temp': 300.0, 'force': 5.0, 'scan_speed': 2.0},
         'tip': _si_mlip('tip', model), 'sub': _si_mlip('sub', model),
-        '2D': _deepmd_sheet(tmp_path, layers=(2,), model=model),
+        # 30 A, not the default 20: the matched Si substrate cannot tile a
+        # 20 A sheet box within its strain bound.
+        '2D': _deepmd_sheet(tmp_path, layers=(2,), model=model, x=30.0, y=30.0),
         'settings': load_settings().model_dump(),
         **extra,
     })

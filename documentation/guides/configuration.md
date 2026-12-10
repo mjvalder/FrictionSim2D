@@ -53,7 +53,13 @@ Common fields:
 - `layers`
 - `pot_path`
 - `pot_type`
-- `stack_type` (default `AA` if omitted)
+- `stack_type` (default `AA`): `AA` aligned layers, `AB` the material's fixed
+  shift, `ri_min`/`ri_max` the interlayer shift of lowest/highest Hod registry
+  index (best/worst stacking), found by scanning a layer against a copy of
+  itself over a 3×3 patch of the unit cell. Identical layers overlap fully at
+  zero shift, so `ri_max` on one material is `AA`. In a two-material stack the
+  choice of the top material sets the registry between the materials too
+  (`AA`/`ri_max` highest, `AB`/`ri_min` lowest).
 - `lat_c` (optional; **mandatory** for an MLIP sheet — the interlayer distance)
 - `materials_list` (optional)
 - `dispersion` (`none` or `d3`; MLIP sheets only)
@@ -63,7 +69,9 @@ Common fields:
 machine-learned potential, `mace` or `deepmd`, with `pot_path` pointing at the
 model (`.json` symmetrix MACE; `.pth`/`.pb` DeePMD). Under an MLIP every
 component in the cell (tip, substrate, sheets, flake) must use the same MLIP,
-`amorph = a` is refused (use `amorph = c, match = true` for an AFM substrate),
+`amorph = a` is refused (use `amorph = c, match = true` for an AFM substrate:
+the crystalline substrate is strained onto the periodic sheet box, for one
+sheet material or a hetero stack),
 and `dispersion = d3` is the only vdW lever (`interlayer_style` must stay
 `lj`). See [mlip.md](../simulations/mlip.md).
 
@@ -72,10 +80,16 @@ and `dispersion = d3` is the only vdW lever (`interlayer_style` must stay
 - `mat`
 - `r`
 - `amorph` (`c` or `a`, default effectively `c`)
-- `dspring`
+- `dspring` or `damping_ratio` (at most one; both blank: no damping)
 - `pot_path`
 - `pot_type`
 - `cif_path`
+
+The tip damping has two forms. `dspring` is one absolute viscous damping
+(nN·s/m), the same in every run, so runs can be ranked against each other.
+`damping_ratio` is a fraction ζ of critical damping: LAMMPS turns it into a
+coefficient from the driving spring and the real tip mass, so one ratio carries
+across tips, springs and setups. Setting both is an error.
 
 `amorph = a` cuts the tip (or substrate, below) from a pre-made amorphous block
 of the material. A block is reused only when material, potential and quench
@@ -360,7 +374,7 @@ Supported by current runtime logic:
 
 Legacy interval-style lists may still appear in older configs; explicit lists are clearer and recommended.
 
-`scan_angle_force` can restrict angle lists to selected force/pressure values and must follow the same ordering as the target list.
+`scan_angle_force` can restrict angle lists to selected force/pressure values and must follow the same ordering as the target list. Empty or `all` applies every angle at every load.
 
 ## Layer constraints
 
@@ -414,18 +428,29 @@ bilayer flake with `[Flake]` as the shape spec.
 ```ini
 [Flake]
 shape = hexagon        # triangle | square | hexagon
-edge_length = 20       # Å: triangle/square side, hexagon circumradius
+size = 40              # Å: triangle/square side, hexagon vertex-to-vertex diameter
 rotation_deg = 0
-corner_spring_k = 10.0
 corner_hold = false    # default; see "Corner hold" below
 ```
+
+The corner atoms and their tether are settings, not `[Flake]` fields:
+`settings.geometry.flake_corner_radius` (Å, default 5) picks the atoms near each
+vertex, and `settings.geometry.flake_corner_spring_k` (eV/Å², default 10) is the
+xy spring on them.
+
+**Same-material, aligned flakes are allowed.** A flake of the substrate's own
+material with no twist sits in registry with the sheet, a commensurate contact.
+It is built, which allows step-edge studies, but the build warns unless the
+substrate spans at least twice the flake per axis, so the flake behaves as a
+finite flake on a sheet rather than a near-continuous layer. A twisted or
+two-material flake is not warned about.
 
 **The cell has to clear the flake.** The flake is finite, the sheet under it is
 periodic: what separates the flake from its own image is `cell - flake span`,
 and while that gap is inside `settings.potential.lj_cutoff` the flake slides
 against a copy of itself. The build refuses such a config and names the
 offending axis, so enlarge `[2D] x`/`y` (sheet-on-sheet) or shrink
-`edge_length`. On a hetero AFM the cell is the coincidence cell replicated from
+`size`. On a hetero AFM the cell is the coincidence cell replicated from
 the tip radius alone — a small `[tip] r` with a large flake is the combination
 that trips it.
 
@@ -436,15 +461,16 @@ it by `rotation_deg`:
   `rotation_deg = 0` the apex points +y (at `2h/3`, base at `−h/3`,
   `h = sqrt(3)/2 · a`).
 - `square` — side `a`, edges along x/y at `rotation_deg = 0`.
-- `hexagon` — the regular hexagon of circumradius `R` (side also `R`); at
+- `hexagon` — `size` is the vertex-to-vertex diameter `2R`: the regular
+  hexagon of circumradius `R` (side also `R`); at
   `rotation_deg = 0` two vertices lie on the x axis at `±R` and two edges are
   horizontal at `y = ±sqrt(3)/2 · R`.
 
 (The same outlines are used by an AFM `[flake]`.)
 
 **Corner hold.** `corner_hold` (default `false`) tethers the flake's corner
-atoms -- those within `corner_radius` Å of a vertex -- to their starting xy
-position with a `corner_spring_k` eV/Å² spring while the flake is driven. It
+atoms -- those within `flake_corner_radius` Å of a vertex -- to their starting xy
+position with a `flake_corner_spring_k` eV/Å² spring while the flake is driven. It
 does **not** keep the flake "rigid while sliding": it stops the flake
 translating at all, since the tether typically outweighs the COM drive
 spring. Leave it off for a normal slide (the flake is deformable and moves
@@ -522,17 +548,17 @@ g (meV): MoS2 175.68, graphene 94.87, black phosphorus 123.0. Override per sheet
 - `ilp` and `kc` need an in-plane periodic cell wider than the 16 A cutoff plus the neighbor skin; otherwise the build fails with a message naming the `x`/`y` that pass.
 - `ilp/tmd` splits each layer's chalcogen into top and bottom types automatically when the SW file has a single chalcogen type.
 
-### Friction measurement and comparison mode
+### Friction measurement
 
 - `lj` measures the interlayer force with `compute group/group` at the shearing interface.
 - `lj_g`, `ilp`, `kc` use the bottom-layer reaction force (`group/group` cannot run under them).
-- `interlayer_comparison = true` forces every style, `lj` included, onto the reaction-force measurement, so a style sweep compares like with like. See `examples/sheetonsheet/interlayer_styles.ini`.
+- Every sheet run also records the bottom-layer reaction force (`react_x`/`react_y`), so a style sweep compares like with like by plotting that force (the plot editor's lateral-force source). See `examples/sheetonsheet/interlayer_styles.ini`.
 
 ### Output and provenance
 
-- Output directories get an extra `il-<style>` level (`il-<style>-cmp` in comparison mode) after the `pot_` level; plain `lj` adds none.
+- Output directories get an extra `il-<style>` level after the `pot_` level; plain `lj` adds none. (Runs made before comparison mode was removed may carry `il-<style>-cmp`.)
 - Observables: `E_int_interlayer` (`lj`, shearing interface) vs `E_int_interlayer_all` (`ilp`/`kc`, all layer pairs). The PES CSV gains `e_interlayer_eV` under `ilp`/`kc`.
-- Provenance records an `interlayer` block when the style is not `lj` or comparison is on.
+- Provenance records an `interlayer` block when the style is not `lj`.
 
 ### GUI
 

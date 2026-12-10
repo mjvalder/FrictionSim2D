@@ -519,15 +519,17 @@ def check_flake_pbc_clearance(
         f"periodic image in a {cell_x:.2f} x {cell_y:.2f} A cell ({detail}; "
         f"pair cutoff {float(lj_cutoff)}). The flake would feel a copy of "
         "itself and the recorded forces would not be those of one flake. "
-        "Shrink [Flake] edge_length, or enlarge the sheet ([2D] x/y, or a "
+        "Shrink [Flake] size, or enlarge the sheet ([2D] x/y, or a "
         "larger [tip] r, which replicates the hetero cell further)."
     )
 
 
 def carve_flake(
-    src_path: Path, flake_path: Path, cfg: FlakeConfig,
+    src_path: Path, flake_path: Path, cfg: FlakeConfig, corner_radius: float,
 ) -> Dict[str, float]:
     """Carve ``cfg``'s shape out of ``src_path`` into ``flake_path``, split core/corner types.
+
+    ``corner_radius`` is ``settings.geometry.flake_corner_radius``.
 
     Returns:
         The flake's box dimensions.
@@ -547,7 +549,7 @@ def carve_flake(
     apply_flake_corner_types(
         flake_path,
         shape=cfg.shape,
-        corner_radius=float(cfg.corner_radius),
+        corner_radius=float(corner_radius),
     )
     return _require_box_dims(get_model_dimensions(flake_path), context=str(flake_path))
 
@@ -556,6 +558,8 @@ def build_flake_component(
     config: "FlakeConfig",
     build_dir: Path,
     interlayer: Optional[str] = None,
+    *,
+    corner_radius: float,
 ) -> Tuple[Path, dict]:
     """Build a shaped flake (monolayer supercell → cut shape → mark corners).
 
@@ -566,8 +570,7 @@ def build_flake_component(
 
     Args:
         config: Flake configuration (``mat``/``cif``/``pot`` + ``shape``,
-            ``edge_length``, ``rotation_deg``, ``corner_radius``, supercell
-            ``x``/``y``).
+            ``size``, ``rotation_deg``, supercell ``x``/``y``).
         build_dir: Directory to write the final ``flake_*.data`` file into.
         interlayer: The run's interlayer style, for :func:`build_monolayer`'s
             ilp/tmd chalcogen split.
@@ -580,7 +583,7 @@ def build_flake_component(
     )
 
     flake_path = build_dir / f"flake_{config.mat}_{config.shape}.data"
-    flake_dims = carve_flake(base_path, flake_path, config)
+    flake_dims = carve_flake(base_path, flake_path, config, corner_radius)
     base_path.unlink(missing_ok=True)
     logger.info("Built flake component: %s", flake_path.name)
     return flake_path, flake_dims
@@ -931,12 +934,53 @@ def _replicate_or_copy(src: Path, dst: Path, nx: int, ny: int, nz: int) -> None:
         replicate_data_file(src, dst, nx, ny, nz)
 
 
+#: ``stack_type`` values placed by Hod's registry index rather than a fixed shift.
+REGISTRY_STACKINGS = ('ri_min', 'ri_max')
+
+#: Unit cells per axis of the patch a homostack's registry scan runs over:
+#: wide enough that the overlap disks never meet their own periodic image,
+#: fine enough (``_RI_GRID`` points over it) to resolve a sub-Angstrom shift.
+_RI_TILES, _RI_GRID = 3, 36
+
+
+def registry_stacking_shift(base_layer_path: Path, unit_dims: Mapping[str, float],
+                            stacking_type: str) -> Tuple[float, float]:
+    """The interlayer shift of a homostack at its minimum or maximum registry index.
+
+    Scans Hod's registry index of the layer against a copy of itself over a
+    ``_RI_TILES`` x ``_RI_TILES`` patch of the orthogonal unit cell
+    (``unit_dims``): ``ri_min`` is the best-stacked (lowest-overlap) shift,
+    ``ri_max`` the worst. For identical layers the maximum is full overlap,
+    zero shift, i.e. the same as ``AA``.
+    """
+    from ...interfaces.ase import read_lammps_data  # pylint: disable=import-outside-toplevel
+    from ...lattice.matching import scan_registry_index  # pylint: disable=import-outside-toplevel
+    layer = read_lammps_data(base_layer_path)
+    ux = float(unit_dims['xhi'] - unit_dims['xlo'])
+    uy = float(unit_dims['yhi'] - unit_dims['ylo'])
+    # Any window three unit cells wide holds exactly three cells' worth of
+    # atoms, so start it at the lowest atom.
+    xy = layer.positions[:, :2] - layer.positions[:, :2].min(axis=0)
+    patch = np.array([_RI_TILES * ux, _RI_TILES * uy])
+    inside = (xy[:, 0] < patch[0] - 1e-6) & (xy[:, 1] < patch[1] - 1e-6)
+    if (xy.max(axis=0) < patch - 1e-6).any() or not inside.any():
+        raise ValueError(
+            f"stack_type = '{stacking_type}' needs a sheet of at least {_RI_TILES} unit "
+            f"cells per axis ({patch[0]:.1f} x {patch[1]:.1f} A); enlarge [2D] x/y.")
+    result = scan_registry_index(xy[inside], xy[inside], np.diag(patch), n_grid=_RI_GRID)
+    shift = result.ab_shift if stacking_type == 'ri_min' else result.aa_shift
+    # The scan grid covers the whole patch; the same registry repeats every
+    # unit cell, so fold the shift back into the first one.
+    return (float(shift[0] % ux), float(shift[1] % uy))
+
+
 def calculate_layer_shifts(
     mat_name: str,
     dims: Dict[str, float],
     n_layers: int = 1,
     use_pair_bonding: bool = False,
-    stacking_type: str = 'AB'
+    stacking_type: str = 'AB',
+    base_shift: Optional[Tuple[float, float]] = None,
 ) -> List[Tuple[float, float]]:
     """Calculate in-plane stacking shifts for each layer.
 
@@ -945,15 +989,23 @@ def calculate_layer_shifts(
         dims: Box dimensions.
         n_layers: Number of layers.
         use_pair_bonding: If True, first and last pairs are bonded with no relative shift.
-        stacking_type: Stacking type ('AA' or 'AB'). AA has no shifts, AB has shifts.
+        stacking_type: ``AA`` (no shifts), ``AB`` (the material's fixed shift),
+            or ``ri_min``/``ri_max`` (``base_shift``, from
+            :func:`registry_stacking_shift`).
+        base_shift: The shift between adjacent layers, overriding the
+            material's fixed AB shift. Required for ``ri_min``/``ri_max``.
 
     Returns:
         List of (shift_x, shift_y) tuples per layer.
     """
     if stacking_type.upper() == 'AA':
         return [(0.0, 0.0) for _ in range(n_layers)]
+    if stacking_type in REGISTRY_STACKINGS and base_shift is None:
+        raise ValueError(f"stack_type = '{stacking_type}' needs the registry-index shift")
 
-    if mat_name.startswith('p-') or mat_name == 'black_phosphorus':
+    if base_shift is not None:
+        base_shift_x, base_shift_y = float(base_shift[0]), float(base_shift[1])
+    elif mat_name.startswith('p-') or mat_name == 'black_phosphorus':
         base_shift_x = (dims['xhi'] - dims['xlo']) / 2
         base_shift_y = (dims['yhi'] - dims['ylo']) / 2
     else:
@@ -1413,9 +1465,12 @@ def stack_multilayer_sheet(
 
     layer_shifts = [initial_guess * l for l in range(layers_for_setup)]
 
+    base_shift = (registry_stacking_shift(base_layer_path, supercell_dims, stacking_type)
+                  if stacking_type in REGISTRY_STACKINGS else None)
     per_layer_shifts = calculate_layer_shifts(
         config.mat, supercell_dims, n_layers=layers_for_setup,
-        use_pair_bonding=use_pair_bonding, stacking_type=stacking_type
+        use_pair_bonding=use_pair_bonding, stacking_type=stacking_type,
+        base_shift=base_shift,
     )
     layer_shifts_x = [shift[0] for shift in per_layer_shifts]
     layer_shifts_y = [shift[1] for shift in per_layer_shifts]

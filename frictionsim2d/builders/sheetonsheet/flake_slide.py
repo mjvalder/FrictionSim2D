@@ -43,12 +43,16 @@ logger = logging.getLogger(__name__)
 PAD = 1.0  # Å pad above/below each sheet layer's atom z-range (mirrors hetero_slide.PAD)
 
 
+#: An aligned same-material flake wants a substrate this many flake widths wide.
+SUBSTRATE_TO_FLAKE = 2.0
+
+
 def flake_projected_area(shape: str, edge_length: float) -> float:
     """Projected in-plane area (Å²) of the outline ``build_flake`` carves.
 
     The flake-slide normal load is a pressure over this area (the sheet slide
     uses the periodic box area instead; a finite flake's contact is its own
-    footprint). ``edge_length`` means what :class:`FlakeConfig` says it means:
+    footprint). ``edge_length`` is :attr:`FlakeConfig.edge_length`:
 
     * ``triangle`` -- equilateral, side ``a``: ``A = sqrt(3)/4 * a**2``
     * ``square``   -- side ``a``: ``A = a**2``
@@ -233,11 +237,12 @@ class FlakeSlideSimulation(SimulationBase):
 
         The ``[Flake]`` section is the shape spec for both a single-material
         and a hetero (``[Flake-1]``/``[Flake-2]``) flake, so its
-        ``shape``/``edge_length`` give the contact outline either way.
+        ``shape``/``size`` give the contact outline either way.
         """
         flake = self.config.flake
         return {
             "flake_shape": flake.shape,
+            "flake_size": float(flake.size),
             "flake_edge_length": float(flake.edge_length),
             "flake_area": float(flake_projected_area(flake.shape, flake.edge_length)),
         }
@@ -313,6 +318,7 @@ class FlakeSlideSimulation(SimulationBase):
             flake_path, _flake_dims = components.build_flake_component(
                 filled_flake, build_dir,
                 interlayer=interlayer_style(self.config.general),
+                corner_radius=settings.geometry.flake_corner_radius,
             )
             flake_names = ["flake"]
             flake_components = [filled_flake]
@@ -515,7 +521,7 @@ class FlakeSlideSimulation(SimulationBase):
             "sheet_layers": sheet_layers,
             "flake_group_types": " ".join(map(str, flake_group_ids)),
             "flake_corner_types": " ".join(map(str, flake_corner_ids)),
-            "flake_corner_k": flake_cfg.corner_spring_k,
+            "flake_corner_k": self.config.settings.geometry.flake_corner_spring_k,
             "corner_hold": flake_cfg.corner_hold,
             "virtual_offset": settings.geometry.lat_c_default,
             **self._normal_load_context(),
@@ -668,6 +674,32 @@ class FlakeSlideSimulation(SimulationBase):
             "recorded in %s)", twist_angle_applied, manifest_path,
         )
 
+    def _aligned_same_material(self) -> bool:
+        """A one-material flake of the substrate's own material, untwisted."""
+        if len(self.config.flake_sheets) == 2 or self.config.general.twist_angle:
+            return False
+        flake_mat = self.config.flake.mat
+        return flake_mat is None or flake_mat == self.config.sheet.mat
+
+    def _warn_small_substrate(self, flake_span, box) -> None:
+        """Warn when an aligned same-material flake has too little substrate.
+
+        Such a flake sits in registry with the sheet, a commensurate contact.
+        It is allowed as long as the substrate is much larger than the flake
+        (``SUBSTRATE_TO_FLAKE`` per axis): then it is a finite flake on a sheet,
+        with edges free to show step-edge effects, not a near-periodic overlayer.
+        """
+        need = [SUBSTRATE_TO_FLAKE * span for span in flake_span]
+        if not self._aligned_same_material() or all(b >= n for b, n in zip(box, need)):
+            return
+        logger.warning(
+            "The flake is the substrate's own material and untwisted, a commensurate "
+            "contact, and the substrate (%.1f x %.1f A) is under %gx its span "
+            "(%.1f x %.1f A). Use [2D] x/y of at least %.1f x %.1f A so it behaves "
+            "as a finite flake on a sheet.",
+            box[0], box[1], SUBSTRATE_TO_FLAKE, flake_span[0], flake_span[1],
+            need[0], need[1])
+
     def _assemble_flake_on_sheet(
         self,
         *,
@@ -703,15 +735,16 @@ class FlakeSlideSimulation(SimulationBase):
         fyc = 0.5 * (float(f_pos[:, 1].min()) + float(f_pos[:, 1].max()))
         f_zmin, f_zmax = float(f_pos[:, 2].min()), float(f_pos[:, 2].max())
 
-        # Guard against a flake wider than the (periodic) substrate footprint.
+        # A flake wider than the (periodic) substrate cannot be placed at all.
         f_span_x = float(f_pos[:, 0].max() - f_pos[:, 0].min())
         f_span_y = float(f_pos[:, 1].max() - f_pos[:, 1].min())
         if f_span_x >= lx or f_span_y >= ly:
             raise ValueError(
                 f"Flake footprint ({f_span_x:.1f} x {f_span_y:.1f} A) does not fit "
                 f"inside the substrate box ({lx:.1f} x {ly:.1f} A). Use a larger "
-                f"[2D] x/y or a smaller flake edge_length."
+                f"[2D] x/y or a smaller [Flake] size."
             )
+        self._warn_small_substrate((f_span_x, f_span_y), (lx, ly))
 
         gap = pm.calculate_gap("sheet", bottom_flake_component, buffer=0.5)
         dx = lx / 2.0 - fxc

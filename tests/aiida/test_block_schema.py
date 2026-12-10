@@ -31,7 +31,8 @@ def test_version_and_legacy():
     assert LEGACY_DEFAULTS == {
         '1.0.0': {'settings.quench.melt_steps': 50000,
                   'settings.quench.equilibrate_steps': 20000},
-        '1.1.0': {'settings.output.dump_frequency': {'system_init': 1000, 'slide': 10000}}}
+        '1.1.0': {'settings.output.dump_frequency': {'system_init': 1000, 'slide': 10000},
+                  'tip.dspring': 0.0}}
 
 
 def test_every_numeric_field_has_a_unit():                    # user ruling
@@ -126,7 +127,7 @@ def test_defaults_for_family():
     assert afm['settings.simulation.timestep'] == 0.001
     assert afm['general.driving_spring'] == 50.0               # int default, float field
     assert isinstance(afm['general.driving_spring'], float)
-    assert afm['tip.dspring'] == 0.0
+    assert afm['tip.dspring'] is None and afm['tip.damping_ratio'] is None
     assert 'tip.r' not in afm                                  # required
     sheet = defaults_for('hetero')
     assert 'tip.dspring' not in sheet

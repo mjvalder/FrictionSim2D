@@ -387,9 +387,8 @@ class HeteroSheetOnSheetSimulation(SimulationBase):
 
         The hetero slide reads friction from the bottom-layer reaction force
         under every interlayer style -- it never had a ``compute group/group``
-        branch -- so ``use_group_group`` is always False and comparison mode
-        changes nothing here. ``lj`` keeps today's ``has_internal_lj`` branch
-        (its "many-body potential" comment included) so its script is
+        branch -- so ``use_group_group`` is always False. ``lj`` keeps today's
+        ``has_internal_lj`` branch (its "many-body potential" comment included) so its script is
         unchanged; other styles take the interlayer-style branch, with
         molecule IDs per z-band layer (``layer_N``) for ILP/KC and, there, the
         interlayer energy from the ILP/KC sub-style.

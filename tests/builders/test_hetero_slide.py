@@ -866,10 +866,9 @@ def test_hetero_interlayer_context_lj_is_todays_branch(tmp_path):
     assert after == before
 
 
-@pytest.mark.parametrize("comparison", [False, True])
-def test_hetero_interlayer_context_ilp(tmp_path, comparison):
+def test_hetero_interlayer_context_ilp(tmp_path):
     """ilp: molecule IDs per z-band layer, reaction force, ILP energy."""
-    cfg = _hetero_mos2_wse2_config("ilp", interlayer_comparison=comparison)
+    cfg = _hetero_mos2_wse2_config("ilp")
     sim = HeteroSheetOnSheetSimulation(cfg, "unused")
     ctx = sim._interlayer_context(_hetero_pm(tmp_path, "ilp"), _BANDS)
     assert ctx["has_internal_lj"] is False

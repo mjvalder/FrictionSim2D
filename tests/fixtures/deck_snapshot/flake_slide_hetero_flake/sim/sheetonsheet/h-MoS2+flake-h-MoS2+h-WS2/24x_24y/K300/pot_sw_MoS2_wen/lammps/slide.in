@@ -56,7 +56,7 @@ minimize 1e-4 1e-8 1000000 1000000
 
 # ---- Normal load on the flake (the driven body) ----
 # Uniform pressure v_pressure (GPa) over the flake's PROJECTED in-plane area,
-# from the [Flake] outline (hexagon, edge_length 5.0 A):
+# from the [Flake] outline (hexagon, size 10.0 A):
 #   triangle (side a): sqrt(3)/4 a^2 | square (side a): a^2
 #   hexagon (circumradius R): 3 sqrt(3)/2 R^2, the regular hexagon
 #   components._in_hexagon carves (see flake_projected_area).

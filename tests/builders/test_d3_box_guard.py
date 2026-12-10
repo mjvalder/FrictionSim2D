@@ -101,8 +101,8 @@ def test_flake_slide_with_d3_in_a_small_box_fails_at_build(tmp_path):
     config = SheetOnSheetSimulationConfig(**{
         'general': {'temp': 300.0, 'pressure': 1.0},
         '2D': _deepmd_sheet(tmp_path, mat='h-MoS2', layers=(2,), x=24.0, y=24.0, model=model),
-        'Flake': {'shape': 'hexagon', 'edge_length': 3.0, 'corner_radius': 2.0,
-                  'corner_spring_k': 10.0, 'mat': 'h-MoS2', 'pot_type': 'deepmd',
+        'Flake': {'shape': 'hexagon', 'size': 6.0,
+'mat': 'h-MoS2', 'pot_type': 'deepmd',
                   'pot_path': model, 'cif_path': str(MAT / 'h-MoS2.cif')},
         'settings': settings,
     })

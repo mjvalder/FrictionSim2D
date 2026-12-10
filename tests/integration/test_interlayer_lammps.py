@@ -234,8 +234,7 @@ def test_ilp_mos2_bilayer_spacing(tmp_path):
     from frictionsim2d.builders.construction import components
     start = 6.8
     _, settings, layers = _bilayer_settings(tmp_path, "ilp")
-    general = SimpleNamespace(interlayer_style="ilp", interlayer_file=None,
-                              interlayer_comparison=False)
+    general = SimpleNamespace(interlayer_style="ilp", interlayer_file=None)
     (tmp_path / "build").mkdir()
     data, _dims, _lat_c = components.build_sheet(
         _sheet(), tmp_path / "build", stack_if_multi=True,
@@ -311,20 +310,20 @@ def test_pes_sheet_ilp_z_relax_runs(tmp_path, monkeypatch):
 # --------------------------------------------------------------------------
 
 def test_example_interlayer_builds(build_frozen):
-    """tests/fixtures/examples/sheet_config_interlayer.ini: three runs, one per style, all on
-    the reaction-force branch (comparison mode), each with its own term."""
+    """tests/fixtures/examples/sheet_config_interlayer.ini: three runs, one per style, each
+    with its own term; lj_g and ilp on the reaction-force branch, lj on group/group."""
     result = build_frozen("sheet_config_interlayer.ini", "sheetonsheet")
     assert result.ok, result.render()
     members = sorted(Path(p) for p in result.created)
     assert len(members) == 3
-    # Directory tokens: il-<style>, ``lj_g`` spelt ljg, ``-cmp`` for comparison.
-    tokens = {"il-lj-cmp": "lj", "il-ljg-cmp": "lj_g", "il-ilp-cmp": "ilp"}
-    by_style = {tokens[m.name]: m for m in members}
+    # Directory tokens: il-<style>, ``lj_g`` spelt ljg; plain lj adds none.
+    tokens = {"il-ljg": "lj_g", "il-ilp": "ilp"}
+    by_style = {tokens.get(m.name, "lj"): m for m in members}
     assert sorted(by_style) == ["ilp", "lj", "lj_g"]
     for style, member in by_style.items():
         slide = next(member.rglob("lammps/slide.in")).read_text()
         settings = next(member.rglob("lammps/system.in.settings")).read_text()
-        assert "variable        xfrict equal v_sx" in slide, style
-        assert "compute         frict" not in slide, style
+        assert ("variable        xfrict equal v_sx" in slide) == (style != "lj"), style
+        assert ("compute         frict" in slide) == (style == "lj"), style
         assert ("kolmogorov/crespi/z" in settings) == (style == "lj_g"), style
         assert ("ilp/tmd" in settings) == (style == "ilp"), style

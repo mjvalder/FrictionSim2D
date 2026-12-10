@@ -17,13 +17,13 @@
   "seed_thermal_tip": null,
   "seed_thermal_sub": null,
   "seed_velocity": null,
-  "seed_sheet_center": 48014721,
+  "seed_sheet_center": 12011594,
   "substrate_realization_id": null,
   "damping_ratio": null,
   "damp_ev": null,
   "git_commit": "<GITHASH>",
   "git_dirty": <GITDIRTY>,
-  "config_hash": "e0f0bee7dd4d25054aa9f6b2ab88c77c3dae20e0d1d7604eaa7cd8c1be34e4df",
+  "config_hash": "dc88aadfd32a5164084c861cc539c13654aceaa1357c2d70cc5768ebbea275dc",
   "lammps_version": null,
   "layer_type_map": {
     "layer_1": [
@@ -83,12 +83,19 @@
     "tip_r": null
   },
   "interlayer": {
-    "style": "lj",
+    "style": "lj_g",
     "file": null,
     "sha256": null,
-    "g_meV": {},
-    "generated_files": {},
-    "comparison": true
+    "g_meV": {
+      "sheet": {
+        "value": 175.68,
+        "source": "table"
+      }
+    },
+    "generated_files": {
+      "gaussian_plus.KC": "edfa0481d588f801a67b9e980c72eee368cf22ce7697498edf8684caca194789",
+      "gaussian_minus.KC": "cbe6c51fadc0c8416b12343b8b870cbb4bd742dfa0c2198c9dd9d72aacede1d3"
+    }
   },
   "ramp_by_load": null,
   "load_achieved_by_load": null,

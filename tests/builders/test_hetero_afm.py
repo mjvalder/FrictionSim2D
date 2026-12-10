@@ -979,9 +979,9 @@ def test_hetero_afm_with_a_flake_builds_and_runs(tmp_path):
     raw["general"]["force"] = 10.0
     raw["general"]["temp"] = 1.0
     raw["tip"]["r"] = 5.0
-    raw["flake"]["edge_length"] = 6.0
-    raw["flake"]["corner_radius"] = 2.5
+    raw["flake"]["size"] = 12.0
     cfg = AFMSimulationConfig(**raw, settings=load_settings())
+    cfg.settings.geometry.flake_corner_radius = 2.5
     cfg.settings.hpc.modules = ["lammps"]
     cfg.settings.geometry.tip_reduction_factor = 0.7
     cfg.settings.simulation.slide_run_steps = 200
@@ -1146,7 +1146,7 @@ def test_sheetonsheet_flake_omit_mat_directory_still_byte_identical():
     from frictionsim2d.run.naming import output_dir_for
 
     no_flake = {"general": {"temp": 300}, "2D": {"mat": "h-MoS2", "x": 100, "y": 100}}
-    reused_flake = {**no_flake, "Flake": {"shape": "hexagon", "edge_length": 5.0}}
+    reused_flake = {**no_flake, "Flake": {"shape": "hexagon", "size": 10.0}}
 
     assert output_dir_for(no_flake, "sheetonsheet") == output_dir_for(reused_flake, "sheetonsheet")
 

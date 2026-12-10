@@ -204,8 +204,8 @@ def _flake_on_sheet_cfg(hetero_flake: bool = False):
         "2D": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif",
                "pot_path": f"{POT}/MoS2_wen.sw", "pot_type": "sw",
                "x": 24.0, "y": 24.0, "layers": [2]},
-        "Flake": {"shape": "hexagon", "edge_length": 5.0, "corner_radius": 3.5,
-                  "corner_spring_k": 10.0},
+        "Flake": {"shape": "hexagon", "size": 10.0,
+},
     }
     if hetero_flake:
         raw["Flake-1"] = {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif",
@@ -367,8 +367,8 @@ def _flake_slide_raw(flake_mat=None):
         "2D": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif",
                "pot_path": f"{POT}/MoS2_wen.sw", "pot_type": "sw",
                "x": 16.0, "y": 16.0, "layers": [2]},
-        "Flake": {"shape": "hexagon", "edge_length": 5.0, "corner_radius": 3.5,
-                  "corner_spring_k": 10.0},
+        "Flake": {"shape": "hexagon", "size": 10.0,
+},
     }
     if flake_mat is not None:
         raw["Flake"]["mat"] = flake_mat
@@ -414,7 +414,7 @@ def test_output_dir_byte_identical_when_flake_reuses_substrate_material(tmp_path
     from frictionsim2d.run.naming import output_dir_for
 
     no_flake = {"general": {"temp": 300}, "2D": {"mat": "h-MoS2", "x": 100, "y": 100}}
-    reused_flake = {**no_flake, "Flake": {"shape": "hexagon", "edge_length": 5.0}}
+    reused_flake = {**no_flake, "Flake": {"shape": "hexagon", "size": 10.0}}
 
     assert output_dir_for(no_flake, "sheetonsheet") == output_dir_for(reused_flake, "sheetonsheet")
 
@@ -573,7 +573,7 @@ def test_flake_slide_twisted_with_hold_on_keeps_corners_near_start(tmp_path):
     """`corner_hold=True` tethers each corner atom to its START xy position
     (`fix spring/self`), so it is not "rigid while driven": it stops the
     flake translating at all. See task-C-debug-report.md §4 -- with
-    `corner_radius=3.5` on this R=5 hexagon every flake atom is a corner atom,
+    `flake_corner_radius = 3.5` on this R=5 hexagon every flake atom is a corner atom,
     so the tether (10 eV/Å² per atom) heavily outweighs the ~3 eV/Å² COM drive
     spring, and the measured COM displacement was ~0.04 Å over the run.
     """
@@ -718,7 +718,7 @@ def test_assemble_refuses_a_flake_wider_than_the_substrate_box(tmp_path):
     """A 12 A flake span in a 10 A periodic box must be refused, not wrapped.
 
     The message has to carry both footprints -- the user's next move is to pick
-    a bigger [2D] x/y or a smaller edge_length, and neither number is guessable
+    a bigger [2D] x/y or a smaller [Flake] size, and neither number is guessable
     from "does not fit".
     """
     with pytest.raises(ValueError, match="does not fit") as exc:
@@ -727,7 +727,27 @@ def test_assemble_refuses_a_flake_wider_than_the_substrate_box(tmp_path):
     message = str(exc.value)
     assert "12.0" in message          # the flake span
     assert "10.0" in message          # the box it has to fit inside
-    assert "edge_length" in message
+    assert "[Flake] size" in message
+
+
+@pytest.mark.parametrize("twist, warns", [(None, True), (15.0, False)])
+def test_small_substrate_warns_only_for_an_aligned_same_material_flake(
+        tmp_path, caplog, twist, warns):
+    """An untwisted flake of the substrate's own material is a commensurate
+    contact: allowed, but warned about unless the substrate spans at least
+    twice the flake per axis. A twisted flake does not lock, so no warning."""
+    import logging
+    from frictionsim2d.builders.sheetonsheet.flake_slide import FlakeSlideSimulation
+    cfg = _flake_on_sheet_cfg()
+    cfg.general.twist_angle = twist
+    sim = FlakeSlideSimulation(cfg, str(tmp_path))
+    with caplog.at_level(logging.WARNING):
+        sim._warn_small_substrate((8.0, 8.0), (12.0, 30.0))
+        sim._warn_small_substrate((8.0, 8.0), (16.0, 16.0))
+    messages = [r.getMessage() for r in caplog.records if "commensurate" in r.getMessage()]
+    assert len(messages) == (1 if warns else 0)
+    if warns:
+        assert "16.0 x 16.0 A" in messages[0]
 
 
 def test_assemble_refuses_a_flake_wider_than_the_substrate_box_in_y_alone(tmp_path):

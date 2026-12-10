@@ -10,6 +10,8 @@ from itertools import product
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+import numpy as np
+
 from ..simulation_base import SimulationBase, drive_spring, halt_temperature
 from ...core.config import AFMSimulationConfig
 from ...core.mlip import get_mlip, is_mlip, validate_mlip_cell
@@ -309,21 +311,34 @@ class AFMSimulation(SimulationBase):
 
         if self.config.flake is not None:
             self.flake_path, self.flake_dims = components.build_flake_component(
-                self.config.flake, build_dir
+                self.config.flake, build_dir,
+                corner_radius=self.config.settings.geometry.flake_corner_radius,
             )
             logger.info("Built flake: %s", self.flake_path.name)
             self._maybe_twist_flake()
             self._check_flake_fits_the_cell()
 
         sub_path = None
-        if self.config.sub is not None:
+        sub = self.config.sub
+        if sub is not None and sub.amorph == 'c' and sub.match \
+                and not self.config.general.finite_sheet:
+            # Strain the crystalline substrate onto the periodic sheet box so
+            # it tiles the cell with no seam -- the single-material twin of the
+            # hetero builder's matched substrate.
+            sheet_box = np.array([
+                [self.sheet_dims['xhi'] - self.sheet_dims['xlo'], 0.0],
+                [0.0, self.sheet_dims['yhi'] - self.sheet_dims['ylo']]])
+            sub_path = components.build_matched_crystalline_substrate(
+                sheet_box, sub, sub.thickness, build_dir)
+            logger.info("Built crystalline-matched substrate: %s", sub_path.name)
+        elif sub is not None:
             sub_path = components.build_substrate(
-                self.config.sub,
+                sub,
                 build_dir,
                 self.sheet_dims,
                 settings=self.config.settings,
-                target_x=self.config.sub.x if self.config.general.finite_sheet else None,
-                target_y=self.config.sub.y if self.config.general.finite_sheet else None,
+                target_x=sub.x if self.config.general.finite_sheet else None,
+                target_y=sub.y if self.config.general.finite_sheet else None,
             )
             logger.info("Built substrate: %s", sub_path.name)
 
@@ -714,7 +729,7 @@ class AFMSimulation(SimulationBase):
                 'offset_flake': offset_2d + sheet_natypes,
                 'flake_types': groups['flake_types'],
                 'flake_corner_types': groups['flake_corner_types'],
-                'flake_corner_k': flake_cfg.corner_spring_k,
+                'flake_corner_k': self.config.settings.geometry.flake_corner_spring_k,
             })
 
         # Periodic-z box from the atoms system_init reads, at their shifts.
@@ -729,19 +744,16 @@ class AFMSimulation(SimulationBase):
             self.config.settings, union_z_range(zranges), pm.max_pair_cutoff(),
             top_travel=self._z_top_travel())
 
-        # Tip viscous damping: an explicit dspring (including 0.0) overrides; otherwise the
-        # viscous coefficient is auto-computed in the LAMMPS script from damping_ratio, the
-        # driving spring constant, and the actual tip mass/atom count (see slide template).
-        if self.config.tip.dspring is not None:
-            damp_ev = self.config.tip.dspring / 0.016
-            damping_ratio = None
+        # Tip viscous damping: dspring (absolute) or damping_ratio (fraction of
+        # critical, turned into a coefficient in the LAMMPS script from the driving
+        # spring constant and the real tip mass/atom count). TipConfig refuses both;
+        # neither is no damping, written as an explicit viscous 0.0.
+        tip = self.config.tip
+        if tip.damping_ratio is not None:
+            damp_ev, damping_ratio = None, tip.damping_ratio
         else:
-            damp_ev = None
-            damping_ratio = (
-                self.config.tip.damping_ratio
-                if self.config.tip.damping_ratio is not None
-                else 0.1
-            )
+            damp_ev = (tip.dspring or 0.0) / 0.016
+            damping_ratio = None
 
         context = {
             'temp': self.config.general.temp,

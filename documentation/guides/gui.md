@@ -84,10 +84,10 @@ front:
   16.02176634` to get eV/Å² before writing it into the LAMMPS input (AFM
   used a rounded 16.02 before provenance schema 2.2.0).
 
-Separately, `[tip] damping_ratio` now defaults to 0.0 (off) rather than
-0.0072. `dspring` — a raw viscous override whose own default is 0.0, also no
-damping — takes precedence whenever it holds any value, so
-`damping_ratio` only acts in a config that blanks `dspring`.
+The tip damping is **Damping coefficient (absolute)** (`dspring`, one fixed
+value, to rank runs) or **Damping ratio ζ** (`damping_ratio`, a fraction of
+critical that carries across setups). Set at most one; both empty means no
+damping.
 
 ## Fields
 
@@ -184,8 +184,7 @@ For a sheet potential with no interlayer term of its own, `[general]
 interlayer_style` appears as **Interlayer interaction** (`lj`, `lj_g` for
 LJ plus the Jiang–Park Gaussian, `ilp`, `kc`), with **Interlayer parameter
 file** (`interlayer_file`, shown for `ilp`/`kc`), **Gaussian strength g**
-(`interlayer_g`, `[2D]`, shown for `lj_g`) and **Comparison mode**
-(`interlayer_comparison`). A blank file or g field shows what will be used (the
+(`interlayer_g`, `[2D]`, shown for `lj_g`). A blank file or g field shows what will be used (the
 bundled file for the sheet's elements, the material's built-in g). A choice
 that cannot build, such as `ilp`/`kc` without `constraint_mode = none`, is
 reported on the field that has to change. The fields are hidden for REBOMoS,
@@ -628,10 +627,9 @@ A few other fields get purpose-built editors instead of a JSON blob: `output.dum
 and `output.dump_frequency` are key/value grids (rows can be added and removed,
 since the keys are dump-phase names the user picks), and
 `quench.quench_slab_dims` is three labelled x/y/z cells. Elsewhere,
-`[2D] stack_type` (stacking) is a dropdown of `AA`/`AB` that preserves an
-unrecognised hand-written value rather than silently snapping it to a choice —
-the model types the field as a plain string, so a config with something else
-in it round-trips unchanged.
+`[2D] stack_type` (stacking) is a dropdown of AA, AB, Best and Worst (the
+lowest and highest registry index, `ri_min`/`ri_max`); any other value is
+refused when the config is validated.
 
 ## LJ overrides
 

@@ -157,7 +157,9 @@ def _afm_mlip_config(tmp_path):
         'tip': {'mat': 'Si', 'cif_path': str(mats / 'Si.cif'),
                 'r': 6.0, 'dspring': 0.1, **mlip},
         'sub': {'mat': 'Si', 'cif_path': str(mats / 'Si.cif'),
-                'thickness': 8.0, 'amorph': 'c', 'match': True, **mlip},
+                'thickness': 8.0, 'amorph': 'c', 'match': True,
+                'match_strain_tol': 0.05,  # Si needs ~6.4 % to tile the 25 A box
+                **mlip},
         'general': {'temp': 0.0, 'force': 10.0, 'scan_speed': 2.0},
     }
     return write_config(raw, tmp_path / 'afm_mlip.ini')
@@ -434,8 +436,7 @@ def test_flake_slide_deck_carries_the_mlip_context(tmp_path):
     config = SheetOnSheetSimulationConfig(**{
         'general': {'temp': 300.0, 'pressure': 1.0},
         '2D': _deepmd_sheet(tmp_path, 'h-MoS2', model, x=24.0, y=24.0),
-        'Flake': {'shape': 'hexagon', 'edge_length': 5.0,
-                  'corner_radius': 3.5, 'corner_spring_k': 10.0,
+        'Flake': {'shape': 'hexagon', 'size': 10.0,
                   'mat': 'h-MoS2', 'pot_type': 'deepmd', 'pot_path': model,
                   'cif_path': str(MAT / 'h-MoS2.cif')},
         'settings': load_settings().model_dump(),

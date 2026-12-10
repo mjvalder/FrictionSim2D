@@ -132,9 +132,9 @@ class ProvenanceRecord(BaseModel):
 
     geometry: Optional[BuiltGeometry] = None
 
-    # interlayer-style choice: PotentialManager.interlayer_provenance() plus
-    # 'comparison'. None, and then absent from the file (see write_provenance),
-    # for the default lj without comparison mode.
+    # interlayer-style choice: PotentialManager.interlayer_provenance().
+    # None, and then absent from the file (see write_provenance), for the
+    # default lj.
     interlayer: Optional[Dict[str, Any]] = None
 
     # per-load diagnostics, keyed f'{load:g}' (enriched post-run)

@@ -31,8 +31,7 @@ def _sheet(pot: str, layers: int = 2) -> SheetConfig:
 
 
 def _general(style: str):
-    return SimpleNamespace(interlayer_style=style, interlayer_file=None,
-                           interlayer_comparison=False)
+    return SimpleNamespace(interlayer_style=style, interlayer_file=None)
 
 
 def _pm(sheet: SheetConfig, style: str, n_layers: int = 2):

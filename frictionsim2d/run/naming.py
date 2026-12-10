@@ -178,24 +178,15 @@ def material_token(run_dict: Dict[str, Any], model: Optional[str] = None) -> str
     return base
 
 
-def _truthy(value: Any) -> bool:
-    """A bool as the model reads it; ``.ini`` values arrive as strings."""
-    if isinstance(value, str):
-        return value.strip().lower() in ('1', 'true', 'yes', 'on')
-    return bool(value)
-
-
-def interlayer_dir_token(style: str, comparison: bool) -> Optional[str]:
+def interlayer_dir_token(style: str) -> Optional[str]:
     """Directory segment for a non-default interlayer style, else ``None``.
 
-    ``('lj', False)`` is today's behaviour and keeps today's paths; anything
-    else gets ``il-<style>`` (underscores dropped) plus ``-cmp`` in comparison
-    mode, so a style sweep can never collide.
+    ``lj`` keeps today's paths; any other style gets ``il-<style>``
+    (underscores dropped), so a style sweep can never collide.
     """
-    if style == 'lj' and not comparison:
+    if style == 'lj':
         return None
-    token = f"il-{str(style).replace('_', '')}"
-    return f"{token}-cmp" if comparison else token
+    return f"il-{str(style).replace('_', '')}"
 
 
 def output_dir_for(run_dict: Dict[str, Any], model: str) -> Path:
@@ -225,8 +216,7 @@ def output_dir_for(run_dict: Dict[str, Any], model: str) -> Path:
 
     general = run_dict['general']
     il_segment = interlayer_dir_token(
-        general.get('interlayer_style', 'lj'),
-        _truthy(general.get('interlayer_comparison', False)))
+        general.get('interlayer_style', 'lj'))
     if il_segment:
         pot_segment = f"{pot_segment}/{il_segment}" if pot_segment else il_segment
 

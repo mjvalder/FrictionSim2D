@@ -247,9 +247,9 @@ def real_files(tmp_path: Path):
 def test_flake_config_autosizes_supercell(real_files):
     pot, cif = real_files
     fc = FlakeConfig(mat="MoS2", pot_type="sw", pot_path=pot, cif_path=cif,
-                     edge_length=30.0, corner_radius=5.0)
+                     size=60.0)
     assert fc.shape == "hexagon"
-    # span = 2*edge_length + max(2*corner_radius, 10)
+    # span = 2*edge_length (the circumradius, size/2) + 10 A
     assert fc.x == fc.y == 2 * 30.0 + 10.0
 
 
@@ -278,14 +278,32 @@ def test_afm_config_parses_flake_section(real_files):
         '2D': {'mat': 'h-MoS2', 'pot_type': 'sw', 'pot_path': pot, 'cif_path': cif,
                'x': 50.0, 'y': 50.0, 'layers': [1]},
         'flake': {'mat': 'h-MoS2', 'pot_type': 'sw', 'pot_path': pot, 'cif_path': cif,
-                  'shape': 'square', 'edge_length': 25.0, 'corner_spring_k': 12.0},
+                  'shape': 'square', 'size': 25.0},
         'settings': load_settings().model_dump(),
     }
     cfg = AFMSimulationConfig(**data)
     assert cfg.flake is not None
     assert cfg.flake.shape == 'square'
-    assert cfg.flake.edge_length == 25.0
-    assert cfg.flake.corner_spring_k == 12.0
+    assert cfg.flake.size == cfg.flake.edge_length == 25.0   # a square's side
+    assert cfg.settings.geometry.flake_corner_spring_k == 10.0
+
+
+def test_flake_moved_fields_are_named(real_files):
+    pot, cif = real_files
+    with pytest.raises(ValueError, match=r"edge_length -> \[Flake\] size"):
+        FlakeConfig(mat="MoS2", pot_type="sw", pot_path=pot, cif_path=cif, edge_length=10.0)
+    with pytest.raises(ValueError, match="geometry.flake_corner_spring_k"):
+        FlakeConfig(mat="MoS2", pot_type="sw", pot_path=pot, cif_path=cif, size=10.0,
+                    corner_spring_k=9.0)
+
+
+def test_hexagon_size_is_the_vertex_to_vertex_diameter(real_files):
+    pot, cif = real_files
+    hexagon = FlakeConfig(mat="MoS2", pot_type="sw", pot_path=pot, cif_path=cif, size=20.0)
+    assert hexagon.edge_length == 10.0                       # circumradius
+    triangle = FlakeConfig(mat="MoS2", pot_type="sw", pot_path=pot, cif_path=cif, size=20.0,
+                           shape='triangle')
+    assert triangle.edge_length == 20.0
 
 
 # ---------------------------------------------------------------------------
@@ -305,9 +323,10 @@ def _make_flake_builder(tmp_path: Path) -> AFMSimulation:
         '2D': {'mat': 'h-MoS2', 'pot_type': 'sw', 'pot_path': str(pot), 'cif_path': str(cif),
                'x': 50.0, 'y': 50.0, 'layers': [1]},
         'flake': {'mat': 'h-MoS2', 'pot_type': 'sw', 'pot_path': str(pot), 'cif_path': str(cif),
-                  'shape': 'hexagon', 'edge_length': 20.0, 'corner_spring_k': 9.0},
+                  'shape': 'hexagon', 'size': 40.0},
         'settings': load_settings().model_dump(),
     }
+    data['settings']['geometry']['flake_corner_spring_k'] = 9.0
     config = AFMSimulationConfig(**data)
     builder = AFMSimulation(config, output_dir=str(tmp_path / "out"))
 

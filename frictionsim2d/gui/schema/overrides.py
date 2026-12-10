@@ -102,6 +102,8 @@ class FieldOverride:
     #: document -- e.g. the interlayer style, which does nothing for a sheet
     #: potential that carries its own interlayer term.
     visible_if: Optional[str] = None
+    #: Greyed text an empty field shows: what leaving it empty means.
+    placeholder: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -220,10 +222,17 @@ _SHEET_FIELDS = {
     'layers': FieldOverride(label='Layers', order=12),
     'stack_type': FieldOverride(
         label='Stacking', order=13,
-        choices=('AA', 'AB'),
-        help='AA: layers aligned. AB: alternate layers shifted.',
-        detail=('Only affects runs with more than one layer. The builders test '
-                'for AA and treat every other value as AB.'),
+        choices=('AA', 'AB', 'ri_min', 'ri_max'),
+        choice_labels={'AA': 'AA (aligned)', 'AB': 'AB (fixed shift)',
+                       'ri_min': 'Best (lowest registry index)',
+                       'ri_max': 'Worst (highest registry index)'},
+        help='How the layers sit on each other.',
+        detail=("Only affects more than one layer. AA aligns the layers; AB shifts "
+                "each by the material's fixed offset. Best/worst scan Hod's "
+                "registry index of a layer on a copy of itself and take the "
+                "lowest/highest-overlap shift; for identical layers the worst is AA. "
+                "In a two-material stack the same choice sets the registry "
+                "between the materials."),
     ),
     'lat_c': FieldOverride(label='Interlayer spacing', unit=A, order=14),
     'interlayer_g': FieldOverride(
@@ -287,8 +296,14 @@ _COMMON: Dict[str, SectionOverride] = {
                 help="'a' melt-quenched amorphous, 'c' crystalline.",
             ),
             'dspring': FieldOverride(
-                label='Damping override', order=12,
-                help='Raw viscous damping; overrides Damping ratio when set.',
+                label='Damping coefficient (absolute)', unit='nN·s/m', order=12,
+                help='One fixed damping, to rank runs. Or set the ratio, not both.',
+                detail='Both empty: the tip is undamped.',
+            ),
+            'damping_ratio': FieldOverride(
+                label='Damping ratio ζ (fraction of critical)', order=13,
+                help='Carries across tips and springs. Or the coefficient, not both.',
+                detail='Both empty: the tip is undamped.',
             ),
             'tip_x': FieldOverride(
                 label='Tip x', unit=A, order=20, gate='tip_position',
@@ -373,7 +388,8 @@ _COMMON: Dict[str, SectionOverride] = {
                 label='Scan angles apply at these loads', unit='nN', order=6,
                 enable_if=('scan_angle', SET),
                 enable_hint='Set one or more scan angles first.',
-                help='Empty: every angle at every load.',
+                placeholder='all loads',
+                help="Empty or 'all': every angle at every load.",
                 detail=('Give loads here to pair them with the scan angles instead, in '
                         'the same order.'),
             ),
@@ -456,11 +472,6 @@ _COMMON: Dict[str, SectionOverride] = {
                 visible_if='interlayer_needs_file', editor='path',
                 help='Empty: the bundled file for these elements.',
             ),
-            'interlayer_comparison': FieldOverride(
-                label='Comparison mode', order=18,
-                visible_if='sheet_needs_external_interlayer',
-                help='Every style reports the same reaction-force friction.',
-            ),
         },
     ),
     'flake': SectionOverride(
@@ -468,12 +479,26 @@ _COMMON: Dict[str, SectionOverride] = {
         help='A finite patch placed between tip and sheet.',
         fields={
             **_COMPONENT_FIELDS,
-            'edge_length': FieldOverride(label='Edge length', unit=A, order=10),
+            'size': FieldOverride(
+                label='Size', unit=A, order=10, required=True,
+                help='Triangle or square: the side. Hexagon: vertex-to-vertex diameter.'),
             'shape': FieldOverride(label='Shape', order=11),
-            'x': FieldOverride(label='Supercell x', unit=A, order=12),
-            'y': FieldOverride(label='Supercell y', unit=A, order=13),
-            'center_x': FieldOverride(label='Centre x', unit=A, order=14),
-            'center_y': FieldOverride(label='Centre y', unit=A, order=15),
+            'x': FieldOverride(
+                label='Supercell x', unit=A, order=12,
+                help='Size of the monolayer patch the flake is cut from.',
+                detail='Empty: twice the side (a hexagon: its diameter) plus 10 Å.'),
+            'y': FieldOverride(
+                label='Supercell y', unit=A, order=13,
+                help='Size of the monolayer patch the flake is cut from.',
+                detail='Empty: twice the side (a hexagon: its diameter) plus 10 Å.'),
+            'center_x': FieldOverride(
+                label='Cut centre x', unit=A, order=14,
+                help="Where in the patch the flake is cut.",
+                detail="Changes which atoms form the edge, not the flake's position."),
+            'center_y': FieldOverride(
+                label='Cut centre y', unit=A, order=15,
+                help="Where in the patch the flake is cut.",
+                detail="Changes which atoms form the edge, not the flake's position."),
             'corner_hold': FieldOverride(
                 label='Hold corners', order=16,
                 help='Sheet-on-sheet flake slide only: tether the flake corners in place.',
@@ -680,7 +705,16 @@ _SETTINGS: Dict[str, SectionOverride] = {
             ),
         },
     ),
-    'geometry': SectionOverride(label='Geometry'),
+    'geometry': SectionOverride(
+        label='Geometry',
+        fields={
+            'flake_corner_radius': FieldOverride(
+                label='Flake corner radius', unit=A,
+                help="Atoms this close to a flake vertex are its corner atoms."),
+            'flake_corner_spring_k': FieldOverride(
+                label='Flake corner spring', unit='eV/Å²',
+                help='xy tether on the corner atoms: AFM indentation, or Hold corners.'),
+        }),
     'simulation': SectionOverride(label='Simulation'),
     'output': SectionOverride(
         label='Output',

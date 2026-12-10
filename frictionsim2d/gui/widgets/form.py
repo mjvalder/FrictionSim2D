@@ -504,6 +504,9 @@ class SectionForm(QGroupBox):
         editor.changed.connect(self._on_field_changed)
         editor.changed.connect(lambda key=spec.key: self._on_editor_edited(key))
         self.editors[spec.key] = editor
+        if key_override is not None and key_override.placeholder:
+            for line_edit in editor.findChildren(QLineEdit):
+                line_edit.setPlaceholderText(key_override.placeholder)
 
         # Required fields are marked, so "which of these must I fill in?" is
         # answerable by looking rather than by pressing Render.

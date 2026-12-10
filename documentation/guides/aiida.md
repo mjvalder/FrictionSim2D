@@ -203,7 +203,7 @@ campaigns.
 | `integration` | run | timestep, minimiser, neighbour list, `slide_run_steps`, hold and ramp steps |
 | `drive` | run | drive method, constraint mode, springs, tip position |
 | `geometry` | run | sheet size, layers, stacking, tip radius, substrate, flake, lattice matching, twist, finite sheet, the amorphous quench recipe |
-| `protocol` | run | PES and indent protocol, halt factor, interlayer comparison mode |
+| `protocol` | run | PES and indent protocol, halt factor |
 | `output` | run | dumps, frequencies, channels, `thermo` |
 | `realization` | run | the RNG seeds (`seed_thermal_tip`, `seed_thermal_sub`, `seed_velocity`, `seed_sheet_center`, the indent `seed`) and `substrate_realization_id` |
 

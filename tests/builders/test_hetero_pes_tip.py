@@ -50,7 +50,7 @@ def test_hetero_pes_tip_refuses_a_flake_config(tmp_path):
     raw = _pes_tip_hetero_raw()
     raw["flake"] = {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif",
                     "pot_path": f"{POT}/MoS2_wen.sw", "pot_type": "sw",
-                    "shape": "hexagon", "edge_length": 6.0, "corner_radius": 2.5}
+                    "shape": "hexagon", "size": 12.0}
     cfg = AFMSimulationConfig(**raw, settings=load_settings())
 
     with pytest.raises(ValueError) as exc:

@@ -53,7 +53,8 @@ from ...core.mlip import is_mlip, validate_mlip_cell
 from ...potentials.manager import PotentialManager
 from ...interfaces.jinja import render_template
 from .components import (
-    apply_sheet_edge_types, build_monolayer, calculate_layer_shifts, carve_flake)
+    REGISTRY_STACKINGS, apply_sheet_edge_types, build_monolayer, calculate_layer_shifts,
+    carve_flake)
 from ..utils.interlayer import interlayer_style, set_interlayer_from_config
 from ...interfaces.ase import read_lammps_data
 from ...interfaces.lammps_monolayer import (
@@ -1028,9 +1029,10 @@ def assemble_hetero_stack(
     # reference material first and the non-reference second -> the returned
     # offset displaces the non-reference material's layers (one-sided).
     ri_result = scan_registry_index(carts[ref_index], carts[nonref_index], cell2)
+    # AA/ri_max: the highest registry; AB/ri_min: the lowest.
     top_stack_type = sheets[nonref_index].stack_type.upper()
     ri_offset = np.array(
-        ri_result.aa_shift if top_stack_type == "AA" else ri_result.ab_shift,
+        ri_result.aa_shift if top_stack_type in ("AA", "RI_MAX") else ri_result.ab_shift,
         dtype=float,
     )
     material_anchor: Dict[int, np.ndarray] = {
@@ -1042,8 +1044,14 @@ def assemble_hetero_stack(
     dims = {"xlo": 0.0, "xhi": lx, "ylo": 0.0, "yhi": ly, "zlo": 0.0, "zhi": 1.0}
     intra_shifts: Dict[int, List[Tuple[float, float]]] = {}
     for m in range(n_mats):
+        base_shift = None
+        if sheets[m].stack_type in REGISTRY_STACKINGS and n_layers[m] > 1:
+            own = scan_registry_index(carts[m], carts[m], cell2)
+            base_shift = tuple(own.ab_shift if sheets[m].stack_type == "ri_min"
+                               else own.aa_shift)
         intra_shifts[m] = calculate_layer_shifts(
-            sheets[m].mat, dims, n_layers=n_layers[m], stacking_type=sheets[m].stack_type
+            sheets[m].mat, dims, n_layers=n_layers[m], stacking_type=sheets[m].stack_type,
+            base_shift=base_shift,
         )
 
     # Layer ordering.
@@ -1266,7 +1274,8 @@ def build_hetero_flake_component(
     # 6. Corner-type ALL bilayer types (core 2t-1 / corner 2t, across both
     #    materials) -> matches register_component(..., regions=[None, 'corner']).
     flake_path = workdir / f"hetero_flake_{flake_cfg.shape}.data"
-    flake_dims = carve_flake(stack.data_path, flake_path, flake_cfg)
+    flake_dims = carve_flake(stack.data_path, flake_path, flake_cfg,
+                             settings.geometry.flake_corner_radius)
     logger.info("Built hetero flake component: %s", flake_path.name)
     return flake_path, flake_dims
 

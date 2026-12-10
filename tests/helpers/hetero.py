@@ -43,8 +43,8 @@ def _afm_flake_raw():
         "2D": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/MoS2_wen.sw",
                "pot_type": "sw", "x": 40.0, "y": 40.0, "layers": [1]},
         "flake": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/MoS2_wen.sw",
-                  "pot_type": "sw", "shape": "hexagon", "edge_length": 10.0,
-                  "corner_radius": 5.0, "corner_spring_k": 9.0},
+                  "pot_type": "sw", "shape": "hexagon", "size": 20.0,
+},
     }
 
 

@@ -1557,7 +1557,7 @@ class PotentialManager:
         ]
 
     def interlayer_provenance(self) -> Dict[str, Any]:
-        """Interlayer choice for provenance; ``comparison`` is the caller's."""
+        """Interlayer choice for provenance."""
         sha = None
         if self._interlayer_source is not None and self._interlayer_source.exists():
             sha = hashlib.sha256(self._interlayer_source.read_bytes()).hexdigest()
@@ -1576,7 +1576,6 @@ class PotentialManager:
             'sha256': sha,
             'g_meV': g_mev,
             'generated_files': dict(self._generated_files),
-            'comparison': None,
         }
 
     def calculate_gap(self, comp1_name: str, comp2_name: str,

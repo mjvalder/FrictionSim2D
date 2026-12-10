@@ -146,9 +146,7 @@ fix             fc_raw all ave/time 100 1 100 v_fx_spr v_fy_spr v_fz_tip v_comx_
 fix             fc_pa all ave/time 1000 1 1000 v_e_int v_pe_tip_all v_pe_sub_all v_pe_2D_all v_n_contact v_sxx_2d v_syy_2d file indent/blue_phosphorus/60x_60y/sub_amorph-Si_tip_Si_r15/K300/pot_sw_blue_phosphorus/L2/results/peratom_f$(v_find)_a${a}_s${speed}_layer2.txt title1 "# schema=2 lf_units=nN family=indent"
 
 
-# Viscous damping auto-set to zeta = 0.0 of critical so the tip
-# settles quasi-statically within the hold (leave [tip] dspring blank to enable).
-fix             damp tip_fix viscous $(0.0*2.0*sqrt(3.1207545372303813*mass(tip_fix))/(count(tip_fix)*sqrt(9648.5009)))
+fix             damp tip_fix viscous 0.0
 
 # --- quasi-static damped hold at the target load (no sliding) ---------------------
 run             10000

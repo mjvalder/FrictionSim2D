@@ -129,7 +129,7 @@ class TestDependentFieldsKeepTheirHint:
         section.editors['scan_angle'].set_value(5.0)
         section._apply_dependencies()
         tip = section._bubbles['scan_angle_force'].toolTip()
-        assert 'Empty: every angle at every load.' in tip
+        assert "Empty or &#x27;all&#x27;: every angle at every load." in tip
         assert 'looped inside' in tip
 
     def test_the_enable_hint_still_leads_while_disabled(self, form):
@@ -988,13 +988,11 @@ class TestInterlayerControls:
         form = self._sheet_form(monkeypatch)
         general = form.sections['general']
         assert general.is_row_visible('interlayer_style')
-        assert general.is_row_visible('interlayer_comparison')
 
         sheet_editor = form.sections['2D'].editors['pot_type']
         sheet_editor.box.setCurrentIndex(sheet_editor.box.findData('rebomos'))
         assert form.document.values['2D']['pot_type'] == 'rebomos'
         assert not general.is_row_visible('interlayer_style')
-        assert not general.is_row_visible('interlayer_comparison')
         form.deleteLater()
 
     def test_hidden_style_is_kept_out_of_the_document(self, qt_app, monkeypatch):

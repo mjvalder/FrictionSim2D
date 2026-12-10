@@ -58,7 +58,14 @@ LEGACY_DEFAULTS: Dict[str, Dict[str, Any]] = {
               'settings.quench.equilibrate_steps': 20000},
     # 1.1.0 -> 1.2.0 (2026-12): AFM system.in reads its own dump switch and
     # frequency, and system_init's default rose from 1000 to the slide's 10000.
-    '1.1.0': {'settings.output.dump_frequency': {'system_init': 1000, 'slide': 10000}},
+    # Also 2026-12: tip damping lost its 0.0 defaults (dspring and damping_ratio
+    # are alternatives, both blank = undamped). Only dspring is refilled: an
+    # elided dspring meant 0.0, which won over any damping_ratio, so a 1.1.0
+    # block that stored a ratio still reads as undamped. An elided ratio is not
+    # refilled: under a set dspring it was never read, and under a blank one
+    # 0.0 and blank both mean undamped.
+    '1.1.0': {'settings.output.dump_frequency': {'system_init': 1000, 'slide': 10000},
+              'tip.dspring': 0.0},
 }
 
 
@@ -122,9 +129,10 @@ _SUBSTRATE = {
 
 _FLAKE = {
     **_COMPONENT,
-    **_fields(_GEOMETRY, 'shape', 'edge_length', 'rotation_deg', 'x', 'y',
-              'corner_radius', 'corner_spring_k', 'corner_hold', 'center_x',
-              'center_y'),
+    # edge_length (a hexagon's circumradius) became size (its diameter), and
+    # corner_radius/corner_spring_k moved to settings.geometry, before 1.2.0.
+    **_fields(_GEOMETRY, 'shape', 'size', 'rotation_deg', 'x', 'y', 'corner_hold',
+              'center_x', 'center_y'),
 }
 
 _GENERAL = {
@@ -133,9 +141,8 @@ _GENERAL = {
     **_fields(_GEOMETRY, 'finite_sheet', 'hetero_stacking', 'twist_angle',
               'twist_angle_tol', 'twist_strain_tol', 'twist_max_supercell'),
     **_fields(_INTERACTION, 'interlayer_style', 'interlayer_file'),
-    # How friction is measured (reaction force vs group/group), not the
-    # interaction itself.
-    'interlayer_comparison': _PROTOCOL,
+    # interlayer_comparison was removed before 1.2.0 shipped: both friction
+    # forces are always recorded, so it changed only which one was labelled lfx.
 }
 
 _PES = _fields(_PROTOCOL, 'grid_n', 'grid_n_refine', 'z_relax', 'tip_load',
@@ -150,7 +157,8 @@ _SETTINGS = {
     'geometry': _fields(
         _GEOMETRY, 'tip_reduction_factor', 'rigid_tip', 'tip_start_clearance',
         'lat_c_default', 'finite_sheet_edge_width', 'finite_sheet_afm_edge_mode',
-        'finite_sheet_edge_spring_k', 'finite_sheet_sheetonsheet_edge_mode'),
+        'finite_sheet_edge_spring_k', 'finite_sheet_sheetonsheet_edge_mode',
+        'flake_corner_radius', 'flake_corner_spring_k'),
     'thermostat': _fields(_THERMOSTAT, 'type', 'time_integration',
                           'langevin_boundaries'),
     'simulation': {
@@ -237,6 +245,8 @@ REALIZATION_FIELDS: Tuple[str, ...] = tuple(
 
 #: Keys of ``ProvenanceRecord.interlayer`` (``PotentialManager.
 #: interlayer_provenance``) other than ``sha256``: derived, as ``interlayer.<key>``.
+#: ``comparison`` is no longer written (comparison mode was removed) but stays
+#: so that records made before then still read.
 INTERLAYER_DERIVED = ('style', 'file', 'g_meV', 'generated_files', 'comparison')
 
 #: Flat keys of :attr:`RunBlocks.derived`.
@@ -328,11 +338,9 @@ UNITS: Dict[str, str] = {
     'sub.x': _A, 'sub.y': _A,  # overrides.py:319,323
     'sub.match_strain_tol': '1',  # fractional strain, core/config.py:525
     # flake
-    'flake.edge_length': _A,  # overrides.py:472; flake/slide.lmp:93
+    'flake.size': _A,  # side, or a hexagon's vertex-to-vertex diameter
     'flake.rotation_deg': 'deg',  # construction/components.py:170
     'flake.x': _A, 'flake.y': _A,  # overrides.py:474,475
-    'flake.corner_radius': _A,  # core/config.py:599 capture radius (A)
-    'flake.corner_spring_k': _SPRING_EV,  # flake/slide.lmp:153 spring/self K (metal: eV/A^2)
     'flake.center_x': _A, 'flake.center_y': _A,  # overrides.py:476,477
     # general
     'general.temp': 'K',  # overrides.py:341; afm/slide.lmp:85 langevin T
@@ -361,6 +369,8 @@ UNITS: Dict[str, str] = {
     'settings.geometry.lat_c_default': _A,  # construction/components.py:2083 lat_c fallback
     'settings.geometry.finite_sheet_edge_width': _A,  # construction/hetero_stack.py:1879
     'settings.geometry.finite_sheet_edge_spring_k': _SPRING_EV,  # afm/slide.lmp:70 spring/self
+    'settings.geometry.flake_corner_radius': _A,  # corner-atom capture radius
+    'settings.geometry.flake_corner_spring_k': _SPRING_EV,  # flake/slide.lmp spring/self K
     # settings.thermostat: tip bands are A below the tip top, sub bands are
     # fractions of the substrate thickness (construction/components.py:2275,2284)
     'settings.thermostat.langevin_boundaries': 'tip=angstrom;sub=1',

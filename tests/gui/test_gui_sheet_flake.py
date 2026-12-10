@@ -45,7 +45,7 @@ def test_ticking_flake_builds_a_flake_slide():
         'SheetOnSheetSimulation'
 
     document.enable_section('Flake', True)
-    document.set('Flake', 'edge_length', 5.0)
+    document.set('Flake', 'size', 10.0)
     validation = document.validate()
     assert validation.ok, [i.message for i in validation.issues]
     assert _select_sheet_builder_cls('sheetonsheet', validation.config).__name__ == \

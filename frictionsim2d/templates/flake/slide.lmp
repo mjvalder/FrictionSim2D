@@ -94,7 +94,7 @@ min_style       {{ min_style }}
 
 # ---- Normal load on the flake (the driven body) ----
 # Uniform pressure v_pressure (GPa) over the flake's PROJECTED in-plane area,
-# from the [Flake] outline ({{ flake_shape }}, edge_length {{ flake_edge_length }} A):
+# from the [Flake] outline ({{ flake_shape }}, size {{ flake_size }} A):
 #   triangle (side a): sqrt(3)/4 a^2 | square (side a): a^2
 #   hexagon (circumradius R): 3 sqrt(3)/2 R^2, the regular hexagon
 #   components._in_hexagon carves (see flake_projected_area).
@@ -165,8 +165,8 @@ variable        sz equal f_fsbot[3]*{{ ev_a_to_nn }}
 {# compute group/group needs pair->single(): only LJ provides it (LJ-G's
    kolmogorov/crespi/z has none: LAMMPS aborts with "Pair hybrid sub-style
    does not support single call"); a potential with an internal interlayer
-   term, LJ-G/ILP/KC, or the
-   interlayer comparison mode take the reaction-force branch instead.
+   term, or LJ-G/ILP/KC take the
+   reaction-force branch instead.
    The builder passes `use_group_group` as a real bool; only `false` itself
    (`sameas`, so a 0 stub or an absent key keeps the old has_internal_lj
    rule) moves a run without an internal interlayer term off group/group. #}
@@ -175,7 +175,7 @@ variable        sz equal f_fsbot[3]*{{ ev_a_to_nn }}
 # Many-body potential ({{ pot_type }}): compute group/group not supported.
 # Using bottom-sheet reaction forces as lateral friction proxy.
 {% else %}
-# Interlayer style without compute group/group (LJ-G/ILP/KC, or comparison mode):
+# Interlayer style without compute group/group (LJ-G/ILP/KC):
 # bottom-sheet reaction forces as the lateral friction proxy.
 {% endif %}
 variable        xfrict equal v_sx

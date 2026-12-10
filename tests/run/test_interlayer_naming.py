@@ -24,11 +24,9 @@ def test_loopability():
 
 
 def test_token_values():
-    assert interlayer_dir_token('lj', False) is None
-    assert interlayer_dir_token('lj_g', False) == 'il-ljg'
-    assert interlayer_dir_token('lj_g', True) == 'il-ljg-cmp'
-    assert interlayer_dir_token('lj', True) == 'il-lj-cmp'
-    assert interlayer_dir_token('ilp', False) == 'il-ilp'
+    assert interlayer_dir_token('lj') is None
+    assert interlayer_dir_token('lj_g') == 'il-ljg'
+    assert interlayer_dir_token('ilp') == 'il-ilp'
 
 
 def test_interlayer_sweep_dirs():
@@ -47,13 +45,6 @@ def test_segment_without_pot_path():
            '2D': {'mat': 'h-MoS2', 'x': 100, 'y': 100}}
     assert output_dir_for(cfg, model='sheetonsheet').as_posix().endswith(
         'K300/il-kc')
-
-
-def test_comparison_token():
-    cfg = _minimal_afm_dict(POT)
-    cfg['general']['interlayer_comparison'] = True
-    assert output_dir_for(cfg, model='afm').as_posix().endswith(
-        'pot_sw_h-MoS2/il-lj-cmp')
 
 
 def test_duplicate_style_rejected():

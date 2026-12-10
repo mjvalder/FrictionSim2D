@@ -887,3 +887,39 @@ def test_default_dump_frequencies_match() -> None:
     """Both decks default to one frame per 10000 steps (user ruling, 2026-12-04)."""
     from frictionsim2d.core.config import OutputSettings  # pylint: disable=import-outside-toplevel
     assert OutputSettings().dump_frequency == {"system_init": 10000, "slide": 10000}
+
+
+@pytest.mark.parametrize("tip, expected", [
+    ({"dspring": 0.016}, "fix             damp tip_fix viscous 1.0\n"),
+    ({"dspring": None, "damping_ratio": 0.1},
+     "fix             damp tip_fix viscous $(0.1*2.0*sqrt("),
+    ({"dspring": None, "damping_ratio": None}, "fix             damp tip_fix viscous 0.0\n"),
+], ids=["absolute", "ratio", "neither"])
+def test_tip_damping_follows_whichever_field_is_set(tmp_path, monkeypatch, tip, expected):
+    """dspring is an absolute damping, damping_ratio a fraction of critical;
+    with neither set the tip is undamped."""
+    from tests.helpers.afm import build_example_afm
+    out = build_example_afm(tmp_path, monkeypatch, "afm_config.ini", tip=tip,
+                            **{"2D": {"layers": [1]}})
+    slide = (out / "L1" / "lammps" / "slide.in").read_text(encoding="utf-8")
+    assert expected in slide
+
+
+def test_single_material_matched_substrate_tiles_the_sheet_box(tmp_path, monkeypatch, caplog):
+    """[sub] amorph = c, match = true under one sheet material: the crystalline
+    substrate is strained onto the periodic sheet box, as in a hetero stack."""
+    from tests.helpers.afm import build_example_afm
+    from frictionsim2d.builders.utils.lammps_data import get_model_dimensions
+    import logging
+    with caplog.at_level(logging.INFO):
+        out = build_example_afm(tmp_path, monkeypatch, "afm_config.ini",
+                                sub={"amorph": "c", "match": True},
+                                **{"2D": {"layers": [1]}})
+    assert any("crystalline-matched substrate" in r.getMessage() for r in caplog.records)
+    build = out / "build"
+    sub, sheet = get_model_dimensions(build / "sub.lmp"), None
+    sheet_files = [p for p in build.glob("*.lmp") if p.name not in ("sub.lmp",)
+                   and not p.name.startswith(("tip", "sub"))]
+    sheet = get_model_dimensions(sorted(sheet_files)[0])
+    for lo, hi in (("xlo", "xhi"), ("ylo", "yhi")):
+        assert sub[hi] - sub[lo] == pytest.approx(sheet[hi] - sheet[lo], abs=1e-3)

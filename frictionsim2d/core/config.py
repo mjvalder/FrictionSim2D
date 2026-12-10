@@ -50,6 +50,18 @@ class GeometrySettings(BaseModel):
         ),
     )
     finite_sheet_sheetonsheet_edge_mode: Literal['none', 'rigid'] = 'none'
+    flake_corner_radius: float = Field(
+        default=5.0,
+        gt=0.0,
+        description="Capture radius (Å) around each flake vertex: the atoms inside "
+                    "it are the flake's corner atoms.",
+    )
+    flake_corner_spring_k: float = Field(
+        default=10.0,
+        description=("xy spring constant (eV/Å²) tethering the flake's corner atoms: "
+                     "during AFM indentation, and in the flake slide when [Flake] "
+                     "corner_hold is on."),
+    )
     z_vacuum_margin: float = Field(
         default=8.0,
         ge=0.0,
@@ -759,22 +771,31 @@ class TipConfig(_EmptyAmorphDefault, ComponentConfig):
     r: float = Field(..., description="Tip radius in Angstroms")
     amorph: Literal['c', 'a'] = Field('c', description="'c' for crystalline, 'a' for amorphous")
     dspring: Optional[float] = Field(
-        0.0,
+        None,
         description=(
-            "Explicit viscous damping, passed to LAMMPS as damp_ev = dspring/0.016. "
-            "Any set value — including the 0.0 default, i.e. no damping — wins over "
-            "damping_ratio; blank it to fall back to damping_ratio."
+            "Absolute viscous damping on the tip (passed to LAMMPS as "
+            "damp_ev = dspring/0.016): one fixed value, so runs can be ranked "
+            "against each other. Set this or damping_ratio, not both; both blank "
+            "means no damping."
         ),
     )
     damping_ratio: Optional[float] = Field(
-        0.0,
+        None,
         description=(
-            "Target damping ratio (zeta) of critical for the spring-driven tip. LAMMPS "
-            "derives the viscous coefficient from the driving spring constant and the "
-            "real tip mass, so the ratio holds for any tip or spring. Read only when "
-            "dspring is blank."
+            "Tip damping as a fraction (zeta) of critical. LAMMPS derives the viscous "
+            "coefficient from the driving spring constant and the real tip mass, so "
+            "one ratio carries across tips, springs and setups. Set this or dspring, "
+            "not both; both blank means no damping."
         ),
     )
+
+    @model_validator(mode='after')
+    def _one_damping(self) -> 'TipConfig':
+        if self.dspring is not None and self.damping_ratio is not None:
+            raise ValueError(
+                "[tip] sets both dspring and damping_ratio: they are alternatives "
+                "(an absolute damping, or a fraction of critical). Blank one.")
+        return self
     tip_x: Optional[float] = Field(
         default=None,
         description="Optional absolute AFM tip x-position in box coordinates.",
@@ -807,8 +828,9 @@ class SubstrateConfig(_EmptyAmorphDefault, ComponentConfig):
     match: bool = Field(
         False,
         description=(
-            "With amorph='c', strain the substrate surface cell onto the fixed hetero "
-            "box (D2b) so it tiles the periodic cell with no seam."
+            "With amorph='c', strain the substrate surface cell onto the periodic "
+            "sheet box (one material or a hetero stack) so it tiles the cell with no "
+            "seam. Not read for a finite sheet, whose substrate is sized by x/y."
         ),
     )
     match_strain_tol: float = Field(
@@ -842,7 +864,24 @@ class SheetConfig(ComponentConfig):
     x: Union[float, List[float]]
     y: Union[float, List[float]]
     layers: List[int]
-    stack_type: str = 'AA'
+    stack_type: str = Field(
+        'AA',
+        description=("How layers of one material stack: 'AA' aligned, 'AB' the material's "
+                     "fixed shift, 'ri_min'/'ri_max' the shift of lowest/highest Hod "
+                     "registry index (best/worst stacking; for identical layers ri_max "
+                     "is AA)."))
+
+    @field_validator('stack_type', mode='before')
+    @classmethod
+    def _stack_type(cls, value: Any) -> Any:
+        if not isinstance(value, str):
+            return value
+        text = value.strip()
+        if text.upper() in ('AA', 'AB'):
+            return text.upper()
+        if text.lower() in ('ri_min', 'ri_max'):
+            return text.lower()
+        raise ValueError(f"stack_type must be AA, AB, ri_min or ri_max, not {value!r}")
     lat_c: Optional[float] = None
     interlayer_g: Optional[float] = Field(
         default=None,
@@ -956,24 +995,27 @@ class FlakeConfig(ComponentConfig):
     The flake is cut from a supercell of its own material into a triangle, square
     or hexagon. AFM indentation always tethers its corner atoms in xy (free in
     z) to hold that shape, and releases them before sliding -- that path does
-    not read ``corner_hold`` and is unaffected by it. A sheet-on-sheet flake
-    slide (``FlakeSlideSimulation``) reads ``corner_hold`` to decide whether the
-    same tether applies while the flake is driven; default off, since holding
-    every corner in place stops the flake translating at all. Turn it on only
-    for static/indent-like studies that need the flake kept rigid in-plane.
+    not read ``corner_hold`` and is unaffected by it. Which atoms are corner
+    atoms, and the tether's stiffness, are settings
+    (``geometry.flake_corner_radius``, ``geometry.flake_corner_spring_k``).
+    A sheet-on-sheet flake slide (``FlakeSlideSimulation``) reads
+    ``corner_hold`` to decide whether the same tether applies while the flake
+    is driven; default off, since holding every corner in place stops the
+    flake translating at all. Turn it on only for static/indent-like studies
+    that need the flake kept rigid in-plane.
 
     Attributes:
         shape: Flake outline ('triangle', 'square', 'hexagon').
-        edge_length: Characteristic size (Å). Triangle/square: side length;
-            hexagon: circumradius (center-to-vertex distance).
+        size: Flake size (Å). Triangle/square: side length; hexagon:
+            vertex-to-vertex diameter. ``edge_length`` (derived) is the
+            carving's own measure: the side, or a hexagon's circumradius.
         rotation_deg: In-plane rotation of the shape (degrees, CCW).
         x, y: Supercell footprint (Å) to carve the flake from. Defaults to
-            roughly twice ``edge_length`` so the shape always fits.
+            the shape's span plus a 10 Å margin, so the shape always fits.
         center_x, center_y: Optional flake center override (box coords). When
             omitted the flake is centered under the tip.
         corner_hold: Sheet-on-sheet flake slide only. Tether the flake's
-            corner atoms (within ``corner_radius`` of each vertex) in xy with
-            ``corner_spring_k`` while it is driven, pinning the flake in place.
+            corner atoms in xy while it is driven, pinning the flake in place.
             Default off. Not read by AFM, which always applies its own
             corner-hold during indentation.
     """
@@ -984,19 +1026,13 @@ class FlakeConfig(ComponentConfig):
     pot_path: Optional[str] = None
     cif_path: Optional[str] = None
     shape: Literal['triangle', 'square', 'hexagon'] = 'hexagon'
-    edge_length: float = Field(..., description="Characteristic flake size in Angstroms")
+    size: float = Field(
+        ..., gt=0.0,
+        description=("Flake size in Angstroms: the side of a triangle or square, the "
+                     "vertex-to-vertex diameter of a hexagon."))
     rotation_deg: float = 0.0
     x: Optional[float] = None
     y: Optional[float] = None
-    corner_radius: float = Field(
-        default=5.0,
-        description="Capture radius (Å) around each vertex for corner-atom selection.",
-    )
-    corner_spring_k: float = Field(
-        default=10.0,
-        description=("xy spring constant (eV/Å²) tethering the flake's corner atoms: during "
-                     "AFM indentation, and in the flake slide when corner_hold is on."),
-    )
     corner_hold: bool = Field(
         default=False,
         description=(
@@ -1009,18 +1045,44 @@ class FlakeConfig(ComponentConfig):
     center_x: Optional[float] = None
     center_y: Optional[float] = None
 
+    @model_validator(mode='before')
+    @classmethod
+    def _moved_fields(cls, data: Any) -> Any:
+        """Name the new home of a field that left ``[Flake]``."""
+        if not isinstance(data, Mapping):
+            return data
+        moved = {'edge_length': "[Flake] size (a hexagon's size is its "
+                                "vertex-to-vertex diameter, twice the old edge_length)",
+                 'corner_radius': 'settings.yaml geometry.flake_corner_radius',
+                 'corner_spring_k': 'settings.yaml geometry.flake_corner_spring_k'}
+        found = [f"{key} -> {where}" for key, where in moved.items() if key in data]
+        if found:
+            raise ValueError("[Flake] no longer takes: " + "; ".join(found))
+        return data
+
+    @property
+    def edge_length(self) -> float:
+        """The carving's measure (Å): a triangle's or square's side, a
+        hexagon's circumradius (half its vertex-to-vertex ``size``)."""
+        return self.size / 2.0 if self.shape == 'hexagon' else self.size
+
     @model_validator(mode='after')
     def default_supercell_size(self) -> 'FlakeConfig':
         """Size the carving supercell to comfortably contain the shape."""
-        margin = max(2.0 * self.corner_radius, 10.0)
-        # 2x is safe for both readings of edge_length: hexagon circumradius
-        # (half-width) and triangle/square side.
+        margin = 10.0
+        # 2x is safe for every shape: a hexagon's circumradius is its
+        # half-width, and a triangle or square fits inside twice its side.
         span = 2.0 * self.edge_length + margin
         if self.x is None:
             self.x = span
         if self.y is None:
             self.y = span
         return self
+
+
+def _means_all_loads(value: Any) -> bool:
+    """Whether a ``scan_angle_force`` value is the explicit ``'all'``."""
+    return isinstance(value, str) and value.strip().lower() == 'all'
 
 
 class GeneralConfig(BaseModel):
@@ -1034,9 +1096,15 @@ class GeneralConfig(BaseModel):
         description=(
             "Which loads the scan_angle list applies to; one value or a list. The "
             "load is the family's own: force in nN for AFM, pressure in GPa for "
-            "sheet-on-sheet. Omitted: every angle is applied to every load."
+            "sheet-on-sheet. Omitted or 'all': every angle is applied to every load."
         )
     )
+
+    @field_validator('scan_angle_force', mode='before')
+    @classmethod
+    def _all_loads(cls, value: Any) -> Any:
+        return None if _means_all_loads(value) else value
+
     scan_speed: Optional[Union[float, List[float]]] = 2.0
     outer_loop: Optional[Literal['pressure', 'scan_speed', 'force', 'scan_angle']] = Field(
         None,
@@ -1074,14 +1142,6 @@ class GeneralConfig(BaseModel):
     interlayer_file: Optional[str] = Field(
         default=None,
         description="ILP/KC parameter file; None picks a bundled default by element.",
-    )
-    interlayer_comparison: bool = Field(
-        default=False,
-        description=(
-            "Measure friction by the bottom-layer reaction force under every "
-            "interlayer style (lj included, instead of group/group), so a sweep "
-            "over styles is like for like."
-        ),
     )
     twist_angle: Optional[float] = Field(
         default=None,
@@ -1305,7 +1365,7 @@ def _first(value: Any) -> float:
 
 
 def _check_mlip_interlayer_choice(config: Any) -> None:
-    """Refuse a non-``lj`` interlayer style or the comparison mode under an MLIP.
+    """Refuse a non-``lj`` interlayer style under an MLIP.
 
     An MLIP cell is full-cell only (one instance spans every atom type), so
     there is no interlayer pair slot left for ILP/KC/LJ+Gaussian, and the only
@@ -1314,13 +1374,11 @@ def _check_mlip_interlayer_choice(config: Any) -> None:
 
     Raises:
         ValueError: If any component of ``config`` is an MLIP while
-            ``general.interlayer_style != 'lj'`` or
-            ``general.interlayer_comparison`` is set.
+            ``general.interlayer_style != 'lj'``.
     """
     general = config.general
     style = general.interlayer_style
-    comparison = general.interlayer_comparison
-    if style == 'lj' and not comparison:
+    if style == 'lj':
         return
     components = [getattr(config, name, None) for name in ('tip', 'sub', 'flake', 'sheet')]
     components += list(getattr(config, 'sheets', None) or [])
@@ -1329,8 +1387,7 @@ def _check_mlip_interlayer_choice(config: Any) -> None:
                          if c is not None and c.pot_type and is_mlip(c.pot_type)})
     if not mlip_types:
         return
-    what = (f"interlayer_style = '{style}'" if style != 'lj'
-            else "interlayer_comparison = true")
+    what = f"interlayer_style = '{style}'"
     raise ValueError(
         f"{what} cannot be combined with an MLIP component "
         f"(pot_type {', '.join(mlip_types)}): an MLIP cell is full-cell only, so "
@@ -1900,4 +1957,10 @@ def read_config(filepath: Union[str, Path]) -> Dict[str, Dict[str, Any]]:
                 params[section][key] = float(value)
             else:
                 params[section][key] = value
+    general = params.get('general')
+    if general and _means_all_loads(general.get('scan_angle_force')):
+        # 'all' is the written form of "every angle at every load"; the
+        # sweep expansion and the builders read the raw dict, so it becomes
+        # None here, once, rather than in each of them.
+        general['scan_angle_force'] = None
     return params

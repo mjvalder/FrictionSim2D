@@ -33,8 +33,7 @@ rule:
 - **`constraint_mode` must be `none`.** `atom_bonds` and `com_spring` are refused.
 
 **Interlayer interactions come from the model, plus optional D3.** LJ has no role
-in an MLIP cell: `[general] interlayer_style` other than `lj`, and
-`interlayer_comparison`, are refused whenever a component is an MLIP. Add van der
+in an MLIP cell: `[general] interlayer_style` other than `lj` is refused whenever a component is an MLIP. Add van der
 Waals with `dispersion = d3` (§2).
 
 **Drive.** `drive_method = virtual_atom` works with an MLIP. Under DeePMD the

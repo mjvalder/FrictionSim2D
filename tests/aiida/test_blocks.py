@@ -77,7 +77,7 @@ def afm(tmp_path, mock_settings):
         'tip': {**_component(pot, cif, 'Si'), 'r': 20.0, 'dspring': 0.1},
         'sub': {**_component(pot, cif, 'Si'), 'thickness': 10.0, 'amorph': 'a'},
         '2D': {**_component(pot, cif, 'h-MoS2'), 'x': 90.0, 'y': 90.0, 'layers': [1]},
-        'flake': {**_component(pot, cif, 'h-WS2'), 'edge_length': 10.0},
+        'flake': {**_component(pot, cif, 'h-WS2'), 'size': 20.0},
         'Flake-1': {**_component(pot, cif, 'h-MoS2'), 'x': 30.0, 'y': 30.0,
                     'layers': [1]},
         'pes': {}, 'indent': {}, 'lattice_match': {},
@@ -434,7 +434,7 @@ def test_sheet_family_flake_without_material_is_filled_from_2d(tmp_path, mock_se
         'general': {'temp': 300.0, 'pressure': 1.0},
         '2D': {**_component(pot, cif, 'h-MoS2'), 'x': 100.0, 'y': 100.0,
                'layers': [1]},
-        'Flake': {'edge_length': 10.0},
+        'Flake': {'size': 20.0},
         'settings': mock_settings.model_dump(),
     })
     filled = FlakeSlideSimulation._filled_flake_config(  # pylint: disable=protected-access
@@ -612,7 +612,7 @@ def test_every_provenance_field_is_assigned():                # I3
 def test_leaf_field_paths_reaches_nested_and_list_models():
     paths = set(leaf_field_paths(AFMSimulationConfig))
     for path in ('general.temp', 'tip.r', 'sub.thickness', 'sheets.layers',
-                 'flake.edge_length', 'flake_sheets.x', 'pes.grid_n',
+                 'flake.size', 'flake_sheets.x', 'pes.grid_n',
                  'indent.z_step', 'lattice_match.strain_tol', 'lj_override',
                  'settings.thermostat.langevin_boundaries',
                  'settings.integrity.hole_bonds'):

@@ -123,10 +123,11 @@ class TestRegistry:
 
 class TestStackingOverride:
 
-    def test_stacking_offers_only_aa_and_ab(self):
+    def test_stacking_offers_the_fixed_and_registry_choices(self):
         from frictionsim2d.gui.schema.overrides import section_override
 
-        assert section_override('2D').fields['stack_type'].choices == ('AA', 'AB')
+        assert section_override('2D').fields['stack_type'].choices == (
+            'AA', 'AB', 'ri_min', 'ri_max')
 
     def test_stacking_explains_itself(self):
         from frictionsim2d.gui.schema.overrides import section_override

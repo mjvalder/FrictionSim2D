@@ -89,7 +89,6 @@ def test_config_interlayer_defaults(tmp_path, mock_settings):
     cfg = AFMSimulationConfig(**_afm_raw(tmp_path), settings=mock_settings)
     assert cfg.general.interlayer_style == 'lj'
     assert cfg.general.interlayer_file is None
-    assert cfg.general.interlayer_comparison is False
     assert cfg.sheet.interlayer_g is None
 
 

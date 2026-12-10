@@ -408,7 +408,8 @@ class HeteroAFMSimulation(AFMSimulation):
 
         if self.config.flake is not None:
             self.flake_path, self.flake_dims = components.build_flake_component(
-                self.config.flake, build_dir
+                self.config.flake, build_dir,
+                corner_radius=self.config.settings.geometry.flake_corner_radius,
             )
             logger.info("Built flake: %s", self.flake_path.name)
             self._maybe_twist_flake()

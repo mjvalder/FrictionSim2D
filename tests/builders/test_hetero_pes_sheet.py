@@ -387,8 +387,8 @@ def _pes_sheet_cfg_with_flake(*, hetero: bool = False, numbered: bool = False):
                           "pot_path": f"{POT}/sw_lammps/t-WS2.sw", "pot_type": "sw",
                           "x": 12.0, "y": 12.0, "layers": [1]}
     else:
-        raw["Flake"] = {"shape": "hexagon", "edge_length": 5.0,
-                        "corner_radius": 3.5, "corner_spring_k": 10.0}
+        raw["Flake"] = {"shape": "hexagon", "size": 10.0,
+}
     return SheetOnSheetSimulationConfig(**raw, settings=load_settings())
 
 
@@ -482,7 +482,7 @@ def test_hetero_pes_sheet_ilp_molecule_ids_and_energy(tmp_path):
     block = record["interlayer"]
     assert block["style"] == "ilp" and block["file"] == "TMD.ILP"
     assert re.fullmatch(r"[0-9a-f]{64}", block["sha256"])
-    assert block["comparison"] is False
+    assert "comparison" not in block
 
 
 @pytest.mark.skipif(LMP is None, reason="lmp_serial not on PATH (build_hetero_structure minimises the interface)")
@@ -538,7 +538,7 @@ def test_hetero_pes_sheet_ilp_scan_script_without_lammps(tmp_path, monkeypatch):
     block = json.loads((out / "provenance.json").read_text())["interlayer"]
     assert block["style"] == "ilp" and block["file"] == "TMD.ILP"
     assert re.fullmatch(r"[0-9a-f]{64}", block["sha256"])
-    assert block["comparison"] is False
+    assert "comparison" not in block
 
 
 def test_hetero_pes_sheet_lj_scan_script_without_lammps(tmp_path, monkeypatch):

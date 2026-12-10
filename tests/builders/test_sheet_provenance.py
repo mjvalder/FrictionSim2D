@@ -442,39 +442,23 @@ def _raw_provenance(run_dir: Path) -> dict:
 
 
 def test_provenance_interlayer_block(tmp_path, monkeypatch):
-    """ilp: style, the bundled file by name, its sha256, comparison off."""
+    """ilp: style, the bundled file by name, its sha256."""
     from tests.builders.test_sheetonsheet_builder import _ilp_inputs
     out = _ilp_inputs(tmp_path, monkeypatch)
     block = _raw_provenance(out)["interlayer"]
     assert block["style"] == "ilp"
     assert block["file"] == "TMD.ILP"
     assert re.fullmatch(r"[0-9a-f]{64}", block["sha256"])
-    assert block["comparison"] is False
+    assert "comparison" not in block
     assert _record(out).interlayer == block       # round-trips through the model
 
 
-def test_provenance_interlayer_block_records_comparison_mode(tmp_path, monkeypatch):
-    from tests.builders.test_sheetonsheet_builder import _ilp_inputs
-    out = _ilp_inputs(tmp_path, monkeypatch, interlayer_comparison=True)
-    assert _raw_provenance(out)["interlayer"]["comparison"] is True
-
-
 def test_lj_provenance_has_no_interlayer_key(tmp_path, monkeypatch):
-    """lj without comparison: the record is byte-for-byte the pre-field one."""
+    """lj: the record is byte-for-byte the pre-field one."""
     from tests.builders.test_sheetonsheet_builder import _build_example_sheet, _small
     out = _build_example_sheet(tmp_path, monkeypatch, **_small())
     assert "interlayer" not in _raw_provenance(out)
     assert _record(out).interlayer is None
-
-
-def test_lj_comparison_mode_records_the_block(tmp_path, monkeypatch):
-    """lj in comparison mode reports the reaction force, so the choice is recorded."""
-    from tests.builders.test_sheetonsheet_builder import _build_example_sheet, _small
-    out = _build_example_sheet(tmp_path, monkeypatch,
-                               **_small(interlayer_comparison=True))
-    block = _raw_provenance(out)["interlayer"]
-    assert block["style"] == "lj" and block["comparison"] is True
-    assert block["file"] is None and block["sha256"] is None
 
 
 @pytest.mark.parametrize("override, source", [(None, "table"), (150.0, "override")])
@@ -498,7 +482,6 @@ def test_afm_provenance_interlayer_block(tmp_path, monkeypatch):
     block = _raw_provenance(out / "L2")["interlayer"]
     assert block["style"] == "ilp" and block["file"] == "TMD.ILP"
     assert re.fullmatch(r"[0-9a-f]{64}", block["sha256"])
-    assert block["comparison"] is False
 
 
 def test_interlayer_provenance_block_rules():
@@ -506,10 +489,10 @@ def test_interlayer_provenance_block_rules():
 
     class _PM:
         def interlayer_provenance(self):
-            return {"style": "ilp", "comparison": None}
+            return {"style": "ilp"}
 
-    lj = SimpleNamespace(interlayer_style="lj", interlayer_comparison=False)
-    ilp = SimpleNamespace(interlayer_style="ilp", interlayer_comparison=False)
+    lj = SimpleNamespace(interlayer_style="lj")
+    ilp = SimpleNamespace(interlayer_style="ilp")
     assert interlayer_provenance_block(_PM(), lj) is None
     assert interlayer_provenance_block(None, ilp) is None
-    assert interlayer_provenance_block(_PM(), ilp) == {"style": "ilp", "comparison": False}
+    assert interlayer_provenance_block(_PM(), ilp) == {"style": "ilp"}

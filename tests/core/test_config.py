@@ -566,7 +566,7 @@ def test_flake_sections_fold_into_flake_sheets():
         "2D": {"mat": "h-MoS2", "cif_path": "frictionsim2d/data/materials/h-MoS2.cif",
                "pot_path": "frictionsim2d/data/potentials/sw/MoS2_wen.sw", "pot_type": "sw",
                "x": 30.0, "y": 30.0, "layers": [1]},
-        "Flake": {"shape": "hexagon", "edge_length": 12.0, "corner_radius": 3.0},
+        "Flake": {"shape": "hexagon", "size": 24.0},
         "Flake-1": {"mat": "h-MoS2", "cif_path": "frictionsim2d/data/materials/h-MoS2.cif",
                     "pot_path": "frictionsim2d/data/potentials/sw/MoS2_wen.sw", "pot_type": "sw",
                     "x": 12.0, "y": 12.0, "layers": [1]},
@@ -627,7 +627,7 @@ def test_sheetonsheet_flake_may_still_omit_its_material():
            "2D": {"mat": "h-MoS2", "cif_path": "frictionsim2d/data/materials/h-MoS2.cif",
                   "pot_path": "frictionsim2d/data/potentials/sw/MoS2_wen.sw", "pot_type": "sw",
                   "x": 30.0, "y": 30.0, "layers": [1]},
-           "Flake": {"shape": "hexagon", "edge_length": 5.0}}
+           "Flake": {"shape": "hexagon", "size": 10.0}}
     cfg = SheetOnSheetSimulationConfig(**raw, settings=load_settings())
     assert cfg.flake is not None and cfg.flake.mat is None
 
@@ -670,9 +670,22 @@ def test_the_model_does_not_judge_the_angle_split():
     assert g.scan_angle_force == 30.0
 
 
-def test_damping_ratio_defaults_to_zero():
+def test_both_damping_fields_default_to_blank():
     from frictionsim2d.core.config import TipConfig
-    assert TipConfig.model_fields['damping_ratio'].default == 0.0
+    assert TipConfig.model_fields['damping_ratio'].default is None
+    assert TipConfig.model_fields['dspring'].default is None
+
+
+def test_dspring_and_damping_ratio_are_alternatives(tmp_path):
+    from frictionsim2d.core.config import TipConfig
+    cif, pot = tmp_path / 'a.cif', tmp_path / 'a.sw'
+    cif.write_text('#', encoding='utf-8')
+    pot.write_text('#', encoding='utf-8')
+    common = dict(mat='Si', pot_type='sw', pot_path=str(pot), cif_path=str(cif), r=10.0)
+    assert TipConfig(**common, dspring=1e-6).damping_ratio is None
+    assert TipConfig(**common, damping_ratio=0.1).dspring is None
+    with pytest.raises(ValidationError, match='both dspring and damping_ratio'):
+        TipConfig(**common, dspring=1e-6, damping_ratio=0.1)
 
 
 @pytest.mark.parametrize('value, expected', [
@@ -735,7 +748,7 @@ def test_flake_pot_type_left_at_default_dumps_and_reloads():
     `config.json`) must pass an explicit `None` through the validator, not
     crash on it.
     """
-    original = FlakeConfig(edge_length=20.0)
+    original = FlakeConfig(size=40.0)
     assert original.pot_type is None
 
     dumped = original.model_dump_json()
@@ -754,8 +767,8 @@ def test_flake_corner_hold_defaults_off():
     separate template block -- so this default only changes flake-on-sheet
     slide behaviour.
     """
-    assert FlakeConfig(edge_length=20.0).corner_hold is False
-    assert FlakeConfig(edge_length=20.0, corner_hold=True).corner_hold is True
+    assert FlakeConfig(size=40.0).corner_hold is False
+    assert FlakeConfig(size=40.0, corner_hold=True).corner_hold is True
 
 
 def test_flake_pot_type_invalid_still_raises(monkeypatch):
@@ -764,7 +777,7 @@ def test_flake_pot_type_invalid_still_raises(monkeypatch):
     monkeypatch.setattr('frictionsim2d.interfaces.lammps.lammps_pair_styles',
                         lambda: frozenset({'sw'}))
     with pytest.raises(ValidationError, match='not a known LAMMPS pair style'):
-        FlakeConfig(edge_length=20.0, pot_type='not-a-real-potential')
+        FlakeConfig(size=40.0, pot_type='not-a-real-potential')
 
 
 def test_aiida_settings_fields():
@@ -1304,7 +1317,7 @@ class TestSheetSectionsAgreeOnDispersion:
         with pytest.raises(ValidationError, match=r'\[2D\]/\[2D-1\] dispersion = d3.*\[Flake-1\] dispersion = none'):
             self._config(tmp_path, {
                 '2D': self._sheet(tmp_path, dispersion='d3'),
-                'Flake': {'shape': 'hexagon', 'edge_length': 5.0},
+                'Flake': {'shape': 'hexagon', 'size': 10.0},
                 'Flake-1': self._sheet(tmp_path, dispersion='none'),
                 'Flake-2': self._sheet(tmp_path, dispersion='none')})
 
@@ -1399,3 +1412,18 @@ def test_lattice_match_method_is_gone_and_an_old_key_is_ignored():
     from frictionsim2d.core.config import LatticeMatchConfig
     assert 'method' not in LatticeMatchConfig.model_fields
     assert LatticeMatchConfig.model_validate({'method': 'zur_mcgill'}) == LatticeMatchConfig()
+
+
+def test_scan_angle_force_all_means_every_load(tmp_path):
+    """'all' is the written form of the empty selector: read as None,
+    and a None selector is not written back at all."""
+    from frictionsim2d.core.config import GeneralConfig, read_config, write_config
+    ini = tmp_path / 'c.ini'
+    ini.write_text('[general]\nscan_angle = [0, 90]\nscan_angle_force = all\n',
+                   encoding='utf-8')
+    raw = read_config(ini)
+    assert raw['general']['scan_angle_force'] is None
+    assert GeneralConfig(scan_angle_force='All').scan_angle_force is None
+    out = tmp_path / 'out.ini'
+    write_config(raw, out)
+    assert read_config(out)['general'].get('scan_angle_force') is None

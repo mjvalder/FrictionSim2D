@@ -36,11 +36,6 @@ def interlayer_style(general: Any) -> str:
     return getattr(general, 'interlayer_style', 'lj') or 'lj'
 
 
-def interlayer_comparison(general: Any) -> bool:
-    """Whether the opt-in comparison mode (spec §7) is on."""
-    return bool(getattr(general, 'interlayer_comparison', False))
-
-
 def set_interlayer_from_config(pm: Any, general: Any,
                                components: Mapping[str, Any],
                                base_dir: Optional[Union[str, Path]] = None) -> None:
@@ -73,17 +68,16 @@ def interlayer_template_context(general: Any, *, has_internal_lj: bool,
     """Slide-template keys for the interlayer choice.
 
     ``use_group_group`` is False for a potential with its own interlayer term,
-    for ``lj_g``/``ilp``/``kc`` (``lj_g``'s KC/z has no ``pair->single()``),
-    and whenever comparison mode is on, so every style of a comparison sweep
-    reports the same reaction-force friction (spec §7).
+    and for ``lj_g``/``ilp``/``kc`` (``lj_g``'s KC/z has no ``pair->single()``).
+    The bottom-layer reaction force is recorded in every run (``react_x/y``),
+    so a sweep over styles can be compared on it at postprocessing.
     ``interlayer_energy_substyle`` is set only where ``compute pair`` isolates
-    the interlayer term (``ilp``/``kc``); under ``lj_g``, and ``lj`` in
-    comparison mode, the LJ part shares ``lj/cut`` with the tip/virtual pairs,
-    so the energy is dropped there as it is for rebomos.
+    the interlayer term (``ilp``/``kc``); under ``lj_g`` the LJ part shares
+    ``lj/cut`` with the tip/virtual pairs, so the energy is dropped there as it
+    is for rebomos.
     """
     style = interlayer_style(general)
-    use_group_group = (not has_internal_lj and style in GROUP_GROUP_STYLES
-                       and not interlayer_comparison(general))
+    use_group_group = not has_internal_lj and style in GROUP_GROUP_STYLES
     needs_ids = bool(getattr(pm, 'needs_molecule_ids', False))
     substyle: Optional[str] = None
     if not use_group_group and style in ('ilp', 'kc'):
@@ -101,19 +95,15 @@ def interlayer_provenance_block(pm: Any, general: Any) -> Optional[Dict[str, Any
     """The provenance ``interlayer`` block, or None where it is not recorded.
 
     ``pm.interlayer_provenance()`` (style, parameter file + sha256, LJ-G g
-    values with their source, generated files) plus ``comparison``. None --
-    so the record carries no ``interlayer`` key -- for the default ``lj``
-    with comparison mode off. (``provenance/config.json`` and ``config_hash``
-    do include the four new default interlayer fields; only the LAMMPS
-    scripts, data and settings stay byte-identical.) None without a manager
-    to ask.
+    values with their source, generated files). None -- so the record
+    carries no ``interlayer`` key -- for the default ``lj``.
+    (``provenance/config.json`` and ``config_hash`` do include the default
+    interlayer fields; only the LAMMPS scripts, data and settings stay
+    byte-identical.) None without a manager to ask.
     """
-    comparison = interlayer_comparison(general)
-    if pm is None or (interlayer_style(general) == 'lj' and not comparison):
+    if pm is None or interlayer_style(general) == 'lj':
         return None
-    block = dict(pm.interlayer_provenance())
-    block['comparison'] = comparison
-    return block
+    return dict(pm.interlayer_provenance())
 
 
 def periodic_widths(lx: float, ly: float, xy: float = 0.0) -> Tuple[float, float]:

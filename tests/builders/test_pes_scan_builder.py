@@ -192,7 +192,7 @@ def _afm_cfg_with_flake(tmp_path: Path):
     cfg = _afm_cfg(tmp_path, force=[2.0])
     pot = tmp_path / "d.sw"
     cif = tmp_path / "d.cif"
-    cfg.flake = FlakeConfig(shape="hexagon", edge_length=10.0, corner_radius=5.0,
+    cfg.flake = FlakeConfig(shape="hexagon", size=20.0,
                             mat="h-MoS2", cif_path=str(cif), pot_path=str(pot),
                             pot_type="sw")
     return cfg

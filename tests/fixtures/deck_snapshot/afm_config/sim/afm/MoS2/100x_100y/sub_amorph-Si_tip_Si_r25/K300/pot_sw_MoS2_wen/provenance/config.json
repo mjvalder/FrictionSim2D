@@ -47,7 +47,6 @@
     "hetero_stacking": "grouped",
     "interlayer_style": "lj",
     "interlayer_file": null,
-    "interlayer_comparison": false,
     "twist_angle": null,
     "twist_angle_tol": 2.0,
     "twist_strain_tol": 0.02,
@@ -61,7 +60,7 @@
     "r": 25.0,
     "amorph": "c",
     "dspring": 1.6e-6,
-    "damping_ratio": 0.0,
+    "damping_ratio": null,
     "tip_x": null,
     "tip_y": null,
     "tip_x_offset": 0.0,
@@ -137,6 +136,8 @@
       "finite_sheet_afm_edge_mode": "none",
       "finite_sheet_edge_spring_k": 10.0,
       "finite_sheet_sheetonsheet_edge_mode": "none",
+      "flake_corner_radius": 5.0,
+      "flake_corner_spring_k": 10.0,
       "z_vacuum_margin": 8.0
     },
     "thermostat": {

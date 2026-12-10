@@ -35,11 +35,11 @@
   "seed_velocity": 154551,
   "seed_sheet_center": null,
   "substrate_realization_id": "498bb9e934121e4f28ae946e5298d76f7c23f1ee49639e006a4f550dd97ef54b",
-  "damping_ratio": 0.0,
-  "damp_ev": null,
+  "damping_ratio": null,
+  "damp_ev": 0.0,
   "git_commit": "<GITHASH>",
   "git_dirty": <GITDIRTY>,
-  "config_hash": "36e5fc1edc6afa70ad0a9146bfb7f2300833efdc402e681efa70905f0ce8de55",
+  "config_hash": "b0e83023e7347decccc421114c967af182d312fcf314b98f30d9d5f0d09853a8",
   "lammps_version": null,
   "layer_type_map": {
     "layer_1": [

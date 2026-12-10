@@ -301,7 +301,7 @@ class TestLoadedSlideRequiresAPressure:
 
     @classmethod
     def _flake(cls, **general):
-        return {'2D': dict(cls._SHEET), 'Flake': {'shape': 'hexagon', 'edge_length': 5.0},
+        return {'2D': dict(cls._SHEET), 'Flake': {'shape': 'hexagon', 'size': 10.0},
                 'general': {'temp': 300, 'scan_speed': 1, **general}}
 
     @pytest.mark.parametrize("pressure", [None, '', []])

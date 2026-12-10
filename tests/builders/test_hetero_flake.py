@@ -48,7 +48,8 @@ def test_hetero_flake_carries_both_materials_types(tmp_path):
     from frictionsim2d.builders.construction.hetero_stack import build_hetero_flake_component
     from ase.io import read
     settings = load_settings()
-    flake_cfg = FlakeConfig(shape="hexagon", edge_length=10.0, corner_radius=3.0)
+    settings.geometry.flake_corner_radius = 3.0
+    flake_cfg = FlakeConfig(shape="hexagon", size=20.0)
     path, dims = build_hetero_flake_component(_flake_sheets(settings), settings, flake_cfg, tmp_path)
     assert Path(path).exists()
     atoms = read(str(path), format="lammps-data")
@@ -65,8 +66,9 @@ def test_corner_types_double_every_bilayer_type_and_find_vertices(tmp_path):
     from frictionsim2d.core.config import load_settings, FlakeConfig
     from frictionsim2d.builders.construction.hetero_stack import build_hetero_flake_component
     settings = load_settings()
+    settings.geometry.flake_corner_radius = 3.0
     path, _ = build_hetero_flake_component(_flake_sheets(settings), settings,
-                                           FlakeConfig(shape="hexagon", edge_length=10.0, corner_radius=3.0), tmp_path)
+                                           FlakeConfig(shape="hexagon", size=20.0), tmp_path)
     # Count distinct LAMMPS atom types straight from the data file: ASE would
     # collapse the two TMDs' shared sulfur types by mass, hiding the split.
     types = _lammps_atom_types(path)
@@ -86,9 +88,10 @@ def test_hetero_flake_ilp_splits_chalcogens_like_its_components(tmp_path):
     from frictionsim2d.builders.construction.hetero_stack import build_hetero_flake_component
     from frictionsim2d.potentials.manager import PotentialManager
     settings = GlobalSettings()
+    settings.geometry.flake_corner_radius = 3.0
     general = SimpleNamespace(interlayer_style="ilp", interlayer_file=None)
     sheets = _flake_sheets(settings)
-    flake_cfg = FlakeConfig(shape="hexagon", edge_length=10.0, corner_radius=3.0)
+    flake_cfg = FlakeConfig(shape="hexagon", size=20.0)
     path, _dims = build_hetero_flake_component(
         sheets, settings, flake_cfg, tmp_path, interlayer_general=general)
     text = Path(path).read_text()

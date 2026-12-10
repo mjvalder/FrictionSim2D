@@ -659,7 +659,7 @@ def _render_flake_slide(n_layers: int, has_internal_lj: bool = True) -> str:
         bond_spring_ev=3.0, flake_group_types='5 6', flake_corner_types='6',
         flake_corner_k=10.0, corner_hold=True, virtual_offset=3.16,
         reserve_virtual_type=False, flake_area=64.95, flake_shape='hexagon',
-        flake_edge_length=5.0,
+        flake_edge_length=5.0, flake_size=10.0,
     )
 
 
@@ -1092,7 +1092,7 @@ def test_sheet_slide_ilp_energy_and_molecule_ids():
 
 
 def test_sheet_slide_reaction_branch_without_substyle_defines_no_e_int_il():
-    """lj/lj_g in comparison mode: nothing isolates the interlayer term."""
+    """lj_g: nothing isolates the interlayer term."""
     text = _render_sheet_slide(has_internal_lj=False, use_group_group=False,
                                interlayer_energy_substyle=None)
     assert 'compute         e_il' not in text

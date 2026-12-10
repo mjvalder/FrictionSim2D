@@ -190,7 +190,6 @@ CONFIG_RULES: Dict[str, SectionRules] = {
                                 'orders the layers of two materials: this run has one.'),
         'interlayer_style': ALWAYS,
         'interlayer_file': ALWAYS,
-        'interlayer_comparison': _sheet_only,
         'twist_angle': ALWAYS,
         'twist_angle_tol': _twist_only,
         'twist_strain_tol': _twist_only,
@@ -209,11 +208,13 @@ CONFIG_RULES: Dict[str, SectionRules] = {
     'sub': SectionRules({
         **{k: ALWAYS for k in ('mat', 'pot_type', 'pot_path', 'cif_path', 'thickness',
                                'x', 'y', 'amorph')},
-        # The validator reads `match` for one material too (it lets a crystalline
-        # substrate under a periodic sheet through), although only the hetero
-        # builder matches it (builders/afm/hetero.py:419) -- open question.
-        **{k: only(lambda v, s: str(s.get('amorph', 'c')).strip() != 'a',
-                   'an amorphous substrate is never matched.')
+        # One material or a hetero stack: the substrate is strained onto the
+        # periodic sheet box. A finite single-material sheet sizes its
+        # substrate by x/y instead.
+        **{k: first(only(lambda v, s: str(s.get('amorph', 'c')).strip() != 'a',
+                         'an amorphous substrate is never matched.'),
+                    only(lambda v, _: not v.finite_sheet or v.hetero,
+                         'a finite sheet sizes its substrate by [sub] x/y.'))
            for k in ('match', 'match_strain_tol')},
     }, section=_afm_only),
     'flake': SectionRules(
@@ -252,6 +253,9 @@ CONFIG_RULES: Dict[str, SectionRules] = {
 # settings, settings.quench (a [quench] field left empty) and the job scripts.
 _not_quench = only(lambda v, _: v.model != 'quench', 'not read by the melt-quench deck.')
 
+_with_flake = only(lambda v, _: v.flake and v.model != 'pes_sheet',
+                   'only for a run with a flake ([Flake]).')
+
 _has_reaxff = only(lambda v, _: 'reaxff' in v.pot_types, 'ReaxFF potentials only.')
 _has_d3 = only(lambda v, _: v.d3, 'read only for an MLIP sheet with dispersion = d3.')
 
@@ -277,6 +281,8 @@ SETTINGS_RULES: Dict[str, SectionRules] = {
             only(lambda *_: False, "'rigid' splits the edge atoms off, but no fix holds "
                  "them yet, so it has no effect.", kind='not_built'),
         ),
+        'flake_corner_radius': _with_flake,
+        'flake_corner_spring_k': _with_flake,
         'z_vacuum_margin': _not_quench,
     }),
     'thermostat': SectionRules({

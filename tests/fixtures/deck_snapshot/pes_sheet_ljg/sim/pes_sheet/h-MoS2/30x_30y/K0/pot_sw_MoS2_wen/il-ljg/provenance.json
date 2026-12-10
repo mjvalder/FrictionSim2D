@@ -23,7 +23,7 @@
   "damp_ev": null,
   "git_commit": "<GITHASH>",
   "git_dirty": <GITDIRTY>,
-  "config_hash": "ea37e992e01e27152aa96354496cdb518eda308d1997ad35571f7fb277524db4",
+  "config_hash": "a15bc15a6da609a146ca32c76af9e91ccefe369d6d1b1f6bd549be329c4c49d3",
   "lammps_version": null,
   "layer_type_map": {
     "layer_1": [
@@ -64,8 +64,7 @@
     "generated_files": {
       "gaussian_plus.KC": "edfa0481d588f801a67b9e980c72eee368cf22ce7697498edf8684caca194789",
       "gaussian_minus.KC": "cbe6c51fadc0c8416b12343b8b870cbb4bd742dfa0c2198c9dd9d72aacede1d3"
-    },
-    "comparison": false
+    }
   },
   "ramp_by_load": null,
   "load_achieved_by_load": null,

@@ -1103,8 +1103,7 @@ HETERO_LJ_SNAPSHOT = Path(__file__).parent / "data" / "hetero_lj_snapshot"
 def _general(style, **extra):
     """A ``[general]`` stand-in: only the interlayer fields are read."""
     from types import SimpleNamespace
-    return SimpleNamespace(interlayer_style=style, interlayer_file=None,
-                           interlayer_comparison=False, **extra)
+    return SimpleNamespace(interlayer_style=style, interlayer_file=None, **extra)
 
 
 def _mos2_wse2(wse2_g=None):

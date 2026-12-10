@@ -31,7 +31,7 @@
   "damp_ev": null,
   "git_commit": "<GITHASH>",
   "git_dirty": <GITDIRTY>,
-  "config_hash": "4acd930520484b52ced45de48364752f6b98e494484d2d14e9f91617b14cf666",
+  "config_hash": "d7535d9873aad6ba1a9666b77e720b5ffe7a1614b5510ad5320438917da65c84",
   "lammps_version": null,
   "layer_type_map": {},
   "unloaded_reference_z": null,
@@ -55,8 +55,7 @@
     "file": "TMD.ILP",
     "sha256": "fd3f7fa6b7e7a98ea50a34ecc355d38e43a833300e37ce379721e3c8484d304d",
     "g_meV": {},
-    "generated_files": {},
-    "comparison": false
+    "generated_files": {}
   },
   "ramp_by_load": null,
   "load_achieved_by_load": null,

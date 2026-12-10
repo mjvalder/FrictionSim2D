@@ -1076,19 +1076,13 @@ def test_stack_layers_template_sets_molecule_ids():
     assert write == "write_data out.lmp nocoeff nofix"
 
 
-def test_comparison_mode_lj(tmp_path, monkeypatch):
-    """lj + comparison: reaction-force branch, settings identical to plain lj."""
-    plain = _build_example_sheet(tmp_path / "plain", monkeypatch, **_small())
-    comp = _build_example_sheet(tmp_path / "comp", monkeypatch,
-                                **_small(interlayer_comparison=True))
-    p = _normalised_lammps_files(plain)
-    c = _normalised_lammps_files(comp)
-    assert c["system.in.settings"] == p["system.in.settings"]
-    slide = c["slide.in"]
-    assert "variable        xfrict equal v_sx" in slide
-    assert "compute         frict" not in slide
-    assert "e_int_il" not in slide      # nothing isolates the LJ interlayer term
-    assert "property/atom" not in slide
+def test_plain_lj_records_both_friction_forces(tmp_path, monkeypatch):
+    """lj: friction from group/group, and the reaction force still recorded,
+    so a style sweep can be compared on the reaction force at postprocessing."""
+    out = _build_example_sheet(tmp_path, monkeypatch, **_small())
+    slide = _normalised_lammps_files(out)["slide.in"]
+    assert "compute         frict layer_" in slide
+    assert "variable        sx equal f_fsbot[1]" in slide
 
 
 def test_ljg_group_group(tmp_path, monkeypatch):
