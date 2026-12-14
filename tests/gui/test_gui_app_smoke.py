@@ -66,8 +66,12 @@ class TestWorkspace:
     def test_opening_creates_the_layout(self, tmp_path):
         workspace = Workspace.open(tmp_path / 'ws')
         assert workspace.root.is_dir()
-        assert workspace.configs_dir.is_dir()
+        assert not workspace.configs_dir.exists()   # made on first save
         assert workspace.preview_dir.is_dir()
+        assert workspace.browse_dir() == workspace.root
+        assert workspace.default_config_path('afm').parent == workspace.configs_dir
+        assert workspace.configs_dir.is_dir()
+        assert workspace.browse_dir() == workspace.configs_dir
 
     def test_state_survives_reopening(self, tmp_path):
         workspace = Workspace.open(tmp_path / 'ws')
@@ -1080,7 +1084,7 @@ class TestFamilyFieldFiltering:
         assert 'bond_spring' in general_fields('sheetonsheet')
 
     @pytest.mark.parametrize('model,expected', [
-        ('afm', {'force', 'scan_angle'}),
+        ('afm', {'force', 'scan_angle', 'scan_speed'}),
         ('indent', {'force'}),
         # Both PES scans override write_inputs entirely and never look at
         # outer_loop -- offering a split here would silently do nothing, and
@@ -1152,8 +1156,8 @@ class TestRequiredMarking:
         form = ConfigForm(ConfigDocument.blank('afm'))
         section = form.sections['2D']
 
-        required_label, _ = section._rows['mat']
-        optional_label, _ = section._rows['lat_c']
+        required_label, _ = section._rows['cif_path']
+        optional_label, _ = section._rows['mat']   # blank: the CIF file name
         assert '*' in required_label.text()
         assert '*' not in optional_label.text()
 

@@ -1411,6 +1411,43 @@ def analyse_export(name: str, dataset: str, out: Path, params: Tuple[str, ...],
 # FETCH COMMANDS
 # =============================================================================
 
+@cli.group('library')
+def library_group():
+    """The packaged materials and potentials, and the installed materials pack."""
+
+
+@library_group.command('list')
+@click.argument('kind', type=click.Choice(['materials', 'potentials']))
+@click.option('--type', 'pot_type', default=None,
+              help='Potentials only: list one type folder, e.g. sw or tersoff.')
+def library_list_cmd(kind: str, pot_type: Optional[str]):
+    """List the library names a config can use from any directory.
+
+    A name such as materials/h-MoS2.cif or potentials/sw/MoS2_wen.sw resolves
+    through the library wherever the config lives. The second column says
+    where the file comes from: packaged with FrictionSim2D, the materials
+    pack (fetch materials) or the user library of amorphous blocks.
+
+    \b
+    Examples:
+        FrictionSim2D library list materials
+        FrictionSim2D library list potentials --type sw
+    """
+    from .core.utils.paths import list_library  # noqa: PLC0415
+    entries = list_library(kind)
+    if pot_type:
+        if kind != 'potentials':
+            raise click.UsageError('--type applies to potentials only')
+        prefix = f'potentials/{pot_type.strip().lower()}/'
+        entries = [e for e in entries if e[0].startswith(prefix)]
+    if not entries:
+        click.echo(f'No {kind} found.')
+        return
+    width = max(len(name) for name, _, _ in entries)
+    for name, label, _path in entries:
+        click.echo(f'{name:<{width}}  {label}')
+
+
 @cli.group('fetch')
 def fetch_group():
     """Download published add-ons: the assistant's fine-tuned models and the materials pack."""

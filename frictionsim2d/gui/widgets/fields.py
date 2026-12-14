@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from typing import Any, Dict, Optional
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QUrl, Signal
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -387,6 +387,7 @@ class _PotTypeEditor(FieldEditor):
     """
 
     CUSTOM_TEXT = 'Custom…'
+    UNSET_TEXT = '(unset)'
     #: itemData of the Custom entry -- not a string any pot_type could be.
     _CUSTOM = object()
 
@@ -398,7 +399,7 @@ class _PotTypeEditor(FieldEditor):
         self.box = QComboBox(self)
         # Always a blank first entry, required or not: without one a blank
         # config would show (and commit) whichever type sorts first.
-        self.box.addItem('(unset)', None)
+        self.box.addItem(self.UNSET_TEXT, None)
         for name in sorted(KNOWN_TYPES):
             self.box.addItem(name, name)
         self.box.addItem(self.CUSTOM_TEXT, self._CUSTOM)
@@ -414,6 +415,14 @@ class _PotTypeEditor(FieldEditor):
     def is_custom(self) -> bool:
         """Whether the Custom entry is selected."""
         return self.box.currentData() is self._CUSTOM
+
+    def set_inferred(self, pot_type: Optional[str]) -> None:
+        """Label the blank entry with the type the potential file implies.
+
+        The value stays blank (the build infers the same type), so a later
+        change of file is followed; picking a type overrides it.
+        """
+        self.box.setItemText(0, f'(auto: {pot_type})' if pot_type else self.UNSET_TEXT)
 
     def _on_index_changed(self) -> None:
         self.custom_edit.setVisible(self.is_custom())
@@ -527,6 +536,32 @@ class _ScalarOrListEditor(_ListEditor):
             super().set_value(value)
 
 
+def choose_path(parent, title: str, *, directory: bool = False,
+                library: Optional[str] = None, start_in_library: bool = False) -> str:
+    """A file (or directory) picked by the user, or ``''`` when cancelled.
+
+    With ``library`` (``materials``/``potentials``) the dialog lists that
+    library's roots as sidebar shortcuts -- only Qt's own dialog shows them,
+    so it is used instead of the platform one -- and, with
+    ``start_in_library``, opens in the packaged root.
+    """
+    dialog = QFileDialog(parent, title)
+    dialog.setFileMode(QFileDialog.FileMode.Directory if directory
+                       else QFileDialog.FileMode.ExistingFile)
+    if library is not None:
+        from ...core.utils.paths import library_roots  # pylint: disable=import-outside-toplevel
+        roots = [root for _, root in library_roots(library, legacy=False) if root.is_dir()]
+        dialog.setOption(QFileDialog.Option.DontUseNativeDialog, True)
+        dialog.setSidebarUrls(list(dialog.sidebarUrls())
+                              + [QUrl.fromLocalFile(str(root)) for root in roots])
+        if roots and start_in_library:
+            dialog.setDirectory(str(roots[0]))
+    if not dialog.exec():
+        return ''
+    files = dialog.selectedFiles()
+    return files[0] if files else ''
+
+
 class _PathEditor(FieldEditor):
     """A file path, with a browse button.
 
@@ -562,11 +597,25 @@ class _PathEditor(FieldEditor):
         self._browse_button.setToolTip(
             'Browse for a directory' if directory else 'Browse for a file')
 
+    def _library_kind(self) -> Optional[str]:
+        """The library this field picks from, if any."""
+        key = self.spec.key
+        if key == 'cif_path':
+            return 'materials'
+        if key in ('pot_path', 'interlayer_file'):
+            return 'potentials'
+        return None
+
     def _browse(self) -> None:
-        if self._directory_mode:
-            chosen = QFileDialog.getExistingDirectory(self, f'Select {self.spec.key}')
-        else:
-            chosen, _ = QFileDialog.getOpenFileName(self, f'Select {self.spec.key}')
+        kind = self._library_kind()
+        chosen = choose_path(self, f'Select {self.spec.key}',
+                             directory=self._directory_mode, library=kind,
+                             start_in_library=not self.edit.text().strip())
+        if chosen and kind is not None and not self._directory_mode:
+            from ...core.utils.paths import library_name  # pylint: disable=import-outside-toplevel
+            # A library file is stored by its library name, so the config
+            # stays portable across machines and install locations.
+            chosen = library_name(chosen) or chosen
         if chosen:
             self.edit.setText(chosen)
             self.changed.emit()

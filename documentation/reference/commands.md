@@ -700,6 +700,22 @@ the fields shared by all its decks; a field that varies inside it shows as
 `<varies>`. `--rtol` (default `1e-06`) and `--atol` (default `1e-09`) set the
 tolerances for derived values.
 
+## library
+
+### library list
+
+List the library names a config can give from any directory:
+
+```bash
+FrictionSim2D library list materials
+FrictionSim2D library list potentials --type sw
+```
+
+Each line is a name (`materials/h-MoS2.cif`, `potentials/sw/MoS2_wen.sw`) and
+where it comes from: `packaged` (shipped with FrictionSim2D), `pack` (`fetch
+materials`) or `user` (amorphous blocks you imported). A name found in more than
+one place is listed once, from the place a lookup finds first.
+
 ## fetch
 
 ### fetch materials

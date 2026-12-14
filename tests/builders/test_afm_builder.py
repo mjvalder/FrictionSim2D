@@ -923,3 +923,38 @@ def test_single_material_matched_substrate_tiles_the_sheet_box(tmp_path, monkeyp
     sheet = get_model_dimensions(sorted(sheet_files)[0])
     for lo, hi in (("xlo", "xhi"), ("ylo", "yhi")):
         assert sub[hi] - sub[lo] == pytest.approx(sheet[hi] - sheet[lo], abs=1e-3)
+
+
+def test_afm_outer_loop_scan_speed_splits_slide_per_speed(tmp_path: Path) -> None:
+    """outer_loop=scan_speed emits one slide_<v>ms.in per speed, each with a
+    scalar speed (no in-script speed loop), sharing system.in."""
+    config = _make_afm_config(tmp_path, layers=[1])
+    config.general.scan_speed = [2.0, 8.0]
+    config.general.outer_loop = "scan_speed"
+
+    builder = AFMSimulation(config, output_dir=str(tmp_path / "out"))
+    _prepare_builder_for_slide_write(builder, tmp_path)
+    lammps_dir = tmp_path / "out" / "L1" / "lammps"
+
+    assert (lammps_dir / "system.in").exists()
+    assert not (lammps_dir / "slide.in").exists()
+    assert sorted(p.name for p in lammps_dir.glob("slide_*.in")) == ["slide_2ms.in", "slide_8ms.in"]
+    fast = (lammps_dir / "slide_8ms.in").read_text(encoding="utf-8")
+    assert "variable        speed equal 8.0" in fast
+    assert "label           speed_loop" not in fast
+
+
+def test_provenance_names_the_amorphous_block_used(tmp_path: Path) -> None:
+    """An amorphous substrate's library block is recorded by its quench key,
+    the same key the lookup (make_amorphous) used."""
+    from frictionsim2d.builders.construction.amorphous import QuenchKey
+    config = _make_afm_config(tmp_path, layers=[1])
+    config.sub.amorph = "a"
+    config.tip.amorph = "c"
+    builder = AFMSimulation(config, output_dir=str(tmp_path / "out"))
+    blocks = builder._amorphous_blocks()
+    key = QuenchKey.from_settings(config.sub.mat, config.sub.pot_path, config.settings.quench)
+    assert blocks == {"substrate": {"key8": key.key8, "key_sha256": key.sha256,
+                                    "block": f"amor_{config.sub.mat}__{key.key8}.lmp"}}
+    config.sub.amorph = "c"
+    assert builder._amorphous_blocks() is None

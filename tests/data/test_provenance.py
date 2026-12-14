@@ -75,9 +75,9 @@ def test_parse_log_extras(tmp_path):
 
 
 def test_schema_is_two_and_materials_replace_the_single_triple():
-    assert PROVENANCE_SCHEMA_VERSION == '2.2.0'
+    assert PROVENANCE_SCHEMA_VERSION == '2.3.0'
     rec = _record()
-    assert rec.schema_version == '2.2.0'
+    assert rec.schema_version == '2.3.0'
     assert not hasattr(rec, 'pot_path')
     assert [m.role for m in rec.materials] == ['sheet']
 

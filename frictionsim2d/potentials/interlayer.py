@@ -11,6 +11,7 @@ Must not import ``ase`` (``tests/repo/test_import_weight.py``): the CIF read in
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from ..core.references import render_refs
 from ..core.utils.paths import get_material_path, get_potential_path, packaged_dir
 
 INTERLAYER_STYLES: Tuple[str, ...] = ('lj', 'lj_g', 'ilp', 'kc')
@@ -221,29 +222,32 @@ def check_interlayer_choice(config: Any, base_dir: Optional[Path] = None) -> Non
 
     mode = config.settings.simulation.constraint_mode
     if mode != 'none':
-        raise ValueError(
-            f"interlayer_style '{style}' is incompatible with constraint_mode "
-            f"'{mode}': the many-body/Gaussian layers need the f_fsbot reaction "
-            "force, not the atom_bonds/com_spring constraint. Set "
-            "constraint_mode = none or interlayer_style = lj.")
+        raise ValueError(render_refs(
+            f"{{ref:general.interlayer_style={style}}} cannot be used with "
+            f"{{ref:simulation.constraint_mode={mode}}}: the many-body and Gaussian "
+            "interlayer terms need the fixed bottom layer's reaction force "
+            "(f_fsbot), not a bond or spring constraint between layers. Set "
+            "{ref:simulation.constraint_mode=none} or "
+            "{ref:general.interlayer_style=lj}."))
 
     sheets = list(config.sheets) or [config.sheet]
     sheets = sheets + list(config.flake_sheets)
     for sheet in sheets:
         if sheet.pot_type in POTENTIALS_WITH_INTERNAL_LJ:
-            raise ValueError(
-                f"interlayer_style '{style}' cannot be combined with pot_type "
-                f"'{sheet.pot_type}' ({sheet.mat}): it carries its own interlayer "
-                "term, so the choice would be a silent no-op.")
+            raise ValueError(render_refs(
+                f"{{ref:general.interlayer_style={style}}} cannot be combined "
+                f"with {{ref:2D.pot_type={sheet.pot_type}}} ({sheet.mat}): that "
+                "potential has its own interlayer term, so the style would have "
+                "no effect. Use {ref:general.interlayer_style=lj}."))
 
     if style == 'lj_g':
         missing = [s.mat for s in sheets
                    if gaussian_g(s.mat, s.interlayer_g) is None]
         if missing:
-            raise ValueError(
-                f"interlayer_style 'lj_g' needs a Gaussian strength g (meV) for "
-                f"{sorted(set(missing))}: set interlayer_g in the sheet section "
-                f"(built in: {sorted(GAUSSIAN_G_MEV)}).")
+            raise ValueError(render_refs(
+                "{ref:general.interlayer_style=lj_g} needs a Gaussian strength g "
+                f"(meV) for {sorted(set(missing))}: set {{ref:2D.interlayer_g}} "
+                f"(built in: {sorted(GAUSSIAN_G_MEV)})."))
         return
 
     file = general.interlayer_file
@@ -251,15 +255,16 @@ def check_interlayer_choice(config: Any, base_dir: Optional[Path] = None) -> Non
         name = Path(str(file)).name
         ok = name.endswith('.ILP') if style == 'ilp' else '.KC' in name
         if not ok:
-            raise ValueError(
-                f"interlayer_file '{file}' does not match interlayer_style "
-                f"'{style}' (ilp needs a *.ILP file, kc a *.KC / *.KC-full / "
-                "*_taper.KC file). One interlayer_file serves a whole style "
-                "sweep, so sweep styles that need different files as "
-                "separate configs.")
+            raise ValueError(render_refs(
+                f"{{ref:general.interlayer_file={file}}} does not match "
+                f"{{ref:general.interlayer_style={style}}} (ilp needs a `*.ILP` "
+                "file, kc a `*.KC`, `*.KC-full` or `*_taper.KC` file). One "
+                "interlayer file serves the whole style sweep, so sweep styles "
+                "that need different files as separate configs."))
     if general.interlayer_file is None:
         elements = _sheet_elements(sheets, base_dir)
         if elements is not None and default_interlayer_file(style, elements) is None:
-            raise ValueError(
-                f"interlayer_style '{style}' has no bundled parameter file for "
-                f"elements {sorted(elements)}: set general interlayer_file.")
+            raise ValueError(render_refs(
+                f"{{ref:general.interlayer_style={style}}} has no bundled "
+                f"parameter file for elements {sorted(elements)}: set "
+                "{ref:general.interlayer_file}."))

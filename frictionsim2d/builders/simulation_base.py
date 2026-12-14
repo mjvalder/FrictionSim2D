@@ -18,6 +18,7 @@ import hashlib
 from ..interfaces.jinja import template_environment
 from ..core.mlip import check_d3_fits_box, get_mlip, is_mlip
 from ..core.utils.paths import get_material_path, get_potential_path
+from ..core.utils.tokens import format_numeric_token
 from ..potentials.manager import stage_model_file
 from ..hpc import HPCScriptGenerator, HPCConfig
 from ..hpc.manifest import JobManifest
@@ -118,8 +119,8 @@ class SimulationBase(ABC):
 
     #: ``[general] outer_loop`` values whose run phase this builder actually
     #: splits into one ``slide_*.in`` per value. Empty here: a builder that
-    #: writes a single run script regardless (the hetero/flake slides, both PES
-    #: scans) inherits the default and needs no declaration.
+    #: writes a single run script regardless (both PES scans) inherits the
+    #: default and needs no declaration.
     #:
     #: This is the one place each builder states what it splits: the builders
     #: gate their split on it, and the job-count prediction
@@ -318,6 +319,33 @@ class SimulationBase(ABC):
         except Exception as e:
             logger.exception("Failed to render template '%s': %s", template_name, e)
             raise
+
+    def _write_per_speed(self, template_name: str, context: Dict[str, Any],
+                         output_dir: Optional[Union[str, Path]] = None) -> bool:
+        """With ``outer_loop = scan_speed`` and several speeds, write one
+        ``lammps/slide_<speed>ms.in`` per speed and return True.
+
+        Each script carries a scalar ``scan_speed_config``, so the template's
+        in-script speed loop collapses. Every speed restarts from the same
+        state (``clear`` and a fresh read), so splitting changes nothing but
+        the job count. False, with nothing written, when this builder does not
+        split by speed or there is only one speed.
+        """
+        general = self.config.general
+        if (getattr(general, 'outer_loop', None) != 'scan_speed'
+                or 'scan_speed' not in self.SPLIT_OUTER_LOOPS):
+            return False
+        speed = general.scan_speed
+        speeds = speed if isinstance(speed, list) else []
+        if len(speeds) <= 1:
+            return False
+        for value in speeds:
+            script = self.render_template(
+                template_name, {**context, 'scan_speed_config': float(value)})
+            self.write_file(f"lammps/slide_{format_numeric_token(float(value))}ms.in",
+                            script, output_dir)
+        logger.info("Split slide phase into %d per-speed scripts.", len(speeds))
+        return True
 
     def set_base_output_dir(self, base_output_dir: Union[str, Path]) -> None:
         """Set the base output directory and update relative run paths.

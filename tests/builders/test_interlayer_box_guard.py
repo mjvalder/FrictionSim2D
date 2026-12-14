@@ -92,7 +92,7 @@ def test_lj_does_not_read_the_file(tmp_path):
 def test_sheetonsheet_build_refuses_a_small_ilp_cell(tmp_path, monkeypatch):
     """Builder level: a 12 x 12 ilp sheet-on-sheet build stops before writing scripts."""
     from tests.builders.test_sheetonsheet_builder import _build_example_sheet
-    with pytest.raises(ValueError, match="interlayer_style = ilp: the periodic cell"):
+    with pytest.raises(ValueError, match=r"\[general\] interlayer_style = ilp: the periodic cell"):
         _build_example_sheet(tmp_path, monkeypatch,
                              general={"interlayer_style": "ilp"},
                              sheet={"x": 12, "y": 12, "lat_c": 6.15})

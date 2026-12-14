@@ -394,7 +394,7 @@ class TestRebuiltOverridesKeepTheirMetadata:
         """The nested rebuild: `choices` is replaced per mode (falling back to
         the family), and everything else has to be carried across by hand."""
         outer_loop = overrides_for('afm')['general'].fields['outer_loop']
-        assert outer_loop.choices == ('force', 'scan_angle')   # it *was* rebuilt
+        assert outer_loop.choices == ('force', 'scan_angle', 'scan_speed')   # it *was* rebuilt
         assert outer_loop.detail == section_override('general').fields['outer_loop'].detail
         assert outer_loop.detail
 

@@ -19,7 +19,7 @@ from ..core.utils.paths import library_name
 
 logger = logging.getLogger(__name__)
 
-PROVENANCE_SCHEMA_VERSION = '2.2.0'
+PROVENANCE_SCHEMA_VERSION = '2.3.0'
 
 #: Which part of the built system a MaterialProvenance entry describes.
 MATERIAL_ROLES = ('sheet', 'flake', 'tip', 'substrate')
@@ -95,6 +95,11 @@ class ProvenanceRecord(BaseModel):
 
     # every AFM run shares one cached amorphous-substrate realization
     substrate_realization_id: Optional[str]
+
+    # the library block each amorphous component was cut from, by role
+    # ('tip', 'substrate'): {'key8', 'key_sha256', 'block'}. Added in 2.3.0;
+    # None, and then absent from the file, when nothing is amorphous.
+    amorphous_blocks: Optional[Dict[str, Dict[str, str]]] = None
 
     # damping: previously unrecorded free parameters of the friction result
     damping_ratio: Optional[float]
@@ -204,7 +209,8 @@ def write_provenance(run_dir: Path, record: ProvenanceRecord) -> Path:
     # every lj run's record gains no new key (its config snapshot does). An
     # unset run_uuid (a legacy record re-written by enrichment) is left out
     # too, so the stamper still sees it as unstamped.
-    exclude = {name for name in ('interlayer', 'run_uuid', 'run_uuid_stamped_at')
+    exclude = {name for name in ('interlayer', 'run_uuid', 'run_uuid_stamped_at',
+                                 'amorphous_blocks')
                if getattr(record, name) is None} or None
     out.write_text(record.model_dump_json(indent=2, exclude=exclude),
                    encoding='utf-8')

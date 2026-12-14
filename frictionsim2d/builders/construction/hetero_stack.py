@@ -50,6 +50,7 @@ from ...lattice.matching import (
     scan_registry_index,
 )
 from ...core.mlip import is_mlip, validate_mlip_cell
+from ...core.references import render_refs
 from ...potentials.manager import PotentialManager
 from ...interfaces.jinja import render_template
 from .components import (
@@ -539,12 +540,14 @@ def build_matched_supercells(
         strain_tol=strain_tol, max_supercell=max_supercell, area_tol=area_tol,
     )
     if match is None:
-        raise ValueError(
+        raise ValueError(render_refs(
             f"No coincidence lattice found between '{mono_a_path.name}' and "
-            f"'{mono_b_path.name}' within strain_tol={strain_tol:.4%}, "
-            f"max_supercell={max_supercell}, area_tol={area_tol:.2%}. The two "
-            f"monolayers are not commensurate under these constraints."
-        )
+            f"'{mono_b_path.name}' within "
+            f"{{ref:lattice_match.strain_tol={strain_tol:g}}}, "
+            f"{{ref:lattice_match.max_supercell={max_supercell}}} and "
+            f"{{ref:lattice_match.area_tol={area_tol:g}}}: the two monolayers "
+            "are not commensurate under these limits. Loosen them."
+        ))
 
     matrices = {"a": match.matrix_a, "b": match.matrix_b}
 
@@ -701,12 +704,13 @@ def build_twisted_supercells(
         # plus this strain).
         strains[lbl] = relative_rotation_strain(ortho, sc_cell)[1]
         if strains[lbl] > strain_tol + 1e-9:
-            raise ValueError(
-                f"build_twisted_supercells: layer '{lbl}' residual strain "
-                f"{strains[lbl]:.4%} onto the moiré box exceeds strain_tol="
-                f"{strain_tol:.4%} (achieved twist {achieved:.3f} deg). Widen "
-                f"twist_strain_tol or pick a cleaner angle."
-            )
+            raise ValueError(render_refs(
+                f"Twisted layer '{lbl}' needs {strains[lbl]:.4%} strain to fit "
+                f"the moiré cell, over {{ref:general.twist_strain_tol="
+                f"{strain_tol:g}}} (achieved twist {achieved:.3f} deg). Raise "
+                "{ref:general.twist_strain_tol} or pick a cleaner "
+                "{ref:general.twist_angle}."
+            ))
         out_path = workdir / f"{lbl}_twist_supercell.lmp"
         _strain_onto_and_write(at, ortho, out_path, mono)
         outputs[lbl] = out_path
@@ -964,10 +968,10 @@ def assemble_hetero_stack(
 
     stacking = hetero_stacking.lower()
     if stacking not in ("grouped", "alternating"):
-        raise ValueError(
-            f"hetero_stacking must be 'grouped' or 'alternating', got "
-            f"{hetero_stacking!r}."
-        )
+        raise ValueError(render_refs(
+            "{ref:general.hetero_stacking} must be 'grouped' or 'alternating', "
+            f"got {hetero_stacking!r}."
+        ))
 
     n_mats = len(sheets)
     if n_mats != 2:
@@ -1088,12 +1092,13 @@ def assemble_hetero_stack(
             spacings = [sheets[m].lat_c for m in (bot_m, top_m)
                         if sheets[m].lat_c is not None]
             if not spacings:
-                raise ValueError(
+                raise ValueError(render_refs(
                     f"An MLIP hetero interface between {sheets[bot_m].mat!r} and "
-                    f"{sheets[top_m].mat!r} needs an explicit [2D] lat_c on at "
-                    f"least one material: the interface spacing cannot be found "
-                    f"by minimization without an MLIP-enabled LAMMPS."
-                )
+                    f"{sheets[top_m].mat!r} needs an explicit {{ref:2D.lat_c}} "
+                    "on at least one of the two materials: the interface spacing "
+                    "cannot be found by minimization without an MLIP-enabled "
+                    "LAMMPS."
+                ))
             gap_cache[key] = max(spacings)
             return gap_cache[key]
         if bot_m == top_m:
@@ -1356,12 +1361,11 @@ def build_hetero_structure(
         # otherwise skip matching entirely; a twist re-enables it.)
         sheets = [sheets[0], sheets[0]]
     if len(sheets) < 2:
-        raise ValueError(
-            f"build_hetero_structure needs >= 2 materials (a heterostructure "
-            f"interface), or a single material with general.twist_angle set (a "
-            f"same-material moiré); config.sheets has {len(config.sheets)} and "
-            f"twist_angle={twist_angle}."
-        )
+        raise ValueError(render_refs(
+            "A heterostructure needs two [2D-N] materials, or one material with "
+            "{ref:general.twist_angle} set (a same-material moiré); this config "
+            f"has {len(config.sheets)} material(s) and no twist angle."
+        ))
 
     # 1. Monolayer per material (build_monolayer returns the path as element 0).
     #    Under ilp/tmd each one carries split chalcogen sub-layer types, which
@@ -1518,12 +1522,12 @@ def _apply_finite_hetero_edges(
     span_y = float(xy[:, 1].max() - xy[:, 1].min())
     smaller = min(span_x, span_y)
     if edge_width >= 0.5 * smaller:
-        raise ValueError(
-            f"finite_sheet_edge_width={edge_width} A is not smaller than half the "
-            f"assembled patch's smaller in-plane span ({smaller:.2f} A) -- the "
-            f"edge band would swallow the whole patch, leaving no core. Reduce "
-            f"finite_sheet_edge_width or enlarge the sheet."
-        )
+        raise ValueError(render_refs(
+            f"{{ref:geometry.finite_sheet_edge_width={edge_width}}} A is not "
+            f"smaller than half the sheet's smaller in-plane span ({smaller:.2f} "
+            "A): the edge band would cover the whole sheet. Reduce "
+            "{ref:geometry.finite_sheet_edge_width} or enlarge the sheet."
+        ))
 
     # Retype the assembled patch: per original type t -> core 2t-1 / edge 2t.
     apply_sheet_edge_types(Path(stack.data_path), edge_width=edge_width)

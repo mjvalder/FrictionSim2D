@@ -1427,3 +1427,34 @@ def test_scan_angle_force_all_means_every_load(tmp_path):
     out = tmp_path / 'out.ini'
     write_config(raw, out)
     assert read_config(out)['general'].get('scan_angle_force') is None
+
+
+def test_blank_material_is_the_cif_stem(tmp_path):
+    from frictionsim2d.core.config import SheetConfig, fill_material_names
+    cif, pot = tmp_path / 'h-WSe2.cif', tmp_path / 'a.sw'
+    cif.write_text('#', encoding='utf-8')
+    pot.write_text('#', encoding='utf-8')
+    common = dict(pot_type='sw', pot_path=str(pot), cif_path=str(cif), x=10, y=10, layers=[1])
+    assert SheetConfig(**common).mat == 'h-WSe2'
+    assert SheetConfig(**common, mat='').mat == 'h-WSe2'
+    assert SheetConfig(**common, mat='renamed').mat == 'renamed'
+    raw = {'2D': {'cif_path': 'materials/{mat}.cif', 'mat': None},
+           'tip': {'cif_path': 'materials/Si.cif'}, 'general': {'temp': 300}}
+    filled = fill_material_names(raw)
+    assert filled['tip']['mat'] == 'Si'
+    assert filled['2D']['mat'] is None          # a templated path: the sweep names it
+    assert 'mat' not in raw['tip']               # the input is not mutated
+
+
+def test_blank_pot_type_is_inferred_from_the_file(tmp_path):
+    from frictionsim2d.core.config import SheetConfig, fill_material_names
+    cif = tmp_path / 'h-MoS2.cif'
+    cif.write_text('#', encoding='utf-8')
+    sheet = SheetConfig(cif_path=str(cif), pot_path='potentials/tersoff/C.tersoff',
+                        x=10, y=10, layers=[1])
+    assert sheet.pot_type == 'tersoff'
+    raw = fill_material_names({'2D': {'pot_path': 'potentials/sw/MoS2_sevik.sw'}})
+    assert raw['2D']['pot_type'] == 'sw'
+    with pytest.raises(ValueError, match='variant pair style'):
+        SheetConfig(cif_path=str(cif), pot_path='potentials/tersoff/Si.tersoff.modc',
+                    x=10, y=10, layers=[1])

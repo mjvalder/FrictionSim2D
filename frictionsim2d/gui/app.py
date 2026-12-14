@@ -1715,7 +1715,7 @@ class MainWindow(QMainWindow):
 
     def _open_config(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self, 'Open configuration', str(self.workspace.configs_dir),
+            self, 'Open configuration', str(self.workspace.browse_dir()),
             'Configs (*.ini *.yaml *.yml *.json);;All files (*)')
         if not path:
             return

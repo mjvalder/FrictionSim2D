@@ -9,6 +9,7 @@ tests/repo/test_import_weight.py pins that.
 """
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
+from ...core.references import render_refs
 from ...core.observables import (
     REGISTRY, TIER_ARGS, channels_for, layer_channels)
 
@@ -103,11 +104,10 @@ def build_obs_ctx(
              | {ob.name for ob in generated_layer_channels})
     unknown = requested - known
     if unknown:
-        raise ValueError(
-            f"optional_channels: no such observable {sorted(unknown)}; "
-            f"a typo here silently runs a pilot arm without the "
-            f"instrumentation it was commissioned to measure"
-        )
+        raise ValueError(render_refs(
+            f"{{ref:output.optional_channels}}: no such observable "
+            f"{sorted(unknown)} for this simulation type. Check the spelling; a "
+            "misspelt channel would run without the output it was meant to add."))
     win = [ob for ob in win if not ob.opt_in or ob.name in requested]
     pa = [ob for ob in pa if not ob.opt_in or ob.name in requested]
 

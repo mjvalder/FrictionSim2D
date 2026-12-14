@@ -145,11 +145,10 @@ class FlakeSlideSimulation(SimulationBase):
     #: interior band -> the substrate sheet must have >= 2 layers.
     MIN_SHEET_LAYERS: int = 2
 
-    #: Like the hetero slide, this builder writes a single lammps/slide.in and
-    #: never reads outer_loop, so a [Flake] section collapses any configured
-    #: split to one job. Explicit (the base default is the same) because the
-    #: reroute from sheet-on-sheet is silent.
-    SPLIT_OUTER_LOOPS = frozenset()
+    #: Like the hetero slide, splits by speed only; pressure and scan_angle
+    #: stay in-script. Stated because the reroute from sheet-on-sheet is
+    #: silent.
+    SPLIT_OUTER_LOOPS = frozenset({'scan_speed'})
 
     #: The slide is loaded by ``[general] pressure``; with none it would run at
     #: 0 GPa and report a meaningless COF, so ``frictionsim2d.run.expand.missing_pressure``
@@ -260,17 +259,10 @@ class FlakeSlideSimulation(SimulationBase):
         n_flake_sections = len(self.config.flake_sheets)
         if n_flake_sections not in (0, 2):
             raise ValueError(
-                "A hetero flake is carved from exactly two materials (a "
-                f"bilayer); this config has {n_flake_sections} [Flake-N] "
-                "section(s). Before this check any other count was neither an "
-                "error nor built: the hetero-flake branch below is selected by "
-                "`len(flake_sheets) == 2`, so 1 or 3+ fell through to the "
-                "single-material path and EVERY [Flake-N] section was ignored "
-                "-- while frictionsim2d.run.naming.material_token still named all of "
-                "them in the output directory, so the run built one thing and "
-                "was filed under the name of another. Use exactly [Flake-1] "
-                "and [Flake-2] for a hetero flake, or drop them for a "
-                "single-material [Flake]."
+                "A hetero flake is made from exactly two materials (a bilayer); "
+                f"this config has {n_flake_sections} [Flake-N] section(s). Use "
+                "exactly [Flake-1] and [Flake-2] for a hetero flake, or drop "
+                "them for a single-material [Flake]."
             )
 
         settings = self.config.settings
@@ -527,8 +519,9 @@ class FlakeSlideSimulation(SimulationBase):
             **self._normal_load_context(),
         }
 
-        script = self.render_template("flake/slide.lmp", context)
-        self.write_file("lammps/slide.in", script)
+        if not self._write_per_speed("flake/slide.lmp", context):
+            script = self.render_template("flake/slide.lmp", context)
+            self.write_file("lammps/slide.in", script)
 
         # See the note on the hetero builder's call: this class does not have
         # SheetOnSheetSimulation._contact_cutoff either, so the fallback is what

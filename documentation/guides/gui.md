@@ -32,11 +32,18 @@ live under it, but you can open a config from anywhere.
 
 ```
 <workspace>/
-  configs/       configs saved from the GUI
+  configs/       configs saved from the GUI (made on the first save)
   .preview/      disposable preview builds, pruned automatically
   settings.yaml  optional workspace-local settings
   <simulation_*> generated packages
 ```
+
+The **Structure file** and **Potential file** pickers list the packaged
+library (and the materials pack and your amorphous blocks, when installed) as
+shortcuts in the side bar; a file picked there is stored by its library name
+(`materials/h-MoS2.cif`), so the config works on any machine. With
+**Material** blank the CIF file name is used, and with **Potential type**
+blank the box shows the type the file implies, e.g. **(auto: sw)**.
 
 ## Choosing what to build
 
@@ -238,6 +245,10 @@ The split cannot be combined with **Scan angles apply at these loads**
 apply that filter to, so the validation panel reports the pair — before
 anything is built — rather than silently dropping the filter.
 
+**Split run phase by → speed** (`scan_speed`) is offered in both dynamic modes
+and gives one script per speed (`slide_2ms.in`, `slide_8ms.in`); it also holds
+for the twisted, hetero and flake builders below.
+
 **Split run phase by** offers `scan_angle` only in the two modes whose slide
 phase actually reads it — AFM's **Dynamic + indent** and sheet-on-sheet's
 **Dynamic (slide)**. **Indent only** shares the AFM family's field but its
@@ -247,8 +258,8 @@ never look at `outer_loop` at all, so they offer no split of any kind to
 choose from (with nothing to offer, the control is not shown).
 
 A sheet-on-sheet config that carries a **twist angle**, a `[Flake]` section or
-a second material builds through a different builder, which ignores
-`outer_loop` entirely — no split of any kind, and the job count shown reflects
+a second material builds through a different builder, which splits by speed
+only — pressure and angle stay in-script, and the job count shown reflects
 that.
 
 ### Sweeping over materials

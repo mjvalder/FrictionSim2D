@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.2.0",
+  "schema_version": "2.3.0",
   "run_uuid": "<UUID>",
   "family": "indent",
   "model": "indent",
@@ -35,6 +35,13 @@
   "seed_velocity": 593754,
   "seed_sheet_center": null,
   "substrate_realization_id": "3f71f6ce239b6f31c23ef5ed46d0342bebc62e1a9efacb8eba0d054c32786642",
+  "amorphous_blocks": {
+    "substrate": {
+      "key8": "021d81ab",
+      "key_sha256": "021d81ab34320c6f3b0caef2c81a8d1a4dd288db16d9dbd8a80231853782242e",
+      "block": "amor_Si__<HEX>.lmp"
+    }
+  },
   "damping_ratio": null,
   "damp_ev": 0.0,
   "git_commit": "<GITHASH>",

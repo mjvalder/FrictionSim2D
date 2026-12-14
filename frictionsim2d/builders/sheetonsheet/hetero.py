@@ -110,12 +110,12 @@ class HeteroSheetOnSheetSimulation(SimulationBase):
     #: driven top across TWO materials -> at least 2 + 2 layers.
     MIN_LAYERS: int = 4
 
-    #: This builder writes a single lammps/slide.in and never reads outer_loop
-    #: (pressure/scan_speed/scan_angle all stay in-script), so a config that
-    #: sets outer_loop produces one job here, not one per value. Explicit (the
-    #: base default is the same) because a twist or a second material silently
-    #: reroutes a sheet-on-sheet config here.
-    SPLIT_OUTER_LOOPS = frozenset()
+    #: Splits by speed only (one slide_<speed>ms.in each, see
+    #: SimulationBase._write_per_speed); pressure and scan_angle stay in-script,
+    #: so outer_loop = pressure or scan_angle gives one job here. Stated
+    #: because a twist or a second material silently reroutes a sheet-on-sheet
+    #: config here.
+    SPLIT_OUTER_LOOPS = frozenset({'scan_speed'})
 
     #: The slide is loaded by ``[general] pressure``; with none it would run at
     #: 0 GPa and report a meaningless COF, so ``frictionsim2d.run.expand.missing_pressure``
@@ -498,8 +498,9 @@ class HeteroSheetOnSheetSimulation(SimulationBase):
             "layers": bands,
         }
 
-        script = self.render_template("hetero/slide.lmp", context)
-        self.write_file("lammps/slide.in", script)
+        if not self._write_per_speed("hetero/slide.lmp", context):
+            script = self.render_template("hetero/slide.lmp", context)
+            self.write_file("lammps/slide.in", script)
 
         # cutoff_source is stated here rather than read off the instance: this
         # class never calls SheetOnSheetSimulation._contact_cutoff (it cannot --

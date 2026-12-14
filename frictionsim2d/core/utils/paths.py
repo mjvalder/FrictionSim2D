@@ -23,7 +23,7 @@ import hashlib
 import logging
 import os
 from pathlib import Path, PurePosixPath
-from typing import List, Optional, Set, Tuple, Union
+from typing import Dict, List, Optional, Set, Tuple, Union
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +78,26 @@ def library_roots(kind: str, legacy: bool = True) -> List[Tuple[str, Path]]:
     if legacy:
         roots.append(('legacy', LEGACY_EXAMPLES_DIR / kind))
     return roots
+
+
+def list_library(kind: str) -> List[Tuple[str, str, Path]]:
+    """Every file of a library ``kind`` as ``[(library name, root label, path)]``.
+
+    The name (``materials/h-MoS2.cif``, ``potentials/sw/MoS2_wen.sw``) is what a
+    config may give from any working directory. A name in more than one root
+    is listed once, from the root a lookup finds first. Sorted by name; the
+    legacy ``examples/`` folder is not a library root.
+    """
+    found: Dict[str, Tuple[str, str, Path]] = {}
+    for label, root in library_roots(kind, legacy=False):
+        if not root.is_dir():
+            continue
+        for path in sorted(root.rglob('*')):
+            if not path.is_file() or path.name.startswith('.') or path.suffix == '.md':
+                continue
+            name = f'{kind}/{path.relative_to(root).as_posix()}'
+            found.setdefault(name, (name, label, path))
+    return [found[name] for name in sorted(found)]
 
 
 def search_paths(name: str, base_dir: Optional[Union[str, Path]] = None) -> List[Path]:

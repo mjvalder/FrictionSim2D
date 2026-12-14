@@ -16,6 +16,7 @@ from ..simulation_base import SimulationBase, drive_spring, halt_temperature
 from ...core.config import AFMSimulationConfig
 from ...core.mlip import get_mlip, is_mlip, validate_mlip_cell
 from ...core.observables import AFM_HOLD_STEPS
+from ...core.references import render_refs
 from ...core.utils.structures import cifread
 from ...lattice.apply import rotate_flake_in_plane
 from ...potentials.manager import PotentialManager
@@ -58,7 +59,7 @@ class AFMSimulation(SimulationBase):
     #: Subclasses whose SLIDE_TEMPLATE doesn't use the angle at all (e.g.
     #: IndentSimulation's afm/indent.lmp) must drop it, else the split would
     #: emit N physically-identical scripts.
-    SPLIT_OUTER_LOOPS = frozenset({'force', 'scan_angle'})
+    SPLIT_OUTER_LOOPS = frozenset({'force', 'scan_angle', 'scan_speed'})
 
     def __init__(self, config: AFMSimulationConfig, output_dir: str,
                     config_path: Optional[str] = None):
@@ -571,12 +572,13 @@ class AFMSimulation(SimulationBase):
             # type splitting done by components.apply_flake_corner_types.
             pm.register_component('flake', flake_cfg, regions=[None, 'corner'])
             if pm.components['flake'].get('split_chalcogens'):
-                raise ValueError(
-                    f"interlayer_style '{style}' with an AFM [flake] on a "
-                    f"{n_sheet_layers}-layer sheet is not supported: ilp/tmd "
-                    "would give the flake's chalcogen sub-layers their own atom "
-                    "types, which the flake data file does not have. Use "
-                    "interlayer_style = lj, lj_g or kc, or drop the [flake].")
+                raise ValueError(render_refs(
+                    f"{{ref:general.interlayer_style={style}}} with an AFM "
+                    f"[flake] on a {n_sheet_layers}-layer sheet is not "
+                    "supported: it would split the flake's chalcogen layers "
+                    "into their own atom types, which the flake does not have. "
+                    "Set {ref:general.interlayer_style} to lj, lj_g or kc, or "
+                    "drop the [flake]."))
 
         if self.config.settings.simulation.drive_method == 'virtual_atom':
             pm.register_virtual_atom()
@@ -687,7 +689,7 @@ class AFMSimulation(SimulationBase):
         atom_style = 'charge' if uses_reaxff else 'atomic'
 
         if self.config.general.scan_speed is None:
-            raise ValueError("scan_speed must be specified in [general] section")
+            raise ValueError(render_refs("No scan speed given: set {ref:general.scan_speed}."))
 
         xlo, xhi = box_dims['xlo'], box_dims['xhi']
         ylo, yhi = box_dims['ylo'], box_dims['yhi']
@@ -1059,6 +1061,7 @@ class AFMSimulation(SimulationBase):
             seed_thermal_sub=context.get('seed_thermal_sub'),
             seed_velocity=context.get('velocity_seed'),
             substrate_realization_id=sub_sha,
+            amorphous_blocks=self._amorphous_blocks(),
             damping_ratio=context.get('damping_ratio'),
             damp_ev=context.get('damp_ev'),
             layer_type_map=layer_type_map,
@@ -1102,6 +1105,25 @@ class AFMSimulation(SimulationBase):
             layer_thickness=info.get('layer_thickness'),
             tip_r=getattr(tip, 'r', None),
         )
+
+    def _amorphous_blocks(self) -> Optional[Dict[str, Dict[str, str]]]:
+        """The library block each amorphous tip/substrate was cut from, or None.
+
+        The key is rebuilt the way the lookup built it
+        (:func:`~frictionsim2d.builders.construction.amorphous.make_amorphous`),
+        so it names the block the build copied.
+        """
+        # pylint: disable-next=import-outside-toplevel
+        from ..construction.amorphous import QuenchKey, block_name
+        blocks: Dict[str, Dict[str, str]] = {}
+        for role, comp in (('tip', self.config.tip), ('substrate', self.config.sub)):
+            if comp is None or getattr(comp, 'amorph', None) != 'a':
+                continue
+            key = QuenchKey.from_settings(comp.mat, comp.pot_path,
+                                          self.config.settings.quench)
+            blocks[role] = {'key8': key.key8, 'key_sha256': key.sha256,
+                            'block': block_name(comp.mat, key.key8)}
+        return blocks or None
 
     def _write_slide_scripts(self, context: Dict, output_root: Path) -> None:
         """Write the slide phase script(s).
@@ -1171,6 +1193,9 @@ class AFMSimulation(SimulationBase):
                 script_name = f"slide_a{format_numeric_token(float(angle))}.in"
                 self.write_file(f"lammps/{script_name}", script, output_root)
             logger.info("Split slide phase into %d per-angle scripts.", len(angles))
+            return
+
+        if self._write_per_speed(self.SLIDE_TEMPLATE, context, output_root):
             return
 
         slide_script = self.render_template(self.SLIDE_TEMPLATE, context)

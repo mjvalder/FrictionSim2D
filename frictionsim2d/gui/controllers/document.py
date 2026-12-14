@@ -42,6 +42,7 @@ from ...run.expand import (
 from ...run.naming import AFM_LIKE_MODELS, loopability, output_dir_for
 from ...core.utils.paths import find_existing
 from ...core.applicability import ignored_settings
+from ...core.references import render_refs
 from ..schema.introspect import SectionSpec, describe_model, describe_section
 from ..schema.overrides import override_for_section, overrides_for
 from ..schema.simulation_types import MODES, sections_for
@@ -1320,7 +1321,9 @@ class ConfigDocument:
                 if field_override.unit:
                     parts.append(f"in {field_override.unit}")
                 if field_override.help:
-                    parts.append(field_override.help)
+                    # An .ini comment is read in the file: name settings the
+                    # way the file and settings.yaml spell them.
+                    parts.append(render_refs(field_override.help, audience='cli'))
                 if parts:
                     annotations[key] = ' -- '.join(parts)
             if annotations:

@@ -12,7 +12,7 @@ record feeds the AiiDA store.
 - Give AiiDA import and `postprocess`/GUI tooling one shared, versioned schema
   to read.
 
-## The provenance record — schema 2.2.0
+## The provenance record — schema 2.3.0
 
 Provenance is a Pydantic model, `ProvenanceRecord` (`frictionsim2d/data/provenance.py`),
 written by the builder at build time as `provenance.json`. A missing required
@@ -20,7 +20,8 @@ field fails the *build*, not later analysis.
 
 Top-level identity:
 
-- `schema_version` — `"2.2.0"` for anything written today.
+- `schema_version` — `"2.3.0"` for anything written today (2.3.0 added
+  `amorphous_blocks`; nothing else changed from 2.2.0).
 - `run_uuid` — the run's identity, a uuid4 drawn at build time (2.2.0). Each
   AFM `L{n}` record gets its own, and a rebuild of the same config is a new
   run with a new one. The AiiDA import keys the run and its points on it
@@ -67,7 +68,10 @@ family used to derive separately, now built once by
 Other fields worth knowing: `twist_angle` (the stacking twist a hetero cell
 was built with — distinct from `scan_angle`, the slide direction), the
 per-source RNG seeds (`seed_thermal_tip`, `seed_thermal_sub`,
-`seed_velocity`, `seed_sheet_center`), build identity (`git_commit`,
+`seed_velocity`, `seed_sheet_center`), `amorphous_blocks` (for each amorphous
+tip or substrate, the library block it was cut from: `key8`, `key_sha256` and
+the block file name, as `quench list` shows them; absent when nothing is
+amorphous), build identity (`git_commit`,
 `git_dirty`, `config_hash`, `lammps_version`), and post-run enrichment fields
 (`ramp_converged`, `ramp_r`, `ramp_iterations`, `unloaded_reference_z`,
 `wall_time_s`, ...) filled in from the LAMMPS log after the run finishes.
@@ -147,8 +151,8 @@ The import splits the three documents with one table,
   block takes the potential type and file sha256 the build resolved, from
   `provenance.json`, not the path the config named.
 - **Seeds** (`seed_thermal_tip`, `seed_thermal_sub`, `seed_velocity`,
-  `seed_sheet_center`, `substrate_realization_id`, the indent `seed`) form the
-  `realization` block.
+  `seed_sheet_center`, `substrate_realization_id`, `amorphous_blocks`, the
+  indent `seed`) form the `realization` block.
 - **Swept axes** (`force`/`pressure`, `scan_angle`, `scan_speed`) become point
   attributes (`load`, `angle`, `speed`), never block content.
 - **`derived`** (`PROVENANCE_MAP` → `'derived'`) collects what the builder

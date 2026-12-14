@@ -205,7 +205,7 @@ campaigns.
 | `geometry` | run | sheet size, layers, stacking, tip radius, substrate, flake, lattice matching, twist, finite sheet, the amorphous quench recipe |
 | `protocol` | run | PES and indent protocol, halt factor |
 | `output` | run | dumps, frequencies, channels, `thermo` |
-| `realization` | run | the RNG seeds (`seed_thermal_tip`, `seed_thermal_sub`, `seed_velocity`, `seed_sheet_center`, the indent `seed`) and `substrate_realization_id` |
+| `realization` | run | the RNG seeds (`seed_thermal_tip`, `seed_thermal_sub`, `seed_velocity`, `seed_sheet_center`, the indent `seed`), `substrate_realization_id` and `amorphous_blocks` |
 
 The full field table, units and defaults are in `frictionsim2d/aiida/block_schema.py`
 (`FIELD_MAP`, `UNITS`). How they are derived from a run is in

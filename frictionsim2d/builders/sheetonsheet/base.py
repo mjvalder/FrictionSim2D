@@ -22,6 +22,7 @@ from ..simulation_base import (SimulationBase, drive_spring, halt_temperature,
                                mlip_template_context)
 from ...core.config import SheetOnSheetSimulationConfig
 from ...core.mlip import validate_mlip_cell
+from ...core.references import render_refs
 from ...potentials.manager import PotentialManager
 from ...potentials.utils import POTENTIALS_WITH_INTERNAL_LJ
 from ..utils.lammps_data import atomic2molecular, write_mirror_bonds
@@ -404,11 +405,11 @@ class SheetOnSheetSimulation(SimulationBase):
         pot_type_lower = normalize_potential_type(self.config.sheet.pot_type)
 
         if pot_type_lower in POTENTIALS_WITH_INTERNAL_LJ and constraint_mode != 'none':
-            raise ValueError(
-                f"Potential '{pot_type_lower}' has internal interlayer interactions "
-                f"and does not support external LJ. "
-                f"Set constraint_mode to 'none' in settings.yaml."
-            )
+            raise ValueError(render_refs(
+                f"Potential '{pot_type_lower}' has its own interlayer term and "
+                "takes no external LJ or interlayer constraint. Set "
+                "{ref:simulation.constraint_mode=none}."
+            ))
 
         use_pair_bonding = constraint_mode == 'atom_bonds'
 

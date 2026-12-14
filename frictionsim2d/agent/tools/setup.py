@@ -10,7 +10,7 @@ from typing import Any, List, Literal, Optional, Tuple
 from pydantic import BaseModel, Field, NonNegativeFloat, PositiveFloat, conint, model_validator
 
 from ...core.scaling import ScaleContext, scale
-from ...gui.schema.overrides import override_for_section
+from ...gui.schema.overrides import gui_text, override_for_section
 from ...gui.schema.simulation_types import FAMILIES, MODES
 from ...gui.controllers.document import DocumentError
 from ..changes import Op, ToolInputError, build_changeset
@@ -119,7 +119,8 @@ def find_parameter(deps, query: str) -> str:
     scored = []
     for scope, section, spec_field, override, value in _entries(deps):
         label = (override.label if override and override.label else spec_field.name) or ''
-        helptext = (override.help if override and override.help else spec_field.doc) or ''
+        helptext = gui_text(override.help if override and override.help
+                            else spec_field.doc) or ''
         unit = override.unit if override and override.unit else ''
         haystack = ' '.join([section, spec_field.key, label, helptext, unit]).lower()
         score = sum(token in haystack for token in tokens)

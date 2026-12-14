@@ -22,7 +22,7 @@ from .simulation_types import MODES
 __all__ = [
     'FieldOverride', 'SectionOverride', 'overrides_for', 'section_override',
     'override_for_section', 'ENABLED', 'SET', 'field_override',
-    'CAPTION_BUDGET', 'SETTINGS_MODEL', 'PLOT_MODEL', 'DOC_PREDICATES',
+    'CAPTION_BUDGET', 'gui_text', 'ref_labels', 'SETTINGS_MODEL', 'PLOT_MODEL', 'DOC_PREDICATES',
     'INTERLAYER_STYLE_LABELS', 'interlayer_styles', 'sheet_sections',
 ]
 
@@ -195,11 +195,15 @@ DOC_PREDICATES: Dict[str, Callable[[Mapping[str, Any]], bool]] = {
 A = 'Å'
 
 _COMPONENT_FIELDS = {
-    'mat': FieldOverride(label='Material', order=1,
-                         help='Material identifier, e.g. h-MoS2.'),
+    'mat': FieldOverride(label='Material', order=1, required=False,
+                         placeholder='from the structure file name',
+                         help='Material name, e.g. h-MoS2. Empty: the CIF file name.'),
     'cif_path': FieldOverride(label='Structure file', order=2,
                               help='CIF describing the crystal structure.'),
-    'pot_type': FieldOverride(label='Potential type', order=3, editor='pot_type'),
+    'pot_type': FieldOverride(label='Potential type', order=3, editor='pot_type',
+                              required=False,
+                              help='Empty: inferred from the potential file '
+                                   '(folder, then extension).'),
     'pot_path': FieldOverride(label='Potential file', order=4),
 }
 
@@ -331,11 +335,13 @@ _COMMON: Dict[str, SectionOverride] = {
             'thickness': FieldOverride(label='Thickness', unit=A, order=10),
             'x': FieldOverride(
                 label='Length (x)', unit=A, order=11,
-                help='Finite-sheet mode only.',
-                detail='Otherwise the substrate takes the sheet footprint.',
+                help='Only with a finite sheet (see Run parameters).',
+                detail=('Read when {ref:general.finite_sheet} is on; otherwise the '
+                        'substrate takes the sheet footprint.'),
             ),
             'y': FieldOverride(label='Width (y)', unit=A, order=12,
-                               help='Finite-sheet mode only.'),
+                               help='Only with a finite sheet (see Run parameters).',
+                               detail='Read when {ref:general.finite_sheet} is on.'),
             'amorph': FieldOverride(label='Structure', order=13),
             'match': FieldOverride(
                 label='Lattice match', order=14,
@@ -356,32 +362,24 @@ _COMMON: Dict[str, SectionOverride] = {
             'force': FieldOverride(
                 label='Normal load', unit='nN', order=2,
                 required=True, required_blocks=True,
-                detail=('An empty load list is not a zero-load run: system_init.lmp '
-                        'and slide.lmp both render `variable find index` with no '
-                        'values (or `variable find equal None` when the field is '
-                        'simply absent) -- LAMMPS aborts on that line, it does not '
-                        'produce a no-load run. There is no builder default for '
-                        'force in any code path, so this blocks Generate.'),
+                help='Normal load on the tip; a list runs each load in turn.',
+                detail=('A blank load is not a zero-load run: the deck needs at '
+                        'least one value, so Generate stays blocked until one is set.'),
             ),
             'pressure': FieldOverride(
                 label='Pressure', unit='GPa', order=3,
                 required=True, required_blocks=True,
-                detail=('The `pressures or [0.0]` fallback only exists in the two '
-                        'outer_loop branches (sheetonsheet.py outer_loop == '
-                        '"pressure"/"scan_speed"). The default single-script path '
-                        '(outer_loop unset) passes `self.config.general.pressure` '
-                        'straight into the template unguarded, and an absent '
-                        'pressure renders `variable pressure equal None` in '
-                        'sheetonsheet/slide.lmp -- the same unparseable-LAMMPS '
-                        'failure as an empty force list. Such configs were never '
-                        'actually valid on the default path, so this blocks '
-                        'Generate rather than only warning.'),
+                help='Normal pressure on the top sheet; a list runs each in turn.',
+                detail=('A blank pressure is not a zero-pressure run: the deck needs '
+                        'at least one value, so Generate stays blocked until one is set.'),
             ),
             'scan_speed': FieldOverride(
                 label='Scan speed', unit='m/s', order=4, required=True,
-                help='Converted in the LAMMPS script: 100 m/s = 1 Å/ps.',
-                detail=('The stored value is metres per second; the generated script '
-                        'divides by 100 to get the Å/ps LAMMPS drives with.'),
+                help='A list loops in one script; split by speed for one job each.',
+                detail=('Each speed restarts from the same loaded state, so the order '
+                        'of a list does not matter. The stored value is metres per '
+                        'second; the generated script divides by 100 to get the Å/ps '
+                        'LAMMPS drives with (100 m/s = 1 Å/ps).'),
             ),
             'scan_angle': FieldOverride(label='Scan angle', unit='deg', order=5),
             'scan_angle_force': FieldOverride(
@@ -405,7 +403,7 @@ _COMMON: Dict[str, SectionOverride] = {
                 # Display only -- the stored/written value stays 'scan_angle'
                 # (see FieldOverride.choice_labels). run.py's job-count lookup
                 # and the builders both key off the literal 'scan_angle'.
-                choice_labels={'scan_angle': 'angle'},
+                choice_labels={'scan_angle': 'angle', 'scan_speed': 'speed'},
             ),
             'finite_sheet': FieldOverride(
                 label='Finite sheet', order=8,
@@ -413,13 +411,17 @@ _COMMON: Dict[str, SectionOverride] = {
             ),
             'bond_spring': FieldOverride(
                 label='Bond spring constant', order=9, unit='N/m',
-                help='Harmonic bonds holding a sheet together.',
-                detail='Converted to eV/Å² in the builder (divide by NM_TO_EV_A2 = 16.02176634).',
+                help='Spring tying the layers together (bonds or a centre-of-mass spring).',
+                detail=('Used when {ref:simulation.constraint_mode} is `atom_bonds` '
+                        'or `com_spring`. '
+                        'Written to the deck in eV/Å² (1 eV/Å² = 16.02176634 N/m).'),
             ),
             'driving_spring': FieldOverride(
                 label='Driving spring constant', order=10, unit='N/m',
                 help='Stiffness of the spring dragging the tip or the moving sheet.',
-                detail='Converted to eV/Å² in the builder (divide by NM_TO_EV_A2 = 16.02176634).',
+                detail=('Required when {ref:simulation.drive_method=virtual_atom}, '
+                        'which pulls through this spring. Written to the deck in '
+                        'eV/Å² (1 eV/Å² = 16.02176634 N/m).'),
                 required_if_settings=('simulation.drive_method', 'virtual_atom'),
             ),
             'twist_angle': FieldOverride(
@@ -465,7 +467,8 @@ _COMMON: Dict[str, SectionOverride] = {
                 help='Between the sheet layers; tip and substrate stay LJ.',
                 detail=('Hidden for a sheet potential with its own interlayer '
                         'term (REBOMoS, AIREBO, ReaxFF, COMB). ILP and '
-                        'Kolmogorov–Crespi need constraint_mode = none.'),
+                        'Kolmogorov–Crespi need '
+                        '{ref:simulation.constraint_mode=none}.'),
             ),
             'interlayer_file': FieldOverride(
                 label='Interlayer parameter file', order=17,
@@ -740,6 +743,28 @@ _SETTINGS: Dict[str, SectionOverride] = {
     'aiida': SectionOverride(label='AiiDA'),
     'database': SectionOverride(label='Database'),
 }
+
+
+def ref_labels(section: str, key: str) -> Optional[Tuple[str, str]]:
+    """The GUI's (section title, field label) for a ``{ref:...}`` marker
+    (:mod:`frictionsim2d.core.references`), or None to fall back to words."""
+    from ...core.references import SETTINGS_GROUPS  # pylint: disable=import-outside-toplevel
+    table = _SETTINGS if section in SETTINGS_GROUPS else _COMMON
+    entry = table.get(section)
+    if entry is None and section.startswith('2D-'):
+        entry = table.get('2D')
+    if entry is None:
+        return None
+    key_override = entry.fields.get(key)
+    label = (key_override.label if key_override and key_override.label
+             else key.replace('_', ' ').capitalize())
+    return (entry.label or section.capitalize(), label)
+
+
+def gui_text(text: Optional[str]) -> Optional[str]:
+    """``text`` with its setting references written the way the GUI names them."""
+    from ...core.references import render_refs  # pylint: disable=import-outside-toplevel
+    return render_refs(text, audience='gui', labels=ref_labels)
 
 
 def section_override(section_key: str) -> SectionOverride:

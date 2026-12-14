@@ -19,6 +19,7 @@ from .placeholders import (
     has_template_marker,
     substitute_materials,
 )
+from ..core.config import fill_material_names
 from ..core.utils.paths import find_existing
 from .naming import (
     AFM_LIKE_MODELS,
@@ -411,6 +412,8 @@ def expand_config_sweeps(base_config: Dict[str, Any],
             output directory. The message names the colliding parameter.
     """
     sweep_params = {}
+    # A blank component mat is its CIF stem; naming below reads the raw dict.
+    base_config = fill_material_names(base_config)
 
     # The primary sheet key: plain '2D', else the first numbered '2D-N'.
     if '2D' in base_config:

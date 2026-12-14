@@ -609,7 +609,7 @@ def test_lattice_match_config_is_threaded_into_build(tmp_path):
     cfg = SheetOnSheetSimulationConfig(**raw, settings=load_settings())
     assert cfg.lattice_match is not None and cfg.lattice_match.strain_tol == 1e-6
 
-    with pytest.raises(ValueError, match=r"strain_tol=0\.0001%"):
+    with pytest.raises(ValueError, match=r"\[lattice_match\] strain_tol = 1e-06"):
         build_hetero_structure(cfg, cfg.settings, workdir=tmp_path)
 
 
@@ -666,7 +666,7 @@ def test_twist_refuses_a_layer_strained_beyond_the_tolerance(tmp_path, monkeypat
                         lambda a, b, **kw: real(a, b, **{**kw, "strain_tol": 0.03}))
     mono_a = _build_small_monolayer("h-MoS2", MOS2_CIF, MOS2_POT)
     mono_b = _build_small_monolayer("h-WS2", WS2_CIF, WS2_POT)
-    with pytest.raises(ValueError, match=r"residual strain .* exceeds strain_tol.*achieved twist"):
+    with pytest.raises(ValueError, match=r"strain to fit the moiré cell, over \[general\] twist_strain_tol.*achieved twist"):
         hetero_stack.build_twisted_supercells(
             mono_a, mono_b, workdir=tmp_path, twist_angle=21.8, angle_tol=3.0,
             strain_tol=0.0003, max_supercell=12)

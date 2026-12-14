@@ -16,6 +16,7 @@ import os
 import shutil
 
 from ..core.config import ComponentConfig, GlobalSettings
+from ..core.references import render_refs
 from ..core.mlip import (MLIP_MODEL_EXTENSIONS, d3_coeff_line, d3_style_token,
                          get_mlip, is_mlip, model_elements)
 from ..core.utils.structures import cifread, count_atomtypes
@@ -599,10 +600,12 @@ class PotentialManager:
         pot_type = normalize_potential_type(config.pot_type)
         if is_mlip(pot_type):
             if self.interlayer_style != 'lj':
-                raise ValueError(
-                    f"interlayer_style '{self.interlayer_style}' cannot be used with "
-                    f"MLIP component '{name}' ({pot_type}): an MLIP cell is full-cell "
-                    "only. Use interlayer_style = lj and dispersion = d3.")
+                raise ValueError(render_refs(
+                    f"{{ref:general.interlayer_style={self.interlayer_style}}} "
+                    f"cannot be used with MLIP component '{name}' ({pot_type}): "
+                    "an MLIP covers the whole cell. Use "
+                    "{ref:general.interlayer_style=lj} and "
+                    "{ref:2D.dispersion=d3}."))
             # One type per element; never open the (binary) model as text.
             pot_counts = {el: 1 for el in elements}
         else:
@@ -1282,9 +1285,9 @@ class PotentialManager:
             ValueError: On an unknown style.
         """
         if style not in INTERLAYER_STYLES:
-            raise ValueError(
-                f"Unknown interlayer_style '{style}'; expected one of "
-                f"{list(INTERLAYER_STYLES)}.")
+            raise ValueError(render_refs(
+                f"Unknown {{ref:general.interlayer_style={style}}}; expected one "
+                f"of {list(INTERLAYER_STYLES)}."))
         self._refuse_mlip_interlayer(style, list(self.components))
         for name, comp in self.components.items():
             if self._is_mlip_component(name):
@@ -1369,10 +1372,11 @@ class PotentialManager:
         style = self.interlayer_style
         self._refuse_mlip_interlayer(style, components)
         if low_interaction_pairs and style != 'lj':
-            raise ValueError(
-                f"interlayer_style '{style}' cannot use ghost (low-interaction) "
-                "layer pairs; those belong to the atom_bonds/com_spring "
-                "constraint modes, which need interlayer_style = lj.")
+            raise ValueError(render_refs(
+                f"{{ref:general.interlayer_style={style}}} cannot use ghost "
+                "(low-interaction) layer pairs; those belong to "
+                "{ref:simulation.constraint_mode} atom_bonds and com_spring, "
+                "which need {ref:general.interlayer_style=lj}."))
 
         if style in ('lj', 'lj_g'):
             for name in components:
@@ -1405,10 +1409,11 @@ class PotentialManager:
         mlip = [n for n in components
                 if n in self.components and self._is_mlip_component(n)]
         if mlip:
-            raise ValueError(
-                f"interlayer_style '{style}' cannot be used with MLIP component(s) "
-                f"{mlip}: an MLIP cell is full-cell only. Use interlayer_style = lj "
-                "and dispersion = d3 for the vdW term.")
+            raise ValueError(render_refs(
+                f"{{ref:general.interlayer_style={style}}} cannot be used with "
+                f"MLIP component(s) {mlip}: an MLIP covers the whole cell. Use "
+                "{ref:general.interlayer_style=lj} and {ref:2D.dispersion=d3} "
+                "for the vdW term."))
 
     def _add_lj_interlayer(self, name: str,
                            low_pairs: Optional[Sequence[Tuple[int, int]]]) -> None:
@@ -1432,10 +1437,10 @@ class PotentialManager:
         config = self.components[name]['config']
         g = gaussian_g(config.mat, getattr(config, 'interlayer_g', None))
         if g is None:
-            raise ValueError(
-                f"interlayer_style 'lj_g' needs a Gaussian strength g (meV) for "
-                f"component '{name}' ({config.mat}): pass g_by_component or set "
-                "interlayer_g.")
+            raise ValueError(render_refs(
+                "{ref:general.interlayer_style=lj_g} needs a Gaussian strength g "
+                f"(meV) for component '{name}' ({config.mat}): set "
+                "{ref:2D.interlayer_g}."))
         return g
 
     def _add_gaussian(self, components: List[str]) -> None:
@@ -1479,9 +1484,10 @@ class PotentialManager:
         elements = self._elements_of(components)
         name = self._interlayer_file_name or default_interlayer_file(style, elements)
         if name is None:
-            raise ValueError(
-                f"interlayer_style '{style}' has no bundled parameter file for "
-                f"elements {sorted(elements)}: set general interlayer_file.")
+            raise ValueError(render_refs(
+                f"{{ref:general.interlayer_style={style}}} has no bundled "
+                f"parameter file for elements {sorted(elements)}: set "
+                "{ref:general.interlayer_file}."))
         source = resolve_interlayer_file(name, style, self._interlayer_base_dir)
         self._interlayer_source = source
         substyle = ilp_substyle(elements) if style == 'ilp' else 'kolmogorov/crespi/full'

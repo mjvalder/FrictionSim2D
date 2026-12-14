@@ -71,12 +71,15 @@ GRID_FAMILIES = ('afm', 'sheetonsheet', 'hetero', 'flake')
 
 #: The `outer_loop` values each family's builder actually splits on
 #: (`SPLIT_OUTER_LOOPS` in `frictionsim2d/builders/afm/base.py` and
-#: `frictionsim2d/builders/sheetonsheet/base.py`; hetero and flake split nothing). Any
-#: other value leaves the single in-script loop, so it must not split chains.
+#: `frictionsim2d/builders/sheetonsheet/base.py`; hetero and flake split by speed
+#: only). Any other value leaves the single in-script loop, so it must not split
+#: chains.
 _SPLIT_AXES = {
-    'afm': {'force': 'load', 'scan_angle': 'angle'},
+    'afm': {'force': 'load', 'scan_angle': 'angle', 'scan_speed': 'speed'},
     'sheetonsheet': {'pressure': 'load', 'scan_speed': 'speed',
                      'scan_angle': 'angle'},
+    'hetero': {'scan_speed': 'speed'},
+    'flake': {'scan_speed': 'speed'},
 }
 
 PointKey = Tuple[str, float, float, float]          # (load_kind, load, angle, speed)

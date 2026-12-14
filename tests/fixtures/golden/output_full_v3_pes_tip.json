@@ -59,6 +59,9 @@
   "ntimestep": 16,
   "time_series": [],
   "provenance": {
+   "amorphous_blocks": {
+    "value": null
+   },
    "config.general.bond_spring": {
     "value": null
    },
@@ -459,6 +462,7 @@
     "seed_velocity": null,
     "seed_sheet_center": null,
     "substrate_realization_id": null,
+    "amorphous_blocks": null,
     "damping_ratio": null,
     "damp_ev": null,
     "git_commit": "deadbeef",

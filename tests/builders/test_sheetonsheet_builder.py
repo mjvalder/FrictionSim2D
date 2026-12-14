@@ -329,7 +329,7 @@ def test_sheetonsheet_rejects_internal_lj_with_constraints(tmp_path: Path) -> No
 
     builder = SheetOnSheetSimulation(config, output_dir=str(tmp_path / "out"))
 
-    with pytest.raises(ValueError, match="does not support external LJ"):
+    with pytest.raises(ValueError, match="takes no external LJ"):
         builder.build()
 
     # It refuses BEFORE building anything: no structure and no run script.

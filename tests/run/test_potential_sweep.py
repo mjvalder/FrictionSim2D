@@ -37,7 +37,7 @@ def test_reaxff_directory_infers_base_family():
 
 def test_reaxff_outside_typed_dir_requires_explicit_type():
     # .reax.* serves both reaxff and legacy reax/c — extension never decides
-    with pytest.raises(PotentialTypeError, match='explicitly'):
+    with pytest.raises(PotentialTypeError, match="set `pot_type` in that section"):
         resolve_pot_type('potentials/ffield_ost.reax.MoS')
 
 
@@ -111,7 +111,7 @@ def test_flake_sweep_rejected():
     'deepmd/frozen/model.ckpt',
 ])
 def test_an_mlip_model_is_never_inferred(entry):
-    with pytest.raises(PotentialTypeError, match='State pot_type explicitly'):
+    with pytest.raises(PotentialTypeError, match='Set `pot_type` in that section'):
         resolve_pot_type(entry)
 
 

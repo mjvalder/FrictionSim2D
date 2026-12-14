@@ -6,6 +6,7 @@ import configparser
 import json
 import logging
 import os
+import re
 import warnings
 from pathlib import Path
 from typing import (List, Optional, Union, Dict, Any, ClassVar, Literal, Tuple, Mapping,
@@ -46,7 +47,8 @@ class GeometrySettings(BaseModel):
         default=10.0,
         description=(
             "Spring constant (eV/Å²) tethering finite-sheet edge atoms to their "
-            "initial positions, in 'spring' edge mode."
+            "initial positions, when the edge mode ({ref:geometry.finite_sheet_afm_edge_mode} "
+            "or {ref:geometry.finite_sheet_sheetonsheet_edge_mode}) is `spring`."
         ),
     )
     finite_sheet_sheetonsheet_edge_mode: Literal['none', 'rigid'] = 'none'
@@ -59,8 +61,8 @@ class GeometrySettings(BaseModel):
     flake_corner_spring_k: float = Field(
         default=10.0,
         description=("xy spring constant (eV/Å²) tethering the flake's corner atoms: "
-                     "during AFM indentation, and in the flake slide when [Flake] "
-                     "corner_hold is on."),
+                     "during AFM indentation, and in the flake slide when "
+                     "{ref:Flake.corner_hold} is on."),
     )
     z_vacuum_margin: float = Field(
         default=8.0,
@@ -118,7 +120,7 @@ class SimulationSettings(BaseModel):
     ramp_max_iterations: int = Field(
         default=40,
         description=(
-            "Cap on the post-ramp settle loop in system_init, so a seized or "
+            "Cap on the post-ramp settle loop of the approach deck (system.in), so a seized or "
             "punched-through contact cannot spin forever. On exhaustion the run "
             "records RAMP_STATUS converged=0 and continues."
         ),
@@ -203,14 +205,14 @@ class OutputSettings(BaseModel):
     dump: Dict[str, bool] = Field(
         default_factory=lambda: {'system_init': True, 'slide': True},
         description=(
-            "Whether each deck writes a trajectory: 'system_init' is the AFM "
-            "system.in (approach and indent), 'slide' every sliding deck. A "
-            "missing 'system_init' entry follows 'slide'."))
+            "Whether each deck writes a trajectory, keyed by deck: `system_init` is "
+            "the AFM approach and indent (system.in), `slide` every sliding deck. "
+            "Without a `system_init` entry it follows `slide`."))
     dump_frequency: Dict[str, int] = Field(
         default_factory=lambda: {'system_init': 10000, 'slide': 10000},
         description=(
-            "Steps between trajectory frames, per deck as in 'dump'. A missing "
-            "'system_init' entry follows 'slide'."))
+            "Steps between trajectory frames, keyed by deck as in {ref:output.dump}. "
+            "Without a `system_init` entry it follows `slide`."))
     results_frequency: int = 1000
     channels: Dict[str, bool] = Field(
         default_factory=lambda: {'window': True, 'raw': True, 'peratom': True},
@@ -227,8 +229,8 @@ class OutputSettings(BaseModel):
         default_factory=list,
         description=(
             "Names of opt-in observable channels to enable, beyond the default "
-            "set. Channels declared opt_in=True in the registry cost measurable "
-            "runtime and are emitted only when named here. A name that matches "
+            "set. These channels cost measurable runtime, so they are written "
+            "only when named here. A name that matches "
             "no registry channel is a build error, not a silent no-op."
         ),
     )
@@ -261,13 +263,13 @@ class PotentialSettings(BaseModel):
     )
     d3_functional: str = Field(
         default='pbe',
-        description="DFT functional whose D3 parameters are used by pair_style dispersion/d3."
+        description="DFT functional whose D3 parameters the D3 dispersion overlay uses."
     )
     d3_damping: Literal['original', 'bj', 'zerom', 'bjm'] = Field(
         default='bj',
         description=(
-            "D3 damping name, emitted verbatim by "
-            "frictionsim2d/core/mlip.py::d3_style_token; 'original' is zero-damping."
+            "D3 damping, written to the LAMMPS deck as given; 'original' is "
+            "zero-damping, 'bj' Becke-Johnson."
         )
     )
     d3_cutoff: float = Field(
@@ -297,11 +299,12 @@ class IntegritySettings(BaseModel):
     isolated_atoms: Optional[int] = Field(
         default=2,
         description="Fail when >= this many sheet atoms have no neighbour within "
-                    "isolated_radius_bonds (end of the slide)")
+                    "{ref:integrity.isolated_radius_bonds} (end of the slide)")
     ejected_atoms: Optional[int] = Field(
         default=2,
-        description="Fail when >= this many sheet atoms lie more than ejected_bonds "
-                    "bond lengths from their layer's median plane")
+        description="Fail when >= this many sheet atoms lie further than "
+                    "{ref:integrity.ejected_bonds} bond lengths from their layer's "
+                    "median plane")
     ejected_bonds: Optional[float] = Field(
         default=8.0,
         description="Distance, in bond lengths, from the layer's median plane "
@@ -444,7 +447,7 @@ class FrameworkOverlay(BaseModel):
         default=None,
         description=(
             "Conda prefix holding this framework's LAMMPS build. When set it "
-            "replaces hpc.conda_env for this framework's job group only."
+            "replaces {ref:hpc.conda_env} for this framework's job group only."
         ),
     )
     # Resources: each one set here replaces the hpc.* value for this
@@ -514,16 +517,16 @@ class HPCSettings(BaseModel):
     frameworks: Dict[str, FrameworkOverlay] = Field(
         default_factory=dict,
         description=(
-            "Per-MLIP-framework overrides keyed by framework name (mace, deepmd). "
-            "Applied per job group by apply_framework_overlay()."
+            "Per-MLIP-framework overrides keyed by framework name (mace, deepmd), "
+            "applied to that framework's job group only."
         ),
     )
     mlip_backend: Literal['device', 'host'] = Field(
         default='device', exclude=True,
         description=(
-            "Internal: Kokkos backend of this job group's MLIP launcher, populated "
-            "only by apply_framework_overlay() from hpc.frameworks.<fw>.backend. "
-            "Not user-settable and not dumped."
+            "Internal: Kokkos backend of this job group's MLIP launcher, taken from "
+            "the framework's entry in {ref:hpc.frameworks}. Not user-settable and "
+            "not written out."
         ),
     )
 
@@ -538,9 +541,9 @@ class HPCSettings(BaseModel):
     lmp_binary: Optional[str] = Field(
         default=None,
         description=(
-            "LAMMPS binary for this job group. Set directly, or populated by "
-            "apply_framework_overlay() from a FrameworkOverlay's binary; None "
-            "means the plain 'lmp' on PATH."
+            "LAMMPS binary for this job group. Set directly, or taken from the "
+            "framework's entry in {ref:hpc.frameworks}; blank means the plain "
+            "`lmp` on PATH."
         ),
     )
 
@@ -664,11 +667,65 @@ def redact_secrets(settings: GlobalSettings) -> GlobalSettings:
 
 # --- User Input Settings (From .ini files) ---
 
+#: Sections whose ``mat`` may be left blank and taken from ``cif_path``.
+_COMPONENT_SECTION = re.compile(r'^(2D|2D-\d+|tip|sub|flake|Flake|Flake-\d+)$')
+
+
+def material_from_cif(cif_path: Any) -> Optional[str]:
+    """The material name a ``cif_path`` implies: its file stem, or None.
+
+    None for a blank path or a templated one (``{mat}.cif``: a material sweep
+    sets the name per member).
+    """
+    if not isinstance(cif_path, str) or not cif_path.strip() or '{' in cif_path:
+        return None
+    return Path(cif_path.strip()).stem or None
+
+
+def _blank_value(value: Any) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def infer_pot_type(pot_path: str) -> str:
+    """The pair style a single potential file implies (its folder, then its
+    extension); ``ValueError`` naming the file when it cannot be told."""
+    from ..potentials.utils import resolve_pot_type  # pylint: disable=import-outside-toplevel,cyclic-import
+    resolved = resolve_pot_type(pot_path.strip())
+    logger.info("pot_type '%s' inferred from %s (%s)", resolved.pot_type,
+                pot_path, resolved.route)
+    return resolved.pot_type
+
+
+def fill_material_names(config: Mapping[str, Any]) -> Dict[str, Any]:
+    """``config`` with every blank component ``mat`` taken from its CIF stem.
+
+    Run naming reads the raw dict before validation, so the name is filled
+    here as well as in :class:`ComponentConfig`. An explicit ``mat`` always
+    wins (it renames the material in directory names).
+    """
+    filled: Dict[str, Any] = dict(config)
+    for section, values in config.items():
+        if not _COMPONENT_SECTION.match(str(section)) or not isinstance(values, Mapping):
+            continue
+        updates: Dict[str, Any] = {}
+        if _blank_value(values.get('mat')):
+            derived = material_from_cif(values.get('cif_path'))
+            if derived:
+                updates['mat'] = derived
+        pot_path = values.get('pot_path')
+        if _blank_value(values.get('pot_type')) and isinstance(pot_path, str) \
+                and pot_path.strip():
+            updates['pot_type'] = infer_pot_type(pot_path)
+        if updates:
+            filled[section] = {**values, **updates}
+    return filled
+
+
 class ComponentConfig(BaseModel):
     """Base configuration for any material component.
 
     Attributes:
-        mat: Material identifier.
+        mat: Material identifier. Blank: the ``cif_path`` file stem.
         pot_type: Potential type ('sw', 'tersoff', ...).
         pot_path, cif_path: Potential and CIF structure files.
     """
@@ -676,6 +733,22 @@ class ComponentConfig(BaseModel):
     pot_type: str
     pot_path: str
     cif_path: str
+
+    @model_validator(mode='before')
+    @classmethod
+    def _mat_from_cif(cls, data: Any) -> Any:
+        """A blank ``mat`` is the ``cif_path`` file stem (``h-MoS2.cif`` -> ``h-MoS2``);
+        a blank ``pot_type`` is inferred from a single ``pot_path``."""
+        if isinstance(data, Mapping):
+            mat = data.get('mat')
+            if _blank_value(mat):
+                derived = material_from_cif(data.get('cif_path'))
+                if derived:
+                    data = {**data, 'mat': derived}
+            if _blank_value(data.get('pot_type')) and isinstance(data.get('pot_path'), str) \
+                    and data['pot_path'].strip():
+                data = {**data, 'pot_type': infer_pot_type(data['pot_path'])}
+        return data
 
     @field_validator('pot_type', mode='after')
     @classmethod
@@ -774,9 +847,9 @@ class TipConfig(_EmptyAmorphDefault, ComponentConfig):
         None,
         description=(
             "Absolute viscous damping on the tip (passed to LAMMPS as "
-            "damp_ev = dspring/0.016): one fixed value, so runs can be ranked "
-            "against each other. Set this or damping_ratio, not both; both blank "
-            "means no damping."
+            "dspring/0.016 eV): one fixed value, so runs can be ranked against "
+            "each other. Set this or {ref:tip.damping_ratio}, not both; both "
+            "blank means no damping."
         ),
     )
     damping_ratio: Optional[float] = Field(
@@ -806,11 +879,11 @@ class TipConfig(_EmptyAmorphDefault, ComponentConfig):
     )
     tip_x_offset: float = Field(
         default=0.0,
-        description="AFM tip x-offset from center applied only when tip_x is not explicitly set.",
+        description="AFM tip x-offset from the centre; used only when {ref:tip.tip_x} is blank.",
     )
     tip_y_offset: float = Field(
         default=0.0,
-        description="AFM tip y-offset from center applied only when tip_y is not explicitly set.",
+        description="AFM tip y-offset from the centre; used only when {ref:tip.tip_y} is blank.",
     )
 
 class SubstrateConfig(_EmptyAmorphDefault, ComponentConfig):
@@ -866,10 +939,10 @@ class SheetConfig(ComponentConfig):
     layers: List[int]
     stack_type: str = Field(
         'AA',
-        description=("How layers of one material stack: 'AA' aligned, 'AB' the material's "
-                     "fixed shift, 'ri_min'/'ri_max' the shift of lowest/highest Hod "
-                     "registry index (best/worst stacking; for identical layers ri_max "
-                     "is AA)."))
+        description=("How layers of one material stack: AA aligned, AB the material's "
+                     "fixed shift, `ri_min` / `ri_max` the shift of lowest / highest "
+                     "registry index (best / worst stacking; for identical layers "
+                     "`ri_max` is AA)."))
 
     @field_validator('stack_type', mode='before')
     @classmethod
@@ -885,21 +958,20 @@ class SheetConfig(ComponentConfig):
     lat_c: Optional[float] = None
     interlayer_g: Optional[float] = Field(
         default=None,
-        description="Gaussian strength g (meV) for interlayer_style = lj_g; "
+        description="Gaussian strength g (meV) when {ref:general.interlayer_style=lj_g}; "
                     "overrides the built-in table.",
     )
     materials_list: Optional[str] = Field(
         default=None,
         description=(
             "Path to a .txt of material names, one per line, each becoming its own "
-            "simulation. expand_config_sweeps consumes and strips it before the model "
-            "is built; declared here only so it counts as a known key."
+            "simulation."
         ),
     )
     dispersion: Literal['none', 'd3'] = Field(
         default='none',
         description=(
-            "Optional Grimme-D3 dispersion overlay (pair_style dispersion/d3). "
+            "Optional Grimme-D3 dispersion overlay (LAMMPS `dispersion/d3`). "
             "Full-cell MLIP coverage only: stock dispersion/d3 needs a real "
             "element for every atom type, so a partial cell would double-count "
             "dispersion over the SW/LJ pairs."
@@ -1094,7 +1166,7 @@ class GeneralConfig(BaseModel):
     scan_angle_force: Optional[Union[float, List[float]]] = Field(
         None,
         description=(
-            "Which loads the scan_angle list applies to; one value or a list. The "
+            "Which loads the {ref:general.scan_angle} list applies to; one value or a list. The "
             "load is the family's own: force in nN for AFM, pressure in GPa for "
             "sheet-on-sheet. Omitted or 'all': every angle is applied to every load."
         )
@@ -1109,11 +1181,10 @@ class GeneralConfig(BaseModel):
     outer_loop: Optional[Literal['pressure', 'scan_speed', 'force', 'scan_angle']] = Field(
         None,
         description=(
-            "Parameter expanded into one slide_*.in per value instead of a single "
-            "in-script loop; omitted gives the single-script behaviour. "
-            "'pressure'/'scan_speed' are sheet-on-sheet, 'force' is AFM "
-            "(slide_f<load>N.in per load), 'scan_angle' works for either. Every "
-            "emitted script shares the one system.in indentation/pre-slide phase."
+            "Swept parameter split into one run script (and HPC job) per value "
+            "instead of one in-script loop; blank keeps the single script. "
+            "`force` is AFM, `pressure` sheet-on-sheet, `scan_angle` either, and "
+            "`scan_speed` every sliding run. The scripts share one approach phase."
         )
     )
     bond_spring: Optional[float] = Field(
@@ -1135,7 +1206,7 @@ class GeneralConfig(BaseModel):
         default='lj',
         description=(
             "Interaction between the layers of the sheet stack: 'lj' (the run's "
-            "normal LJ), 'lj_g' (LJ + Jiang-Park Gaussian), 'ilp' or 'kc'. "
+            "normal LJ), `lj_g` (LJ + Jiang-Park Gaussian), `ilp` or `kc`. "
             "Tip-sheet and substrate-sheet always stay LJ."
         ),
     )
@@ -1208,7 +1279,7 @@ class PESConfig(BaseModel):
         ge=2,
         description=(
             "Finer grid for a convergence check; emits a second scan script at this "
-            "resolution alongside the grid_n one."
+            "resolution alongside the {ref:pes.grid_n} one."
         ),
     )
     z_relax: bool = Field(
@@ -1233,8 +1304,8 @@ class PESConfig(BaseModel):
         default=1,
         ge=1,
         description=(
-            "Tip scan only — the scan spans M×M surface unit cells at grid_n points "
-            "*per cell*, so the emitted grid is M·grid_n square over M·a × M·b. M=1 "
+            "Tip scan only — the scan spans M×M surface unit cells at {ref:pes.grid_n} "
+            "points *per cell*, so the emitted grid is M·N square over M·a × M·b. M=1 "
             "(default) changes nothing. M>1 is a representativeness diagnostic: over a "
             "disordered backing one cell is a random patch of a non-periodic PES, and "
             "only a multi-cell scan measures the cell-to-cell spread (the error bar) "
@@ -1248,14 +1319,15 @@ class PESConfig(BaseModel):
         description=(
             "Tip freestanding scan only — how each grid point is evaluated. "
             "'minimize': static energy minimization (0 K, cheapest). 'md': a short "
-            "NVE + Langevin run of md_steps against the layer_2 thermostat band, "
+            "NVE + Langevin run of {ref:pes.md_steps} steps against the second-layer "
+            "thermostat band, "
             "time-averaging energy/force into a finite-T potential of mean force."
         ),
     )
     md_steps: int = Field(
         default=2000,
         ge=1,
-        description="Steps per grid point when eval_mode = 'md'; ignored otherwise.",
+        description="Steps per grid point when {ref:pes.eval_mode=md}; ignored otherwise.",
     )
 
 
@@ -1299,7 +1371,7 @@ class IndentConfig(BaseModel):
     n_steps: int = Field(
         default=100,
         ge=1,
-        description="Retract steps; n_steps × z_step is the total distance (20 Å).",
+        description="Retract steps; steps × {ref:indent.z_step} is the total distance (20 Å).",
     )
     seed: Optional[int] = Field(
         default=None,

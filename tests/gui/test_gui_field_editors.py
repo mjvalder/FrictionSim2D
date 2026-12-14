@@ -309,13 +309,15 @@ class TestPathEditorBrowse:
 
         ed = build_editor(FieldSpec(name='cif_path', key='cif_path',
                                     kind=FieldKind.PATH, required=True))
+        from frictionsim2d.gui.widgets import fields
+        asked = {}
         if directory:
             ed.set_directory_mode(True)
-            monkeypatch.setattr(QFileDialog, 'getExistingDirectory',
-                                lambda *a, **k: '/some/chosen/path')
-        else:
-            monkeypatch.setattr(QFileDialog, 'getOpenFileName',
-                                lambda *a, **k: ('/some/chosen/path', ''))
+
+        def pick(*_a, **kwargs):
+            asked.update(kwargs)
+            return '/some/chosen/path'
+        monkeypatch.setattr(fields, 'choose_path', pick)
 
         fired, changed = [], []
         ed.edit.editingFinished.connect(lambda: fired.append(1))
@@ -325,6 +327,7 @@ class TestPathEditorBrowse:
         assert fired
         assert changed
         assert ed.edit.text() == '/some/chosen/path'
+        assert asked['directory'] is directory and asked['library'] == 'materials'
 
     def test_a_cancelled_browse_does_not_raise_editing_finished(self, qt_app,
                                                                  monkeypatch):
@@ -335,7 +338,8 @@ class TestPathEditorBrowse:
 
         ed = build_editor(FieldSpec(name='cif_path', key='cif_path',
                                     kind=FieldKind.PATH, required=True))
-        monkeypatch.setattr(QFileDialog, 'getOpenFileName', lambda *a, **k: ('', ''))
+        from frictionsim2d.gui.widgets import fields
+        monkeypatch.setattr(fields, 'choose_path', lambda *a, **k: '')
 
         fired = []
         ed.edit.editingFinished.connect(lambda: fired.append(1))
@@ -592,3 +596,15 @@ class TestPlainEditorsRoundTrip:
                                     item_kind=FieldKind.INT))
         editor.set_value([1, 2])
         assert editor.value() == [1, 2]
+
+
+def test_a_picked_library_file_is_stored_by_its_library_name(qt_app, monkeypatch):
+    """Configs stay portable: a packaged CIF is written as materials/<name>."""
+    from frictionsim2d.core.utils.paths import packaged_dir
+    from frictionsim2d.gui.widgets import fields
+    ed = fields.build_editor(FieldSpec(name='cif_path', key='cif_path',
+                                       kind=FieldKind.PATH, required=True))
+    picked = packaged_dir('materials') / 'h-MoS2.cif'
+    monkeypatch.setattr(fields, 'choose_path', lambda *a, **k: str(picked))
+    ed._browse()
+    assert ed.edit.text() == 'materials/h-MoS2.cif'

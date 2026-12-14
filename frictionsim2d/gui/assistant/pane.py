@@ -29,7 +29,8 @@ from ...agent.fetch import FetchError, fetch_model
 from ...agent.plot_changes import PlotChange
 from ...agent.ollama_server import is_local, ollama_start_command
 from ...agent.providers import model_installed, ollama_binary, ollama_models
-from ...agent.settings import (ANTHROPIC_MODELS, OPENAI_MODELS, AgentSettings, api_key,
+from ...agent.settings import (ANTHROPIC_MODELS, OLLAMA_DEFAULT_MODEL, OPENAI_MODELS,
+                               AgentSettings, api_key,
                                save_agent_settings, store_api_key)
 from .cards import ChangeCard, FsCard, PlotCard
 from .worker import AgentWorker
@@ -348,11 +349,17 @@ class AssistantPane(QWidget):  # pylint: disable=too-many-instance-attributes
         QApplication.clipboard().setText(self._start_command_fn(self.settings))
 
     def _fill_models(self, installed) -> None:
-        """Offer the installed models (Ollama), the Claude or GPT family, or the
-        current one; keep it selected."""
+        """Offer the installed models and the published fine-tunes (Ollama), the
+        Claude or GPT family, or the current one; keep it selected.
+
+        The published fine-tunes are listed even when Ollama is not running or
+        has none installed, so a stale configured tag is never the only choice.
+        """
         provider = self.settings.provider
         current = getattr(self.settings, provider).model
-        names = {'ollama': list(installed), 'anthropic': list(ANTHROPIC_MODELS),
+        ollama = list(installed) + [model_name(tag) for tag in PUBLISHED
+                                    if model_name(tag) not in installed]
+        names = {'ollama': ollama, 'anthropic': list(ANTHROPIC_MODELS),
                  'openai': list(OPENAI_MODELS)}.get(provider, [])
         if current not in names:
             names.append(current)
@@ -415,6 +422,14 @@ class AssistantPane(QWidget):  # pylint: disable=too-many-instance-attributes
             self._ollama_ready = False
             self._ollama_problem = ''
             self._fill_models(self._installed)
+            model = self.settings.ollama.model
+            if self._unpublished_fine_tune(model):
+                # Not running AND not a model that exists: say the second, which
+                # starting Ollama would not fix.
+                self._ollama_problem = self._unpublished_problem(model)
+                self._set_status(f'{model} is not a published fine-tune — '
+                                 f'choose {OLLAMA_DEFAULT_MODEL}')
+                return
             self._set_status('Ollama not running — starts on your next message'
                              if is_local(self.settings) else
                              f'Ollama at {self.settings.ollama.base_url} is unreachable')
@@ -446,15 +461,26 @@ class AssistantPane(QWidget):  # pylint: disable=too-many-instance-attributes
             self._ollama_problem = (f'Install it on the machine running that server with: '
                                     f'FrictionSim2D fetch model {tag}')
             self._set_status(f'Ollama is running but has no model {model} — see Details')
-        elif model.startswith(f'{MODEL_PREFIX}:'):
-            names = ', '.join(model_name(t) for t in PUBLISHED)
-            self._ollama_problem = (f'{model} is not a published fine-tune. Choose one of '
-                                    f'{names}; Download then fetches it.')
-            self._set_status(f'{model} is not a published fine-tune — see Details')
+        elif self._unpublished_fine_tune(model):
+            self._ollama_problem = self._unpublished_problem(model)
+            self._set_status(f'{model} is not a published fine-tune — '
+                             f'choose {OLLAMA_DEFAULT_MODEL}')
         else:
             self._ollama_problem = (f'Fetch the model once with: '
                                     f'{ollama_binary()} pull {model}')
             self._set_status(f'Ollama is running but has no model {model} — see Details')
+
+    def _unpublished_fine_tune(self, model: str) -> bool:
+        """An ``fs2d-assistant:`` name that is neither published nor installed
+        (an old or misspelt tag in agent.yaml)."""
+        return (model.startswith(f'{MODEL_PREFIX}:') and published_tag(model) is None
+                and not model_installed(model, self._installed))
+
+    @staticmethod
+    def _unpublished_problem(model: str) -> str:
+        names = ', '.join(model_name(t) for t in PUBLISHED)
+        return (f'{model} is neither installed nor published. Choose one of {names} '
+                f'(the default is {OLLAMA_DEFAULT_MODEL}); Download then fetches it.')
 
     def _check_schema(self, tag: Optional[str]) -> bool:
         """Whether the fine-tune ``tag`` was trained or benchmarked on this app's

@@ -228,7 +228,7 @@ PROVENANCE_MAP: Dict[str, str] = {
     'materials.pot_file_sha256': _POTENTIAL,
     'interlayer.sha256': _INTERACTION,
     **_fields(_REALIZATION, 'seed_thermal_tip', 'seed_thermal_sub', 'seed_velocity',
-              'seed_sheet_center', 'substrate_realization_id'),
+              'seed_sheet_center', 'substrate_realization_id', 'amorphous_blocks'),
     **{f'geometry.{name}': DERIVED for name in list(BuiltGeometry.model_fields)},
     **_fields(DERIVED, 'twist_angle', 'drive_k', 'drive_rest_length', 'damping_ratio',
               'damp_ev', 'thermostat_scheme', 'contact_cutoff', 'cutoff_source',

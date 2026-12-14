@@ -44,6 +44,7 @@ from ..schema.introspect import FieldKind, FieldSpec, SectionSpec
 from ..schema.simulation_types import MODES
 from ..schema.overrides import (
     DOC_PREDICATES,
+    gui_text,
     ENABLED,
     INTERLAYER_STYLE_LABELS,
     SET,
@@ -95,7 +96,8 @@ def _compose_tooltip(help_text: Optional[str], detail: Optional[str], doc: str,
     docstring when there is no override) stands out from the rest; everything
     else is plain rows underneath it.
     """
-    primary = help_text or doc
+    primary = gui_text(help_text or doc)
+    detail = gui_text(detail)
     parts = []
     if primary:
         parts.append(f"<b>{html.escape(primary)}</b>")
@@ -283,13 +285,13 @@ class SectionForm(QGroupBox):
         body_layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.body)
 
-        help_text = self.override.help if self.override else None
+        help_text = gui_text(self.override.help) if self.override else None
         if help_text:
             caption = QLabel(help_text, self.body)
             caption.setWordWrap(True)
             caption.setStyleSheet(SECTION_HELP)
             if self.override.detail:
-                caption.setToolTip(self.override.detail)
+                caption.setToolTip(gui_text(self.override.detail))
             body_layout.addWidget(caption)
 
         self.form = QFormLayout()
@@ -324,6 +326,7 @@ class SectionForm(QGroupBox):
         self.load()
         self._apply_dependencies()
         self._apply_settings_fallbacks()
+        self._show_inferred_pot_type()
 
     # ------------------------------------------------------ second material
 
@@ -1547,7 +1550,7 @@ class SectionForm(QGroupBox):
                 # The composed tooltip carries the loopability hint, which the
                 # override alone does not -- recomputing from `help` drops it.
                 bubble.setToolTip(
-                    key_override.enable_hint if not enabled
+                    gui_text(key_override.enable_hint) if not enabled
                     else self._composed_tooltips.get(key, ''))
 
             # A greyed row with no on-screen explanation reads as a missing
@@ -1555,7 +1558,7 @@ class SectionForm(QGroupBox):
             # to hover it). Put the same reason in the control itself.
             if key_override.enable_hint:
                 editor.set_disabled_hint(
-                    None if enabled else key_override.enable_hint)
+                    None if enabled else gui_text(key_override.enable_hint))
 
     def _load_gates(self) -> None:
         """Tick each gate iff a field it guards actually differs from its
@@ -1643,9 +1646,25 @@ class SectionForm(QGroupBox):
             self.refused.emit(_refusal_line(self.section.key, exc))
             return
         self._apply_dependencies()
+        self._show_inferred_pot_type()
         if self.is_collapsed():
             self.summary.setText(self.summarise())
         self.changed.emit()
+
+    def _show_inferred_pot_type(self) -> None:
+        """Name the potential type the build will infer from the file."""
+        editor = self.editors.get('pot_type')
+        if not hasattr(editor, 'set_inferred'):
+            return
+        pot_path = self.document.get(self.section.key, 'pot_path')
+        inferred = None
+        if isinstance(pot_path, str) and pot_path.strip():
+            from ...potentials.utils import resolve_pot_type  # pylint: disable=import-outside-toplevel
+            try:
+                inferred = resolve_pot_type(pot_path.strip()).pot_type
+            except ValueError:
+                inferred = None
+        editor.set_inferred(inferred)
 
     def _on_editor_edited(self, key: str) -> None:
         if not self._loading:

@@ -649,8 +649,10 @@ def test_model_combo_lists_installed_models_and_fits(qt_app, env):
                  save_settings=lambda settings: saved.append(settings.ollama.model))
     box = pane.model_box
     assert isinstance(box, QComboBox) and box.isEditable()
-    assert [box.itemText(i) for i in range(box.count())] == ['qwen3:4b', 'qwen3:8b',
-                                                              'llama3.1:8b']
+    # Installed first, then the published fine-tunes Download can fetch.
+    assert [box.itemText(i) for i in range(box.count())] == [
+        'qwen3:4b', 'qwen3:8b', 'llama3.1:8b', 'fs2d-assistant:qwen3.5-2b',
+        'fs2d-assistant:qwen3.5-4b', 'fs2d-assistant:qwen3.5-9b']
     assert box.currentText() == 'qwen3:4b'
     assert box.minimumContentsLength() >= len('llama3.1:8b')
     pane.resize(pane.minimumSizeHint().width(), 600)
@@ -691,10 +693,34 @@ def test_unpublished_finetune_names_are_left_alone(qt_app, env):
     assert s.ollama.model == 'fs2d-assistant:experiment-x'
     assert pane.install_button.isHidden()
     assert pane.status_label.text() == ('fs2d-assistant:experiment-x is not a published fine-tune'
-                                        ' — see Details')
+                                        ' — choose fs2d-assistant:qwen3.5-4b')
     details = pane.details_label.text()
     assert 'pull fs2d-assistant:experiment-x' not in details
     assert 'fs2d-assistant:qwen3.5-4b' in details and 'Download' in details
+
+
+def test_a_stale_tag_with_ollama_stopped_is_named_and_the_fine_tunes_offered(qt_app, env):
+    """Ollama not running and the configured tag not published: the status
+    says the tag is the problem (starting Ollama would not fix it), and the
+    published fine-tunes are still offered."""
+    s = AgentSettings(provider='ollama')
+    s.ollama.model = 'fs2d-assistant:q35-4b-v3'
+    pane = _pane([], settings=s, models_fn=lambda _s: None)
+    assert pane.status_label.text() == ('fs2d-assistant:q35-4b-v3 is not a published '
+                                        'fine-tune — choose fs2d-assistant:qwen3.5-4b')
+    items = [pane.model_box.itemText(i) for i in range(pane.model_box.count())]
+    assert 'fs2d-assistant:qwen3.5-4b' in items and items[-1] == 'fs2d-assistant:q35-4b-v3'
+
+
+def test_unknown_agent_yaml_keys_warn(tmp_path, caplog):
+    from frictionsim2d.agent.settings import load_agent_settings
+    path = tmp_path / 'agent.yaml'
+    path.write_text('provider: ollama\nollama:\n  model: x\n  max_threads: 8\n',
+                    encoding='utf-8')
+    with caplog.at_level('WARNING'):
+        settings = load_agent_settings(path)
+    assert settings.ollama.model == 'x'
+    assert 'ollama.max_threads' in caplog.text
 
 
 def test_missing_model_is_named_and_details_say_how_to_pull(qt_app, env):

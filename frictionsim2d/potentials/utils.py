@@ -212,6 +212,11 @@ EXTENSION_MAP = {
     '.vashishta': 'vashishta',
 }
 
+#: Extensions that name a variant pair style. Variants are never inferred, and
+#: the folder route must not read such a file as its base style (a
+#: ``tersoff/Si.tersoff.modc`` is ``tersoff/mod/c``, not ``tersoff``).
+VARIANT_EXTENSIONS = {'.modc': 'tersoff/mod/c'}
+
 # MLIP model-file extensions (core.mlip.MLIP_MODEL_EXTENSIONS) are deliberately
 # NOT in EXTENSION_MAP: an MLIP is never inferred from a file. '.pth' is also an
 # older NequIP/Allegro deployment and '.json' could become another code's
@@ -302,6 +307,10 @@ def resolve_pot_type(entry: Union[str, dict]) -> ResolvedPotential:
        (an MLIP is never inferred by 2 or 3: it must be explicit);
     4. otherwise fail the build.
 
+    A ``.sw`` file infers plain ``sw``: LAMMPS's ``sw/mod`` reads the same
+    file format (the modification is the pair_style ``maxdelcs`` keyword), so
+    the file cannot tell them apart and ``sw/mod`` must be stated.
+
     Variant styles (anything containing ``/``) are NEVER inferred: the legacy
     fallback is not an error (``is_sheet_lj`` logs "Unknown potential type,
     assuming LJ is required" and proceeds), so under a sweep it would silently
@@ -336,8 +345,12 @@ def resolve_pot_type(entry: Union[str, dict]) -> ResolvedPotential:
     if suffix in MLIP_MODEL_EXTENSIONS or mlip_dir:
         raise PotentialTypeError(
             f"{path}: looks like an MLIP model; MLIPs are never inferred from a "
-            f"folder or extension. State pot_type explicitly "
+            f"folder or extension. Set `pot_type` in that section "
             f"({' or '.join(sorted(MLIP_TYPES))}).")
+    if suffix in VARIANT_EXTENSIONS:
+        raise PotentialTypeError(
+            f"{path}: a '{suffix}' file is a variant pair style "
+            f"('{VARIANT_EXTENSIONS[suffix]}'); set `pot_type` in that section.")
     for part in parts[:-1]:
         candidate = normalize_potential_type(part)
         if candidate in KNOWN_TYPES and '/' not in candidate:
@@ -346,14 +359,14 @@ def resolve_pot_type(entry: Union[str, dict]) -> ResolvedPotential:
     name = Path(path).name.lower()
     if '.reax.' in name or name.startswith('ffield'):
         raise PotentialTypeError(
-            f"{path}: ReaxFF files serve both 'reaxff' and legacy 'reax/c' — "
-            "state pot_type explicitly")
+            f"{path}: ReaxFF files serve both 'reaxff' and legacy 'reax/c'; "
+            "set `pot_type` in that section.")
     if suffix in EXTENSION_MAP:
         return ResolvedPotential(path, EXTENSION_MAP[suffix], 'extension')
 
     raise PotentialTypeError(
         f"{path}: cannot resolve potential type from directory or extension "
-        f"'{suffix}'. State pot_type explicitly.")
+        f"'{suffix}'. Set `pot_type` in that section.")
 
 
 #: Slug suffix marking an MLIP run with the D3 dispersion overlay.

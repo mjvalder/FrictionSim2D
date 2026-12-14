@@ -24,6 +24,7 @@ from frictionsim2d.builders.sheetonsheet.hetero import compute_layer_zbands
 from frictionsim2d.builders.utils.interlayer import (check_interlayer_box_from_data,
                                            interlayer_style, set_interlayer_from_config)
 from frictionsim2d.core.mlip import validate_mlip_cell
+from frictionsim2d.core.references import render_refs
 from frictionsim2d.potentials.manager import PotentialManager
 from frictionsim2d.builders.utils.lammps_data import get_model_dimensions
 from frictionsim2d.interfaces.ase import element_mass, read_lammps_data
@@ -640,12 +641,13 @@ class HeteroAFMSimulation(AFMSimulation):
         if flake_cfg is not None:
             pm.register_component('flake', flake_cfg, regions=[None, 'corner'])
             if pm.components['flake'].get('split_chalcogens'):
-                raise ValueError(
-                    f"interlayer_style '{style}' with an AFM [flake] on a hetero "
-                    "stack is not supported: ilp/tmd would give the flake's "
-                    "chalcogen sub-layers their own atom types, which the flake "
-                    "data file does not have. Use interlayer_style = lj, lj_g or "
-                    "kc, or drop the [flake].")
+                raise ValueError(render_refs(
+                    f"{{ref:general.interlayer_style={style}}} with an AFM "
+                    "[flake] on a hetero stack is not supported: it would split "
+                    "the flake's chalcogen layers into their own atom types, "
+                    "which the flake does not have. Set "
+                    "{ref:general.interlayer_style} to lj, lj_g or kc, or drop "
+                    "the [flake]."))
 
         if self.config.settings.simulation.drive_method == 'virtual_atom':
             pm.register_virtual_atom()

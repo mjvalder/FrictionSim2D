@@ -36,6 +36,9 @@ first hit wins:
 A file of your own never loses to a library one of the same name. A stored
 config records library files by their portable `materials/...` /
 `potentials/...` name, so it resolves on another install.
+`FrictionSim2D library list materials` (or `potentials [--type sw]`) prints
+every library name; the GUI file pickers list the same folders as shortcuts
+and store a picked library file by that name.
 
 Every model's `[2D]` may instead be written as numbered `[2D-1]`/`[2D-2]`
 sections, which stack the two materials into a heterostructure — see
@@ -47,7 +50,9 @@ sections, which stack the two materials into a heterostructure — see
 
 Common fields:
 
-- `mat`
+- `mat` (optional when `cif_path` is set: blank takes the CIF file name,
+  `materials/h-WSe2.cif` → `h-WSe2`; give it to rename the material in
+  directory names)
 - `cif_path`
 - `x`, `y`
 - `layers`
@@ -64,6 +69,13 @@ Common fields:
 - `materials_list` (optional)
 - `dispersion` (`none` or `d3`; MLIP sheets only)
 - `precision` (`float64` default, or `float32`; MACE only; float32 adds `-f32` to the `pot_` directory)
+
+Left blank, `pot_type` is inferred from a single `pot_path`: from a folder named
+after a type (`potentials/tersoff/...`), else from the extension (`.sw`,
+`.tersoff`, `.rebo`, ...). A `.sw` file infers plain `sw`: LAMMPS `sw/mod` reads
+the same file format (the change is a pair_style keyword), so a variant such as
+`sw/mod` or `tersoff/mod/c` (`.modc`) must be stated, as must ReaxFF and MLIPs.
+The same applies to `[tip]`, `[sub]` and `[Flake]`.
 
 `pot_type` takes the classical types (`sw`, `tersoff`, `reaxff`, ...) or a
 machine-learned potential, `mace` or `deepmd`, with `pot_path` pointing at the
@@ -206,11 +218,13 @@ they run in parallel rather than back-to-back:
 |---|---|---|---|
 | `force` | AFM | `slide_f<load>N.in` | one job per load |
 | `pressure` | sheet-on-sheet | `slide_p<value>gpa.in` | one job per pressure |
-| `scan_speed` | sheet-on-sheet | `slide_<value>ms.in` | one job per speed |
+| `scan_speed` | every sliding model (AFM, sheet-on-sheet, hetero, flake) | `slide_<value>ms.in` | one job per speed |
 | `scan_angle` | AFM / sheet-on-sheet (dynamic modes) | `slide_a<angle>.in` | one job per angle |
 
-Every row assumes the config routes to the homogeneous AFM or sheet-on-sheet
-builder — see *Which builders honour `outer_loop`* below.
+Every row but `scan_speed` assumes the config routes to the homogeneous AFM or
+sheet-on-sheet builder — see *Which builders honour `outer_loop`* below. Each
+speed restarts from the same loaded state, so the order of a speed list does
+not matter and a split changes only the job count.
 
 For AFM `outer_loop = force`, a single `system.in` (indentation phase) still
 writes every `load_<load>N.data`, and each `slide_f<load>N.in` reads its own
@@ -249,15 +263,15 @@ stays one `slide.in` and one job — the predicted job count says so too.
 
 | Config | Builder | Honours |
 |---|---|---|
-| `run afm` (dynamic + indent) | AFM (incl. hetero AFM) | `force`, `scan_angle` |
+| `run afm` (dynamic + indent) | AFM (incl. hetero AFM) | `force`, `scan_angle`, `scan_speed` |
 | `run indent` | indent | `force` only — the hold/retract never reads the angle |
 | `run sheetonsheet`, single `[2D]`, no twist | sheet-on-sheet | `pressure`, `scan_speed`, `scan_angle` |
-| `run sheetonsheet` with `[general] twist_angle`, `[2D-1]`/`[2D-2]`, or `[Flake]` | hetero / flake slide | nothing — every value stays an in-script loop |
+| `run sheetonsheet` with `[general] twist_angle`, `[2D-1]`/`[2D-2]`, or `[Flake]` | hetero / flake slide | `scan_speed` only — pressure and angle stay in-script |
 | `run pes-tip`, `run pes-sheet` | PES scans | nothing — the run phase is replaced entirely |
 
 The GUI reflects the last two rows: it shows no split control at all for the
 PES modes, and its job count for a twisted or flake sheet-on-sheet config
-stays at one job per build. A numbered `[2D-1]`/`[2D-2]` config is not
+splits only by speed. A numbered `[2D-1]`/`[2D-2]` config is not
 editable in the GUI at all — open it with the CLI.
 
 ```ini

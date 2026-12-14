@@ -72,7 +72,8 @@ class Workspace:
         """Open (creating if needed) a workspace and load its state."""
         workspace = cls(Path(root))
         workspace.root.mkdir(parents=True, exist_ok=True)
-        workspace.configs_dir.mkdir(exist_ok=True)
+        # configs/ is made on first save (`default_config_path`), so a
+        # workspace that only ever opens configs gains no empty folder.
         workspace.preview_dir.mkdir(exist_ok=True)
         workspace._load_state()
         workspace.prune_previews()
@@ -131,8 +132,17 @@ class Workspace:
 
     # ----------------------------------------------------------------- misc
 
+    def browse_dir(self) -> Path:
+        """Where an Open dialog starts: ``configs/`` once it exists, else the root."""
+        return self.configs_dir if self.configs_dir.is_dir() else self.root
+
     def default_config_path(self, model: str) -> Path:
-        """A non-colliding default filename for a new config."""
+        """A non-colliding default filename for a new config, in ``configs/``
+        (created here: asking where to save is the first save)."""
+        try:
+            self.configs_dir.mkdir(exist_ok=True)
+        except OSError:
+            return self.root / f"{model}.ini"
         candidate = self.configs_dir / f"{model}.ini"
         index = 2
         while candidate.exists():

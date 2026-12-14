@@ -18,6 +18,7 @@ import math
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
+from ...core.references import render_refs
 from ...potentials.interlayer import ILP_CUTOFF, KC_FULL_CUTOFF, gaussian_g
 
 #: Styles whose interlayer term ``compute group/group`` can evaluate (it
@@ -145,13 +146,13 @@ def check_interlayer_box(general: Any, *, lx: float, ly: float, xy: float = 0.0,
     # Replicating the cell keeps xy/ly fixed, so width_x = lx / sqrt(1 + (xy/ly)^2).
     x_needed = need * math.hypot(xy, ly) / ly
     tilt = f", xy tilt {xy:.2f}" if xy else ""
-    raise ValueError(
-        f"interlayer_style = {style}: the periodic cell is {lx:.2f} x {ly:.2f} A"
-        f"{tilt} (perpendicular widths {width_x:.2f} and {width_y:.2f} A), but "
-        f"every width must exceed the {style} cutoff {cutoff:g} A + neighbor "
-        f"skin {skin:g} A = {need:g} A (comm_style tiled reaches one periodic "
-        f"image only). Use x > {x_needed:.1f} A and y > {need:.1f} A; the built "
-        f"cell rounds down to whole unit cells, so allow one more.")
+    raise ValueError(render_refs(
+        f"{{ref:general.interlayer_style={style}}}: the periodic cell is "
+        f"{lx:.2f} x {ly:.2f} A{tilt} (perpendicular widths {width_x:.2f} and "
+        f"{width_y:.2f} A), but every width must exceed the {style} cutoff "
+        f"{cutoff:g} A + neighbor skin {skin:g} A = {need:g} A. Use "
+        f"{{ref:2D.x}} > {x_needed:.1f} A and {{ref:2D.y}} > {need:.1f} A; the "
+        "built cell rounds down to whole unit cells, so allow one more."))
 
 
 def read_data_cell(path: Union[str, Path]) -> Tuple[float, float, float]:

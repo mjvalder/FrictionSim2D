@@ -113,9 +113,9 @@ AFM = SimulationFamily(
             label='Dynamic + indent',
             description='Approach and indent, then slide under load.',
             # Only mode in the family whose slide phase actually honors
-            # outer_loop='scan_angle' (afm.py's _write_slide_scripts writes
-            # one slide_a<angle>.in per angle here).
-            outer_loop_choices=('force', 'scan_angle'),
+            # outer_loop='scan_angle'/'scan_speed' (afm/base.py's
+            # _write_slide_scripts writes one script per angle or speed here).
+            outer_loop_choices=('force', 'scan_angle', 'scan_speed'),
         ),
         SimulationMode(
             key='indent', model='indent',

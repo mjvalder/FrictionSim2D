@@ -23,6 +23,7 @@ from ...core.config import (
     GlobalSettings, SheetConfig, SubstrateConfig, TipConfig, FlakeConfig
 )
 from ...core.mlip import is_mlip
+from ...core.references import render_refs
 from ...potentials.manager import PotentialManager
 from ..utils.lammps_data import (
     atoms_section_start, atom_count_and_z_extent, atomic2charge, charge2atom, get_model_dimensions,
@@ -964,9 +965,10 @@ def registry_stacking_shift(base_layer_path: Path, unit_dims: Mapping[str, float
     patch = np.array([_RI_TILES * ux, _RI_TILES * uy])
     inside = (xy[:, 0] < patch[0] - 1e-6) & (xy[:, 1] < patch[1] - 1e-6)
     if (xy.max(axis=0) < patch - 1e-6).any() or not inside.any():
-        raise ValueError(
-            f"stack_type = '{stacking_type}' needs a sheet of at least {_RI_TILES} unit "
-            f"cells per axis ({patch[0]:.1f} x {patch[1]:.1f} A); enlarge [2D] x/y.")
+        raise ValueError(render_refs(
+            f"{{ref:2D.stack_type={stacking_type}}} needs a sheet of at least "
+            f"{_RI_TILES} unit cells per axis ({patch[0]:.1f} x {patch[1]:.1f} A); "
+            "enlarge {ref:2D.x} and {ref:2D.y}."))
     result = scan_registry_index(xy[inside], xy[inside], np.diag(patch), n_grid=_RI_GRID)
     shift = result.ab_shift if stacking_type == 'ri_min' else result.aa_shift
     # The scan grid covers the whole patch; the same registry repeats every
@@ -1001,7 +1003,9 @@ def calculate_layer_shifts(
     if stacking_type.upper() == 'AA':
         return [(0.0, 0.0) for _ in range(n_layers)]
     if stacking_type in REGISTRY_STACKINGS and base_shift is None:
-        raise ValueError(f"stack_type = '{stacking_type}' needs the registry-index shift")
+        raise ValueError(render_refs(
+            f"{{ref:2D.stack_type={stacking_type}}} needs the registry-index "
+            "shift, which was not computed for this sheet."))
 
     if base_shift is not None:
         base_shift_x, base_shift_y = float(base_shift[0]), float(base_shift[1])
@@ -1431,13 +1435,12 @@ def stack_multilayer_sheet(
             # sheets precisely so this branch is unreachable. Reaching it would
             # mean minimizing under the pair_style zero surrogate (which exerts
             # no force) and returning a meaningless interlayer distance.
-            raise ValueError(
-                f"An MLIP sheet (pot_type = '{config.pot_type}') cannot have its "
-                f"lat_c found by minimization: stacking runs under a "
-                f"'pair_style zero' surrogate because no MLIP-enabled "
-                f"python-LAMMPS is assumed on the generation machine. Set an "
-                f"explicit [2D] lat_c (see scripts/mlip_bilayer_benchmark.py)."
-            )
+            raise ValueError(render_refs(
+                f"An MLIP sheet ({{ref:2D.pot_type={config.pot_type}}}) cannot "
+                "have its interlayer spacing found by minimization: the build "
+                "does not assume an MLIP-enabled LAMMPS. Set an explicit "
+                "{ref:2D.lat_c}."
+            ))
         logger.info("Running minimization to find optimal interlayer distance")
         initial_guess = settings.geometry.lat_c_default
     else:

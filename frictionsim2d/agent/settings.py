@@ -6,12 +6,15 @@ or the repo.
 """
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 from typing import Dict, Literal, Optional
 
 import yaml
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger(__name__)
 
 SETTINGS_NAME = 'agent.yaml'
 SECRETS_NAME = 'agent.secrets'
@@ -109,7 +112,28 @@ def load_agent_settings(path: Optional[Path] = None) -> AgentSettings:
     if not path.is_file():
         return AgentSettings()
     data = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+    unknown = unknown_keys(data, AgentSettings)
+    if unknown:
+        # Ignored, not refused: a stale key (one an older version wrote) must
+        # not stop the pane from opening. Said once, so a typo is visible.
+        logger.warning('%s: ignoring unknown setting(s) %s', path, ', '.join(unknown))
     return AgentSettings.model_validate(data)
+
+
+def unknown_keys(data: object, model: type, prefix: str = '') -> list:
+    """Dotted paths in ``data`` that ``model`` (a pydantic model) does not define."""
+    if not isinstance(data, dict):
+        return []
+    found = []
+    for key, value in data.items():
+        info = model.model_fields.get(key)
+        if info is None:
+            found.append(f'{prefix}{key}')
+            continue
+        sub = info.annotation
+        if isinstance(sub, type) and issubclass(sub, BaseModel):
+            found += unknown_keys(value, sub, f'{prefix}{key}.')
+    return found
 
 
 def save_agent_settings(settings: AgentSettings, path: Optional[Path] = None) -> Path:

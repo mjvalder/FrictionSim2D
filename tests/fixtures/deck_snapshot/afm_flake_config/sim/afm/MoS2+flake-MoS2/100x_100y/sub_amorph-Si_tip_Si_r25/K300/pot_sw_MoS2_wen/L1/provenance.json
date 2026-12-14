@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.2.0",
+  "schema_version": "2.3.0",
   "run_uuid": "<UUID>",
   "family": "afm",
   "model": "afm",
@@ -43,6 +43,13 @@
   "seed_velocity": 48014721,
   "seed_sheet_center": null,
   "substrate_realization_id": "9da4e908eeb9d1c4631481f9db66dc38ab4933726377270165304fa04264aed0",
+  "amorphous_blocks": {
+    "substrate": {
+      "key8": "021d81ab",
+      "key_sha256": "021d81ab34320c6f3b0caef2c81a8d1a4dd288db16d9dbd8a80231853782242e",
+      "block": "amor_Si__<HEX>.lmp"
+    }
+  },
   "damping_ratio": null,
   "damp_ev": 0.00009999999999999999,
   "git_commit": "<GITHASH>",
