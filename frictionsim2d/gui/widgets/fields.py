@@ -11,7 +11,7 @@ reader reads back as ``None``) rather than an empty string.
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from PySide6.QtCore import QUrl, Signal
 from PySide6.QtGui import QColor, QPalette
@@ -465,6 +465,83 @@ class _PotTypeEditor(FieldEditor):
             self.box.blockSignals(False)
 
 
+def block_choices(material: Optional[str]) -> List[Tuple[str, str]]:
+    """``[(value, text)]``: one entry per amorphous library block of ``material``.
+
+    The value is what the config stores (the block's name, else the start of
+    its content hash); the text adds its size, conditions, date and library.
+    """
+    if not material or not str(material).strip():
+        return []
+    # pylint: disable-next=import-outside-toplevel
+    from ...builders.construction.amorphous import distinct_blocks, scan_blocks
+    out = []
+    for block in distinct_blocks(scan_blocks(str(material).strip())):
+        meta = block.meta
+        box = ('x'.join(f'{v:.0f}' for v in block.box) + ' Å') if block.box else '? Å'
+        bits = [box]
+        if meta.get('melt_temp') is not None:
+            bits.append(f"melt {float(meta['melt_temp']):g} K")
+        if meta.get('quench_rate') is not None:
+            bits.append(f"quench {float(meta['quench_rate']):.0e} K/s")
+        if meta.get('created'):
+            bits.append(str(meta['created'])[:10])
+        bits.append(block.root)
+        out.append((block.label, f"{block.label} — {', '.join(bits)}"))
+    return out
+
+
+class _BlockEditor(FieldEditor):
+    """The amorphous library blocks of the section's material, by name.
+
+    The blank entry keeps the lookup by the quench conditions in the
+    settings. A loaded name the library does not have stays selected, marked,
+    so it round-trips and the build names the problem.
+    """
+
+    LOOKUP_TEXT = '(by quench conditions)'
+
+    def __init__(self, spec: FieldSpec, parent=None) -> None:
+        super().__init__(spec, parent)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.box = QComboBox(self)
+        self.box.currentIndexChanged.connect(self.changed)
+        layout.addWidget(self.box, 1)
+        self._material: Optional[str] = None
+        self._fill(None)
+
+    def _fill(self, keep: Optional[str]) -> None:
+        self.box.blockSignals(True)
+        try:
+            self.box.clear()
+            self.box.addItem(self.LOOKUP_TEXT, None)
+            for value, text in block_choices(self._material):
+                self.box.addItem(text, value)
+            if keep:
+                index = self.box.findData(keep)
+                if index < 0:
+                    self.box.addItem(f'{keep} — not in the library', keep)
+                    index = self.box.count() - 1
+                self.box.setCurrentIndex(index)
+        finally:
+            self.box.blockSignals(False)
+
+    def set_material(self, material: Optional[str]) -> None:
+        """List the blocks of ``material``; the selection is kept."""
+        material = str(material).strip() if isinstance(material, str) else None
+        if material == self._material:
+            return
+        self._material = material
+        self._fill(self.value())
+
+    def value(self) -> Any:
+        return self.box.currentData()
+
+    def set_value(self, value: Any) -> None:
+        self._fill(str(value).strip() if value not in (None, '') else None)
+
+
 class _ListEditor(FieldEditor):
     """A comma-separated list, shown the way it is written in the config."""
 
@@ -703,6 +780,7 @@ def register_editor(slug: str, factory: type) -> None:
 
 
 register_editor('pot_type', _PotTypeEditor)
+register_editor('amorphous_block', _BlockEditor)
 #: A plain ``Optional[str]`` that names a file (``interlayer_file``):
 #: introspection sees a string, the override asks for the browse button.
 register_editor('path', _PathEditor)

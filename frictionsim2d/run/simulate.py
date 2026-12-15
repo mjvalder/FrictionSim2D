@@ -30,6 +30,7 @@ from .expand import (
 )
 from ..builders.construction.amorphous import (
     AmorphousMissing,
+    BlockChoiceError,
     expand_quench_config,
     preflight_amorphous,
     quench_members_for,
@@ -269,8 +270,9 @@ def run_simulations(
             builder.build()
             created_simulations.append(output_dir)
 
-        except (FreestandingConfigError, NoHeteroBuilderError):
-            # Config-level: every member of a sweep would fail identically.
+        except (FreestandingConfigError, NoHeteroBuilderError, BlockChoiceError):
+            # Config-level: every member of a sweep would fail identically
+            # (an unknown or ambiguous amorphous block among them).
             raise
         except AmorphousMissing as exc:
             # A block the preflight could not size (the periodic substrate

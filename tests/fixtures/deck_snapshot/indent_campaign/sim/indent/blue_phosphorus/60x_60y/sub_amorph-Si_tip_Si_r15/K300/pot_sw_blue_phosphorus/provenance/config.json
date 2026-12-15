@@ -30,6 +30,7 @@
     "cif_path": "materials/Si.cif",
     "r": 15.0,
     "amorph": "c",
+    "block": null,
     "dspring": null,
     "damping_ratio": null,
     "tip_x": null,
@@ -46,6 +47,7 @@
     "x": null,
     "y": null,
     "amorph": "a",
+    "block": null,
     "match": false,
     "match_strain_tol": 0.02
   },

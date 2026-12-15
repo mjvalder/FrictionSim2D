@@ -64,7 +64,10 @@ QUENCH_SCHEMA = 'quench-1'
 DECK_NAME = 'quench.in'
 LOG_NAME = 'run_quench.log'
 _TEMPLATE = 'common/make_amorphous.lmp'
-_KEYED_NAME = re.compile(r'^amor_(?P<mat>.+?)(?:__(?P<key8>[0-9a-f]{8}))?\.lmp$')
+#: ``amor_<mat>[__<key8>[__<id8>]].lmp``: ``id8`` (the block's content hash)
+#: tells apart two blocks quenched under the same conditions.
+_KEYED_NAME = re.compile(
+    r'^amor_(?P<mat>.+?)(?:__(?P<key8>[0-9a-f]{8})(?:__(?P<id8>[0-9a-f]{8}))?)?\.lmp$')
 
 
 # ---------------------------------------------------------------- the key
@@ -274,6 +277,31 @@ class Block:
     key: Optional[QuenchKey]
     box: Optional[Dims]
     unkeyed_reason: Optional[str] = None
+    _sha: Optional[str] = field(default=None, repr=False, compare=False)
+
+    @property
+    def name(self) -> Optional[str]:
+        """The block's short name (``Si-2``), or None for an unnamed block."""
+        value = self.meta.get('name')
+        return str(value) if value else None
+
+    @property
+    def block_sha256(self) -> str:
+        """The sha256 of the block's atoms file: its identity. Two quenches
+        under the same conditions give different blocks, and this tells them
+        apart."""
+        if self._sha is None:
+            self._sha = str(self.meta.get('block_sha256') or file_sha256(self.path))
+        return self._sha
+
+    @property
+    def label(self) -> str:
+        """The name, else the first 8 characters of the content hash."""
+        return self.name or self.block_sha256[:8]
+
+    def describe(self) -> str:
+        """``Si-2 (amor_Si__021d81ab.lmp, user, 200.0 x 200.0 x 48.3 A)``."""
+        return f'{self.label} ({self.path.name}, {self.root}, {_box_text(self.box)})'
 
     @property
     def volume(self) -> float:
@@ -331,7 +359,9 @@ def scan_blocks(material: Optional[str] = None) -> List[Block]:
 
 def block_rows(material: Optional[str] = None) -> List[Dict[str, Any]]:
     """One JSON-able row per block of :func:`scan_blocks` (``quench list``)."""
-    return [{'file': block.path.name, 'root': block.root, 'path': str(block.path),
+    return [{'name': block.name, 'id8': block.block_sha256[:8],
+             'block_sha256': block.block_sha256,
+             'file': block.path.name, 'root': block.root, 'path': str(block.path),
              'key8': block.key.key8 if block.key else None,
              'unkeyed': block.unkeyed_reason,
              'box': list(block.box) if block.box else None,
@@ -347,7 +377,131 @@ def block_line(row: Mapping[str, Any]) -> str:
     key = row['key8'] or f"unkeyed ({row['unkeyed']})"
     conditions = ', '.join(f"{name}={row[name]}" for name in CONDITION_FIELDS
                            if row[name] is not None)
-    return f"{row['file']}  {row['root']}  {key}  {box}  natoms={row['natoms']}  {conditions}"
+    label = f"{row['name']}  " if row.get('name') else ''
+    return (f"{label}{row['file']}  {row['root']}  {key}  {box}  natoms={row['natoms']}  "
+            f"{conditions}")
+
+
+# ---------------------------------------------------------------- names
+
+class BlockChoiceError(ValueError):
+    """A block named in a config cannot be used: not found, ambiguous, the
+    wrong potential, or too small."""
+
+
+def _names_ident(block: Block, ident: str) -> bool:
+    """Whether ``ident`` names ``block``: its name, its file name, its
+    conditions key (``key8``) or a prefix (8+ characters) of its content hash."""
+    if block.name is not None and block.name == ident:
+        return True
+    if block.path.name in (ident, f'{ident}.lmp'):
+        return True
+    low = ident.lower()
+    if re.fullmatch(r'[0-9a-f]{8,64}', low):
+        if block.key is not None and block.key.key8 == low:
+            return True
+        return block.block_sha256.startswith(low)
+    return False
+
+
+def distinct_blocks(blocks: Iterable[Block]) -> List[Block]:
+    """One block per content hash, the first root (packaged, pack, user) winning."""
+    seen: Dict[str, Block] = {}
+    for block in sorted(blocks, key=lambda b: (b.root_index, b.path.name)):
+        seen.setdefault(block.block_sha256, block)
+    return list(seen.values())
+
+
+def named_block(material: str, ident: str) -> Block:
+    """The one ``material`` block ``ident`` names (see :func:`_names_ident`).
+
+    Raises:
+        BlockChoiceError: no block, or several different blocks, answer to it.
+    """
+    ident = str(ident).strip()
+    blocks = scan_blocks(material)
+    hits = distinct_blocks(b for b in blocks if _names_ident(b, ident))
+    if len(hits) == 1:
+        return hits[0]
+    if not hits:
+        have = ', '.join(b.describe() for b in distinct_blocks(blocks)) or 'none'
+        raise BlockChoiceError(
+            f"No amorphous {material} block is called {ident!r}. "
+            f"The library has: {have}. See `FrictionSim2D quench list {material}`.")
+    raise BlockChoiceError(
+        f"{ident!r} fits {len(hits)} different {material} blocks: "
+        + ', '.join(b.describe() for b in hits)
+        + ". Give one of their names instead.")
+
+
+def next_block_name(material: str) -> str:
+    """``<material>-<n>``, one past the highest number in use for it."""
+    pattern = re.compile(rf'^{re.escape(material)}-(\d+)$')
+    numbers = [int(m.group(1)) for b in scan_blocks(material)
+               if b.name and (m := pattern.match(b.name))]
+    return f'{material}-{max(numbers, default=0) + 1}'
+
+
+def _check_name_free(material: str, name: str, block_sha: str) -> None:
+    for other in scan_blocks(material):
+        if other.name == name and other.block_sha256 != block_sha:
+            raise BlockChoiceError(
+                f"The name {name!r} is taken by {other.describe()}; choose another.")
+
+
+def name_block(ident: str, name: str, material: Optional[str] = None) -> Path:
+    """Give the user-library block ``ident`` names the short name ``name``.
+
+    Packaged and pack blocks are read-only and keep their names.
+
+    Raises:
+        BlockChoiceError: ``ident`` names no block or several, the block is not
+            in the user library, or ``name`` is taken by another block.
+    """
+    materials = [material] if material else sorted({b.material for b in scan_blocks()})
+    hits: List[Block] = []
+    for mat in materials:
+        hits += [b for b in scan_blocks(mat) if _names_ident(b, ident)]
+    hits = distinct_blocks(hits)
+    if len(hits) != 1:
+        raise BlockChoiceError(
+            f"{ident!r} names {len(hits)} blocks"
+            + (': ' + ', '.join(b.describe() for b in hits) if hits else '')
+            + '; give a file name or a longer content hash.')
+    block = hits[0]
+    if block.root != 'user':
+        raise BlockChoiceError(f"{block.describe()} is in the read-only {block.root} "
+                               "library; only user-library blocks can be renamed.")
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._+-]*', name):
+        raise BlockChoiceError(f"{name!r} is not a block name: use letters, digits, "
+                               "'.', '_', '+' and '-'.")
+    _check_name_free(block.material, name, block.block_sha256)
+    side = _sidecar(block.path)
+    meta = {**block.meta, 'name': name}
+    _atomic_write(json.dumps(meta, indent=2) + '\n', side)
+    return block.path
+
+
+def block_record(path: PathLike) -> Dict[str, str]:
+    """What provenance records of the block a build copied: its file and name,
+    conditions key and content hash."""
+    path = Path(path)
+    block = _load_block(path, 'build', 0)
+    record = {'block': path.name}
+    if block is None:
+        return {**record, 'block_sha256': file_sha256(path)}
+    if block.name:
+        record['name'] = block.name
+    if block.key is not None:
+        record.update(key8=block.key.key8, key_sha256=block.key.sha256)
+    record['block_sha256'] = block.block_sha256
+    return record
+
+
+def matching_blocks(key: QuenchKey, min_dims: Sequence[float]) -> List[Block]:
+    """Every different block keyed ``key`` with a box of at least ``min_dims``."""
+    return distinct_blocks(b for b in scan_blocks(key.material)
+                     if b.key == key and b.fits(min_dims))
 
 
 def find_block(key: QuenchKey, min_dims: Sequence[float]) -> Optional[Path]:
@@ -559,6 +713,14 @@ def _periodic_sheet_span(run_dict: Mapping[str, Any]) -> Tuple[float, float]:
         return requested
 
 
+def _named(section: Mapping[str, Any]) -> Optional[str]:
+    """The block a tip/sub section names (``block = Si-2``), or None."""
+    value = section.get('block')
+    if value is None:
+        return None
+    return str(value).strip() or None
+
+
 def _component_needs(run_dict: Mapping[str, Any]) -> List[Tuple[Mapping[str, Any], Dims]]:
     """``[(section, min_dims)]`` for the amorphous tip/substrate of one run.
 
@@ -597,6 +759,8 @@ def amorphous_needs(run_dicts: Iterable[Mapping[str, Any]], settings: GlobalSett
     quench = settings.quench
     for run_dict in run_dicts:
         for section, dims in _component_needs(run_dict):
+            if _named(section):
+                continue                  # a named block is checked, never quenched
             potential = _resolve(str(section.get('pot_path') or ''), base)
             cif = _resolve(str(section.get('cif_path') or ''), base)
             if (not potential.is_file() or not cif.is_file()
@@ -739,7 +903,8 @@ class AmorphousMissing(RuntimeError):
                 size = _box_text(meta.get('box'))
                 why = (f"unkeyed: {meta['unkeyed_reason']}" if meta.get('unkeyed_reason')
                        else 'differs: ' + (', '.join(meta['differs']) or 'size only'))
-                lines.append(f"  nearest: {path.name}  {size}  {meta['root']}  {why}")
+                label = f"{meta['name']}  " if meta.get('name') else ''
+                lines.append(f"  nearest: {label}{path.name}  {size}  {meta['root']}  {why}")
         lines.append('  create the quench job (runs for hours; nothing starts until you run it):')
         if self.command:
             lines.append(f'    {self.command}            then HPC, or add --local')
@@ -759,21 +924,68 @@ class AmorphousMissing(RuntimeError):
                 'quench_members': [m.as_dict() for m in self.members]}
 
 
+def check_named_block(material: str, ident: str, pot_path: PathLike,
+                      min_dims: Sequence[float]) -> Block:
+    """The block ``ident`` names, checked against what the run needs.
+
+    Raises:
+        BlockChoiceError: not found or ambiguous (:func:`named_block`), quenched
+            with another potential file, or smaller than ``min_dims``.
+    """
+    block = named_block(material, ident)
+    wanted = file_sha256(pot_path)
+    made_with = block.key.potential_sha256 if block.key is not None else None
+    if made_with is None:
+        logger.warning("Amorphous block %s records no potential; cannot check it "
+                       "was quenched with %s.", block.describe(), Path(pot_path).name)
+    elif made_with != wanted:
+        raise BlockChoiceError(
+            f"Amorphous block {block.describe()} was quenched with a different "
+            f"potential file than this run's {Path(pot_path).name}.")
+    if not block.fits(min_dims):
+        x, y, z = (float(v) for v in min_dims)
+        raise BlockChoiceError(
+            f"Amorphous block {block.describe()} is too small: this run needs at "
+            f"least {x:.1f} x {y:.1f} x {z:.1f} A.")
+    return block
+
+
+def _ambiguous(key: QuenchKey, blocks: Sequence[Block]) -> BlockChoiceError:
+    return BlockChoiceError(
+        f"{len(blocks)} different amorphous {key.material} blocks were quenched under "
+        f"these conditions [key {key.key8}]: "
+        + ', '.join(b.describe() for b in blocks)
+        + ". Same conditions do not give the same block, so name the one to use: "
+        "[tip] or [sub] block = <name>.")
+
+
 def make_amorphous(mat_name: str, cif_path: PathLike, target_x: float, target_y: float,
                    target_z: float, pot_path: PathLike, pot_type: str,
-                   settings: GlobalSettings) -> Path:
-    """The library block for a component, by lookup only.
+                   settings: GlobalSettings, block: Optional[str] = None) -> Path:
+    """The library block for a component, by name or by lookup; never quenched.
+
+    ``block`` (``[tip]``/``[sub] block``) picks one block exactly. Without it the
+    block is found by its conditions (``settings.quench``), and more than one
+    different match is refused rather than picked.
 
     Returns:
         The block's path (read-only: the caller copies it before cropping).
 
     Raises:
         AmorphousMissing: no block matches the key and size. Nothing is written.
+        BlockChoiceError: the named block is unusable, or several blocks match.
         ValueError: ``pot_type`` is an MLIP (no block can be quenched with one).
     """
     _refuse_mlip(pot_type)
-    key = QuenchKey.from_settings(mat_name, pot_path, settings.quench)
     min_dims = (float(target_x), float(target_y), float(target_z))
+    if block:
+        chosen = check_named_block(mat_name, block, pot_path, min_dims)
+        logger.info("Using amorphous block %s", chosen.describe())
+        return chosen.path
+    key = QuenchKey.from_settings(mat_name, pot_path, settings.quench)
+    fits = matching_blocks(key, min_dims)
+    if len(fits) > 1 and not _LEGACY_REBUILD.get():
+        raise _ambiguous(key, fits)
     found = resolve_block(key, min_dims)
     if found is not None:
         logger.info("Using amorphous block %s", found)
@@ -790,6 +1002,14 @@ def preflight_amorphous(run_dicts: Iterable[Mapping[str, Any]], settings: Global
 
     Called by ``run_simulations`` before the simulation root is created.
     """
+    run_dicts = list(run_dicts)
+    for run_dict in run_dicts:
+        for section, dims in _component_needs(run_dict):
+            ident = _named(section)
+            if ident:
+                pot = _resolve(str(section.get('pot_path') or ''), None)
+                if pot.is_file():
+                    check_named_block(str(section.get('mat')), ident, pot, dims)
     missing = missing_members(amorphous_needs(run_dicts, settings))
     if missing:
         raise AmorphousMissing(missing, config_file=config_file, settings_file=settings_file)
@@ -1024,12 +1244,17 @@ class QuenchImportReport:
 
     def lines(self) -> List[Tuple[str, bool]]:
         """``(text, to_stderr)`` per line of the CLI report."""
-        return ([(f"✅ imported {path}", False) for path in self.imported]
+        return ([(f"✅ imported {path}{_name_of(path)}", False) for path in self.imported]
                 + [(f"= already in the library: {path}", False) for path in self.unchanged]
                 + [(f"⚠️  {message}", False) for message in self.warnings]
                 + [(f"❌ refused {member}: {reason}", True) for member, reason in self.refused]
                 + [(f"❌ incomplete {member}: {reason}", True)
                    for member, reason in self.incomplete])
+
+
+def _name_of(path: Path) -> str:
+    block = _load_block(path, 'user', 0)
+    return f" as {block.name}" if block is not None and block.name else ''
 
 
 def _log_finished(log: Path) -> Optional[str]:
@@ -1103,17 +1328,23 @@ def _atomic_write(text: str, dest: Path) -> None:
 
 
 def import_block(member_dir: PathLike, *, replace: bool = False, source: str = 'hpc',
-                 report: Optional[QuenchImportReport] = None) -> Path:
+                 report: Optional[QuenchImportReport] = None,
+                 name: Optional[str] = None) -> Path:
     """Copy one complete member's block into the user library; return its path.
 
     The block goes in first (temp file + ``os.replace``), the sidecar last, so
-    a half-written block is invisible to :func:`find_block`. An existing block
-    with the same key is replaced only if the new one is larger in every axis,
-    or with ``replace``; an identical block is left as is.
+    a half-written block is invisible to :func:`find_block`. An identical
+    block is left as is. A different block with the same conditions is kept
+    alongside, as ``amor_<mat>__<key8>__<id8>.lmp``: quenching again under the
+    same conditions gives another block, and runs may name either. With
+    ``replace`` it overwrites the same-key file instead.
+
+    Every imported block gets a short name: ``name``, else the replaced
+    block's, else the next free ``<material>-<n>``.
 
     Raises:
         ValueError: the member is incomplete (nothing is written).
-        FileExistsError: a same-key block is not smaller and ``replace`` is False.
+        BlockChoiceError: ``name`` belongs to another block.
     """
     record, key, block, box, natoms = check_member(member_dir)
     slab = record.get('slab_requested') or []
@@ -1127,23 +1358,31 @@ def import_block(member_dir: PathLike, *, replace: bool = False, source: str = '
     library = amorphous_library_dir()
     library.mkdir(parents=True, exist_ok=True)
     dest = library / block.name
-    side = _sidecar(dest)
     block_sha = file_sha256(block)
+    kept_name = None
     if dest.is_file():
-        old_box, _ = read_data_header(dest)
+        side = _sidecar(dest)
         if side.is_file() and file_sha256(dest) == block_sha:
             if report is not None:
                 report.unchanged.append(dest)
             return dest
-        larger = old_box is not None and all(n > o for n, o in zip(box, old_box))
-        if not (larger or replace):
-            raise FileExistsError(
-                f"{dest} exists with the same key and is not smaller "
-                f"({_box_text(old_box)}); pass --replace")
-        side.unlink(missing_ok=True)
+        if replace:
+            old = _load_block(dest, 'user', 0)
+            kept_name = old.name if old is not None else None
+            side.unlink(missing_ok=True)
+        else:
+            dest = library / f'amor_{key.material}__{key.key8}__{block_sha[:8]}.lmp'
+            if dest.is_file() and file_sha256(dest) == block_sha:
+                if report is not None:
+                    report.unchanged.append(dest)
+                return dest
+    side = _sidecar(dest)
+    if name:
+        _check_name_free(key.material, name, block_sha)
+    name = name or kept_name or next_block_name(key.material)
 
     sidecar = {
-        **key.as_dict(), 'key8': key.key8, 'key_sha256': key.sha256,
+        'name': name, **key.as_dict(), 'key8': key.key8, 'key_sha256': key.sha256,
         'box': list(box), 'natoms': natoms, 'block_sha256': block_sha,
         'melt_seed': record.get('melt_seed'), 'quench_nsteps': record.get('quench_nsteps'),
         'pot_type': record.get('pot_type'), 'potential_file': record.get('potential_file'),
@@ -1155,24 +1394,31 @@ def import_block(member_dir: PathLike, *, replace: bool = False, source: str = '
     _atomic_write(json.dumps(sidecar, indent=2) + '\n', side)
     if report is not None:
         report.imported.append(dest)
-    logger.info("Imported amorphous block %s", dest)
+    logger.info("Imported amorphous block %s as %s", dest, name)
     return dest
 
 
 def import_quench_root(root: PathLike, *, replace: bool = False,
-                       source: str = 'hpc') -> QuenchImportReport:
+                       source: str = 'hpc', name: Optional[str] = None) -> QuenchImportReport:
     """Import every complete member of a quench root (:func:`import_block`).
 
-    Incomplete members are listed in the report, never half-imported.
+    Incomplete members are listed in the report, never half-imported. ``name``
+    names the block of a one-member root.
+
+    Raises:
+        ValueError: ``name`` with a root of more than one member.
     """
     report = QuenchImportReport()
     members = member_dirs(root)
+    if name and len(members) > 1:
+        raise ValueError(f"--name names one block, but {root} holds {len(members)}; "
+                         "import them, then name each with `FrictionSim2D quench name`.")
     if not members:
         report.incomplete.append((Path(root), 'no quench/<mat>/<key8>/provenance.json found'))
     for mdir in members:
         try:
-            import_block(mdir, replace=replace, source=source, report=report)
-        except FileExistsError as exc:
+            import_block(mdir, replace=replace, source=source, report=report, name=name)
+        except BlockChoiceError as exc:
             report.refused.append((mdir, str(exc)))
         except ValueError as exc:
             report.incomplete.append((mdir, str(exc)))

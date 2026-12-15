@@ -103,13 +103,25 @@ anything and prints the `run quench --for` line to use. See
 ### quench import
 
 ```bash
-FrictionSim2D quench import ROOT [--replace]
+FrictionSim2D quench import ROOT [--replace] [--name NAME]
 ```
 
 Copy every complete member of a quench root into
 `$XDG_DATA_HOME/FrictionSim2D/amorphous`. Incomplete members are listed and the
-command exits 1. A same-key block is replaced only by a larger one, or with
-`--replace`.
+command exits 1. A block quenched under the same conditions as one already in
+the library is kept alongside it, as `amor_<mat>__<key8>__<id8>.lmp`. With
+`--replace` it overwrites the same-key block and keeps that block's name instead.
+Each imported block gets a short name: `--name` (a one-member root only), else
+the next free `<material>-<n>`. A config picks it with `[tip]`/`[sub] block`.
+
+### quench name
+
+```bash
+FrictionSim2D quench name BLOCK NAME [--material MAT]
+```
+
+Rename a user-library block. BLOCK is its current name, its file name, or the
+start of its content hash. Packaged and pack blocks keep their names.
 
 ### quench list
 
@@ -118,7 +130,8 @@ FrictionSim2D quench list [MATERIAL] [--json]
 ```
 
 Every block in the packaged library, the materials pack and the user library, with
-its key, box, atom count and conditions (`unkeyed (…)` when its sidecar cannot key it).
+its name, file, key, box, atom count and conditions (`unkeyed (…)` when its sidecar
+cannot key it). `--json` rows also carry `id8` and `block_sha256`.
 
 ## gui
 

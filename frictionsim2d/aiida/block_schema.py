@@ -310,6 +310,10 @@ EXCLUDED = frozenset(
     # it does not change which atoms interact or how.
     + [f'{s}.allow_unbound' for s in ('sheet', 'sheets', 'flake_sheets')]
     + ['general.outer_loop', 'general.scan_angle_force']
+    # How the amorphous block was chosen (by name, or blank for a lookup): the
+    # block itself, its content hash, is identity through provenance
+    # amorphous_blocks (realization), so naming it or not hashes alike.
+    + ['tip.block', 'sub.block']
 ) | PROVENANCE_EXCLUDED
 
 

@@ -1111,15 +1111,19 @@ class AFMSimulation(SimulationBase):
     def _amorphous_blocks(self) -> Optional[Dict[str, Dict[str, str]]]:
         """The library block each amorphous tip/substrate was cut from, or None.
 
-        The key is rebuilt the way the lookup built it
-        (:func:`~frictionsim2d.builders.construction.amorphous.make_amorphous`),
-        so it names the block the build copied.
+        The block the build actually copied (its file, name, conditions key and
+        content hash), as the slab builder noted it. Before a build has run,
+        the key is rebuilt from the settings the way the lookup builds it.
         """
         # pylint: disable-next=import-outside-toplevel
-        from ..construction.amorphous import QuenchKey, block_name
+        from ..construction.amorphous import QuenchKey, block_name, block_record
         blocks: Dict[str, Dict[str, str]] = {}
         for role, comp in (('tip', self.config.tip), ('substrate', self.config.sub)):
             if comp is None or getattr(comp, 'amorph', None) != 'a':
+                continue
+            used = getattr(comp, 'amorphous_block', None)
+            if used is not None:
+                blocks[role] = block_record(used)
                 continue
             key = QuenchKey.from_settings(comp.mat, comp.pot_path,
                                           self.config.settings.quench)

@@ -109,11 +109,21 @@ conditions match; if none is found the run exits 1 before writing anything and
 prints the `run quench --for` command to make it
 ([tutorial.md](../start/tutorial.md) §11).
 
+`block = Si-2` (on `[tip]` or `[sub]`, only with `amorph = a`) names the block to
+use. Quenching twice under the same conditions gives two different blocks, so
+naming one is the only way to reuse it exactly. `FrictionSim2D quench list`
+shows the names. The name can also be the start of a block's content hash or its
+conditions key. The run checks that the named block has the same material and
+potential file, and that it is large enough. With `block` blank, the block is
+found by its conditions, and if more than one block matches the run stops and
+lists them so you can name one.
+
 ### [sub]
 
 - `mat`
 - `thickness`
 - `amorph` (`c` or `a`, default effectively `c`)
+- `block` (amorphous only: the library block by name; see `[tip]`)
 - `pot_path`
 - `pot_type`
 - `cif_path`

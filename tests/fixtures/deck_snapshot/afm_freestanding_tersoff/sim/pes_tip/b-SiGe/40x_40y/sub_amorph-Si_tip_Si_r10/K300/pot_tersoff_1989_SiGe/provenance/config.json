@@ -25,6 +25,7 @@
     "cif_path": "materials/Si.cif",
     "r": 10.0,
     "amorph": "c",
+    "block": null,
     "dspring": null,
     "damping_ratio": null,
     "tip_x": null,

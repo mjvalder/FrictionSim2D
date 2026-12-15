@@ -355,6 +355,7 @@ class SectionForm(QGroupBox):
         self._apply_dependencies()
         self._apply_settings_fallbacks()
         self._show_inferred_pot_type()
+        self._show_material_blocks()
 
     # ------------------------------------------------------ second material
 
@@ -1766,9 +1767,16 @@ class SectionForm(QGroupBox):
             return
         self._apply_dependencies()
         self._show_inferred_pot_type()
+        self._show_material_blocks()
         if self.is_collapsed():
             self.summary.setText(self.summarise())
         self.changed.emit()
+
+    def _show_material_blocks(self) -> None:
+        """List the amorphous blocks of the section's material."""
+        editor = self.editors.get('block')
+        if hasattr(editor, 'set_material'):
+            editor.set_material(self.document.get(self.section.key, 'mat'))
 
     def _show_inferred_pot_type(self) -> None:
         """Name the potential type the build will infer from the file."""

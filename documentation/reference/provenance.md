@@ -69,9 +69,10 @@ Other fields worth knowing: `twist_angle` (the stacking twist a hetero cell
 was built with — distinct from `scan_angle`, the slide direction), the
 per-source RNG seeds (`seed_thermal_tip`, `seed_thermal_sub`,
 `seed_velocity`, `seed_sheet_center`), `amorphous_blocks` (for each amorphous
-tip or substrate, the library block it was cut from: `key8`, `key_sha256` and
-the block file name, as `quench list` shows them; absent when nothing is
-amorphous), build identity (`git_commit`,
+tip or substrate, the library block it was cut from: the file name (`block`), its
+`name`, its conditions key (`key8`, `key_sha256`) and its content hash
+(`block_sha256`), as `quench list` shows them; absent when nothing is amorphous;
+`block_sha256` is the block's identity and `name` is not, since a block can be renamed), build identity (`git_commit`,
 `git_dirty`, `config_hash`, `lammps_version`), and post-run enrichment fields
 (`ramp_converged`, `ramp_r`, `ramp_iterations`, `unloaded_reference_z`,
 `wall_time_s`, ...) filled in from the LAMMPS log after the run finishes.

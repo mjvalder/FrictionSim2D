@@ -311,13 +311,20 @@ _COMMON: Dict[str, SectionOverride] = {
                 label='Structure', order=11,
                 help="'a' melt-quenched amorphous, 'c' crystalline.",
             ),
+            'block': FieldOverride(
+                label='Amorphous block', order=12, editor='amorphous_block',
+                help='The quenched block to cut it from; blank matches the quench settings.',
+                detail=('Same quench conditions give a different block each time; '
+                        'name one to reuse it exactly. `FrictionSim2D quench list` '
+                        'shows them all.'),
+            ),
             'dspring': FieldOverride(
-                label='Damping coefficient (absolute)', unit='nN·s/m', order=12,
+                label='Damping coefficient (absolute)', unit='nN·s/m', order=13,
                 help='One fixed damping, to rank runs. Or set the ratio, not both.',
                 detail='Both empty: the tip is undamped.',
             ),
             'damping_ratio': FieldOverride(
-                label='Damping ratio ζ (fraction of critical)', order=13,
+                label='Damping ratio ζ (fraction of critical)', order=14,
                 help='Carries across tips and springs. Or the coefficient, not both.',
                 detail='Both empty: the tip is undamped.',
             ),
@@ -355,12 +362,19 @@ _COMMON: Dict[str, SectionOverride] = {
                                help='Only with a finite sheet (see Run parameters).',
                                detail='Read when {ref:general.finite_sheet} is on.'),
             'amorph': FieldOverride(label='Structure', order=13),
+            'block': FieldOverride(
+                label='Amorphous block', order=14, editor='amorphous_block',
+                help='The quenched block to cut it from; blank matches the quench settings.',
+                detail=('Same quench conditions give a different block each time; '
+                        'name one to reuse it exactly. `FrictionSim2D quench list` '
+                        'shows them all.'),
+            ),
             'match': FieldOverride(
-                label='Lattice match', order=14,
+                label='Lattice match', order=15,
                 help='Strain the substrate commensurate with the sheet.',
             ),
             'match_strain_tol': FieldOverride(
-                label='Match strain tolerance', order=15,
+                label='Match strain tolerance', order=16,
                 enable_if=('match', ENABLED),
                 enable_hint='Tick "Lattice match" to set a strain tolerance.',
                 help='Largest strain accepted when matching.',
