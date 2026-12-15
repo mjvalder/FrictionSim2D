@@ -317,6 +317,34 @@ class IntegritySettings(BaseModel):
         default=0.05,
         description="Fail when the interlayer gap rises >= this fraction above "
                     "its own starting value (bilayers)")
+    sheet_hole_bonds: Optional[float] = Field(
+        default=1.2,
+        description="hole_bonds for the sheet-like families (sheet-on-sheet, hetero, "
+                    "flake, PES sheet); calibrated on the 261107 sheet-on-sheet review")
+    sheet_heating_sigma: Optional[float] = Field(
+        default=30.0,
+        description="heating_sigma for the sheet-like families: their centre layers "
+                    "warm by tens of sigma_T at high load without damage")
+    sheet_gap_rise: Optional[float] = Field(
+        default=0.10,
+        description="gap_rise for the sheet-like families: the shear gap of an "
+                    "intact pair can settle 5-10% away from its start")
+    broken_bond_stretch: float = Field(
+        default=1.5,
+        description="A built same-layer bond counts as broken when it ends the slide "
+                    "longer than this many times its built length (sheet-like only)")
+    broken_bonds: Optional[float] = Field(
+        default=0.01,
+        description="Fail when >= this fraction of the built same-layer bonds is "
+                    "broken (scattered swaps, damage; sheet-like only)")
+    broken_bonds_shift: Optional[float] = Field(
+        default=0.02,
+        description="broken_bonds for an ordered shift: most broken bonds moved "
+                    "the same way, a block of a layer slid one site")
+    broken_bonds_slip: Optional[float] = Field(
+        default=0.001,
+        description="broken_bonds for an intralayer slip: the old partners end "
+                    "more than 3 built lengths apart, part of a layer slid away")
     collapse: bool = Field(
         default=True,
         description="Fail a run whose tip has collapsed into the sheet")
@@ -336,7 +364,7 @@ class IntegritySettings(BaseModel):
         description="Rule name -> fraction of its threshold below which a "
                     "non-firing value quarantines the run")
     version: str = Field(
-        default='1.0.0', description="Version of the integrity rule set")
+        default='1.1.0', description="Version of the integrity rule set")
     model_config = {'validate_by_name': True}
 
 
@@ -344,7 +372,7 @@ class IntegritySettings(BaseModel):
 #: (``postprocessing.integrity.MARGIN_KEYS`` is derived from the rules and pinned equal by a test).
 _MARGIN_KEYS = frozenset({
     'non_finite', 'frozen', 'hole', 'isolated_atoms', 'isolated', 'ejected_atoms', 'ejected',
-    'sheet_heating', 'T_sigma', 'gap_rise', 'collapse', 'gap_min_any'})
+    'sheet_heating', 'T_sigma', 'gap_rise', 'collapse', 'gap_min_any', 'broken_bonds'})
 
 
 def _integrity_fields() -> set:

@@ -58,7 +58,13 @@ Box = Dict[str, Tuple[float, float]]
 
 
 def read_snapshot(path: Path) -> Tuple[np.ndarray, np.ndarray, Box]:
-    """Types, positions and box of a LAMMPS data file.
+    """Types, positions and box of a LAMMPS data file (:func:`read_atoms` without ids)."""
+    _ids, types, xyz, box = read_atoms(path)
+    return types, xyz, box
+
+
+def read_atoms(path: Path) -> Tuple[np.ndarray, np.ndarray, np.ndarray, Box]:
+    """Ids, types, positions and box of a LAMMPS data file, in file order.
 
     Port of s48 ``read_data`` (atomic) and s51 ``read_molecular``. The style
     comes from the ``Atoms # <style>`` comment; without one, a 5- or 8-column
@@ -96,13 +102,14 @@ def read_snapshot(path: Path) -> Tuple[np.ndarray, np.ndarray, Box]:
         raise ValueError(f"{path}: unsupported atom style {style!r}")
     it, ix = _STYLE_COLUMNS[style]
     try:
+        ids = np.array([int(s[0]) for s in raw], dtype=int)
         types = np.array([int(s[it]) for s in raw], dtype=int)
         xyz = np.array([[float(v) for v in s[ix:ix + 3]] for s in raw], dtype=float)
     except (IndexError, ValueError) as exc:
         raise ValueError(f"{path}: malformed Atoms row for style {style!r}") from exc
     if xyz.shape != (len(raw), 3):
         raise ValueError(f"{path}: malformed Atoms row for style {style!r}")
-    return types, xyz, box
+    return ids, types, xyz, box
 
 
 def _section(lines: List[str], name: str) -> Optional[List[List[str]]]:
@@ -214,6 +221,162 @@ def snapshot_measures(final_path: Path, ref_path: Path, layers: Dict[str, Set[in
     return {**agg, 'n_by_layer': n_by_layer}
 
 
+#: Kinds of broken-bond pattern (:func:`bond_kind`), and what tells them apart.
+#: An intralayer slip: the median broken bond ends > BOND_SLIP_RATIO times its
+#: built length (part of a layer slid tens of angstrom away). Damage: >=
+#: BOND_DAMAGE_UNDER of the atoms end with fewer same-layer neighbours than
+#: built. An ordered shift: >= BOND_SHIFT_COHERENCE of the broken bonds changed
+#: by the same in-plane vector (within BOND_SHIFT_TOLERANCE angstrom, sign
+#: folded): a block of a layer moved one site. Under BOND_NONE of the bonds
+#: broken is no breakage at all.
+BOND_NONE = 0.001
+BOND_SLIP_RATIO = 3.0
+BOND_DAMAGE_UNDER = 0.0012
+BOND_SHIFT_COHERENCE = 0.7
+BOND_SHIFT_TOLERANCE = 0.5
+BOND_KEYS = ('broken_bonds', 'bond_end_over_built', 'bond_shift_coherence', 'under_bonded')
+
+
+def _sheet_frame(xyz: np.ndarray, lengths: np.ndarray) -> np.ndarray:
+    y = np.array(xyz, dtype=float)
+    y[:, :2] %= lengths[:2]
+    y[:, 2] -= y[:, 2].min()
+    return y
+
+
+def _min_image(dv: np.ndarray, lengths: np.ndarray) -> np.ndarray:
+    dv = dv.copy()
+    dv[:, :2] -= np.round(dv[:, :2] / lengths[:2]) * lengths[:2]
+    return dv
+
+
+def _layer_pairs(y: np.ndarray, layer: np.ndarray, lengths: np.ndarray, cut: float):
+    from scipy.spatial import cKDTree  # pylint: disable=import-outside-toplevel
+    tree = cKDTree(y, boxsize=[lengths[0], lengths[1], 1e9])
+    pairs = tree.query_pairs(cut, output_type='ndarray')
+    return pairs[layer[pairs[:, 0]] == layer[pairs[:, 1]]]
+
+
+def _neighbour_counts(y: np.ndarray, layer: np.ndarray, lengths: np.ndarray,
+                      cut: float) -> np.ndarray:
+    from scipy.spatial import cKDTree  # pylint: disable=import-outside-toplevel
+    counts = np.zeros(len(y), dtype=int)
+    for k in np.unique(layer):
+        m = layer == k
+        tree = cKDTree(y[m], boxsize=[lengths[0], lengths[1], 1e9])
+        counts[m] = [len(n) - 1 for n in tree.query_ball_point(y[m], cut)]
+    return counts
+
+
+def bond_measures(final_path: Path, ref_path: Path, layers: Dict[str, Set[int]],
+                  settings: IntegritySettings) -> Dict[str, float]:
+    """Broken same-layer bonds between the built structure and the end of the slide.
+
+    The sheet atoms (types in ``layers``) of ``ref_path`` define the bonds: every
+    pair in one layer closer than a cutoff halfway between the first and the
+    second neighbour shell (at most 1.35 median nearest-neighbour distances).
+    The same atoms, matched by id, are read from ``final_path`` (atoms the
+    reference lacks, such as a drive anchor, are dropped) and each bond is
+    measured again across the periodic xy box; it is broken when it is longer
+    than ``broken_bond_stretch`` times its built length. Returns
+    ``broken_bonds`` (the broken fraction), and the shape of the breakage:
+    ``bond_end_over_built`` (median end/built length of the broken bonds),
+    ``bond_shift_coherence`` (fraction of broken bonds whose in-plane change
+    matches the median one) and ``under_bonded`` (fraction of atoms with
+    fewer same-layer neighbours within ``broken_bond_stretch`` bond lengths
+    than built). Raises ``ValueError`` when the atoms do not match.
+    """
+    from scipy.spatial import cKDTree  # pylint: disable=import-outside-toplevel
+
+    nan = float('nan')
+    ids0, t0, x0, box0 = read_atoms(ref_path)
+    ids1, _t1, x1, box1 = read_atoms(final_path)
+    layer_of = {int(t): k for k, (_name, types) in enumerate(_ordered(layers).items())
+                for t in types}
+    sheet = np.isin(t0, list(layer_of))
+    ids0, t0, x0 = ids0[sheet], t0[sheet], x0[sheet]
+    if len(ids0) < 2:
+        return {k: nan for k in BOND_KEYS}
+    o = np.argsort(ids0)
+    ids0, x0 = ids0[o], x0[o]
+    layer = np.array([layer_of[int(t)] for t in t0[o]], dtype=int)
+    keep = np.isin(ids1, ids0)
+    ids1, x1 = ids1[keep], x1[keep]
+    o = np.argsort(ids1)
+    ids1, x1 = ids1[o], x1[o]
+    if len(ids1) != len(ids0) or not (ids1 == ids0).all():
+        raise ValueError(f'{final_path}: sheet atom ids differ from the reference '
+                         f'({len(ids1)} of {len(ids0)} found)')
+    span = lambda b: np.array([b['x'][1] - b['x'][0], b['y'][1] - b['y'][0]])  # noqa: E731
+    l0, l1 = span(box0), span(box1)
+    y0, y1 = _sheet_frame(x0, l0), _sheet_frame(x1, l1)
+
+    k = min(13, len(y0))
+    dq, _ = cKDTree(y0, boxsize=[l0[0], l0[1], 1e9]).query(y0, k=k)
+    nn = float(np.median(dq[:, 1]))
+    shells = np.unique(np.round(dq[:, 1:].ravel(), 2))
+    first, rest = shells[shells <= 1.15 * nn].max(), shells[shells > 1.15 * nn]
+    cut = min((first + rest.min()) / 2 if len(rest) else 1.3 * nn, 1.35 * nn)
+
+    pairs = _layer_pairs(y0, layer, l0, cut)
+    if not len(pairs):
+        return {k: nan for k in BOND_KEYS}
+    built = _min_image(y0[pairs[:, 0]] - y0[pairs[:, 1]], l0)
+    end = _min_image(y1[pairs[:, 0]] - y1[pairs[:, 1]], l1)
+    d0, d1 = np.linalg.norm(built, axis=1), np.linalg.norm(end, axis=1)
+    stretch = settings.broken_bond_stretch
+    broken = d1 > stretch * d0
+    out = {'broken_bonds': float(broken.mean()), 'bond_end_over_built': 0.0,
+           'bond_shift_coherence': 0.0}
+    if broken.any():
+        rel = (end[:, :2] - built[:, :2])[broken]
+        ref = rel[np.argmax(np.linalg.norm(rel, axis=1))]
+        fold = np.where((rel @ ref)[:, None] < 0, -rel, rel)
+        fold = np.where((fold @ np.median(fold, 0))[:, None] < 0, -fold, fold)
+        out['bond_shift_coherence'] = float(
+            (np.linalg.norm(fold - np.median(fold, 0), axis=1) < BOND_SHIFT_TOLERANCE).mean())
+        out['bond_end_over_built'] = float(np.median(d1[broken] / d0[broken]))
+    n0 = _neighbour_counts(y0, layer, l0, cut)
+    n1 = _neighbour_counts(y1, layer, l1, max(cut, stretch * nn))
+    out['under_bonded'] = float((n1 < n0).mean())
+    return out
+
+
+def bond_kind(measures: Dict[str, float]) -> str:
+    """``none``, ``intralayer slip``, ``damage``, ``ordered shift`` or
+    ``scattered swaps``: the pattern of a point's broken bonds (:data:`BOND_NONE`)."""
+    if float(measures['broken_bonds']) < BOND_NONE:
+        return 'none'
+    if float(measures.get('bond_end_over_built') or 0) > BOND_SLIP_RATIO:
+        return 'intralayer slip'
+    if float(measures.get('under_bonded') or 0) >= BOND_DAMAGE_UNDER:
+        return 'damage'
+    if float(measures.get('bond_shift_coherence') or 0) >= BOND_SHIFT_COHERENCE:
+        return 'ordered shift'
+    return 'scattered swaps'
+
+
+def _bond_threshold(measures: Dict[str, float], settings: IntegritySettings):
+    """``(threshold, kind)`` of the broken_bonds rule for this breakage pattern."""
+    kind = bond_kind(measures)
+    if kind == 'intralayer slip':
+        return settings.broken_bonds_slip, kind
+    if kind == 'ordered shift':
+        return settings.broken_bonds_shift, kind
+    return settings.broken_bonds, kind
+
+
+def family_settings(settings: IntegritySettings, family: str) -> IntegritySettings:
+    """``settings`` with the ``sheet_*`` thresholds in place of the shared ones for a
+    sheet-like ``family``; the broken-bond rule is off for every other family."""
+    if family in SHEET_LIKE:
+        return settings.model_copy(update={
+            'hole_bonds': settings.sheet_hole_bonds,
+            'heating_sigma': settings.sheet_heating_sigma,
+            'gap_rise': settings.sheet_gap_rise})
+    return settings.model_copy(update={'broken_bonds': None})
+
+
 def _present(window: pd.DataFrame, names: Sequence[str]) -> list:
     return [c for c in names if c in window.columns]
 
@@ -322,6 +485,7 @@ _RULES = (
     ('hole', 'hole', 'hole_bonds', ' bonds'),
     ('isolated_atoms', 'isolated', 'isolated_atoms', ''),
     ('ejected_atoms', 'ejected', 'ejected_atoms', ''),
+    ('broken_bonds', 'broken_bonds', 'broken_bonds', ''),
     ('sheet_heating', 'T_sigma', 'heating_sigma', ' sigma_T'),
     ('gap_rise', 'gap_rise', 'gap_rise', ''),
     ('collapse', 'gap_min_any', 'collapse', ''),
@@ -429,6 +593,11 @@ def verdict(status: str, measures: Dict[str, float], settings: IntegritySettings
         if _missing(value):
             skipped.append(rule)
             continue
+        if rule == 'broken_bonds':
+            threshold, kind = _bond_threshold(measures, settings)
+            if threshold is None:
+                continue
+            unit = f' ({kind})'
         if _fires(rule, value, threshold):
             reasons.append(_reason(rule, value, unit))
             continue
@@ -630,6 +799,7 @@ def check_files(status: str, window: Optional[pd.DataFrame], family: str,  # pyl
     """
     if family not in AFM_LIKE + SHEET_LIKE:
         raise ValueError(f"unknown family {family!r}; known: {AFM_LIKE + SHEET_LIKE}")
+    settings = family_settings(settings, family)
     quarantine: List[str] = []
     skipped: List[str] = []
     measures: Dict[str, float] = {}
@@ -649,6 +819,8 @@ def check_files(status: str, window: Optional[pd.DataFrame], family: str,  # pyl
         else:
             try:
                 snap = snapshot_measures(final_path, ref_path, layers, settings)
+                if settings.broken_bonds is not None:
+                    snap.update(bond_measures(final_path, ref_path, layers, settings))
             except (OSError, ValueError) as exc:
                 quarantine.append(f'unreadable snapshot or reference: {exc}')
             else:

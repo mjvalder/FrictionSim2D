@@ -467,13 +467,20 @@ integrity:
   ejected_bonds: 8.0            # distance that counts as ejected
   heating_sigma: 8.0            # peak sheet temperature, in sigma_T
   gap_rise: 0.05                # interlayer gap change, fraction of its start
+  sheet_hole_bonds: 1.2         # hole_bonds for the sheet-on-sheet family
+  sheet_heating_sigma: 30.0     # heating_sigma for the sheet-on-sheet family
+  sheet_gap_rise: 0.10          # gap_rise for the sheet-on-sheet family
+  broken_bond_stretch: 1.5      # a bond longer than this x its built length is broken
+  broken_bonds: 0.01            # broken fraction that fails (scattered swaps, damage)
+  broken_bonds_shift: 0.02      # ... for an ordered shift
+  broken_bonds_slip: 0.001      # ... for an intralayer slip
   collapse: true                # fail when layers pass through each other
   frozen_std: 1.0e-6            # a channel with a smaller standard deviation is frozen
   gap_start_samples: 25         # samples averaged for the starting gap
   sheet_heating_skip_samples: 5 # leading samples skipped (sheet-on-sheet heating peak)
   sheet_gap_end_samples: 50     # samples averaged for the end-of-slide gap (sheet-on-sheet)
   margins: {}                   # rule name -> fraction of its threshold; empty = none
-  version: "1.0.0"              # version of the rule set, stamped into exports
+  version: "1.1.0"              # version of the rule set, stamped into exports
 ```
 
 `margins` is empty by default. A rule with margin `m` quarantines a passing point whose value

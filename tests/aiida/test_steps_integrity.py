@@ -102,7 +102,7 @@ def test_every_point_gets_exactly_one_verdict(aiida_profile_clean, no_profile_sw
         (verdict,) = _verdicts_of(point)
         assert isinstance(verdict, orm.Dict)
         assert verdict['point_uuid'] == point.base.attributes.get('point_uuid')
-        assert verdict['thresholds_version'] == '1.0.0'
+        assert verdict['thresholds_version'] == '1.1.0'
         assert verdict['code_version']
         statuses[point.base.attributes.get('load')] = verdict['status']
     assert statuses == {10.0: 'complete', 30.0: 'quarantined', 50.0: 'no_output'}
@@ -762,7 +762,7 @@ def test_recheck_follows_a_settings_edit_without_a_version_bump(
     edited = _settings_file(tmp_path / 'settings.yaml', ejected_atoms=3, isolated_atoms=3)
     report = recheck_set('camp', settings_file=edited)
 
-    assert report.version == '1.0.0' and sum(report.verdict_counts.values()) == 3
+    assert report.version == '1.1.0' and sum(report.verdict_counts.values()) == 3
     assert report.rechecked == [(_pid(root, 30.0), 'failed_integrity', 'complete')]
 
 
@@ -780,7 +780,7 @@ def _foreign_setup(tmp_path):
 
 
 def _bump(tmp_path):
-    return _settings_file(tmp_path / 'settings.yaml', version='1.1.0')
+    return _settings_file(tmp_path / 'settings.yaml', version='1.2.0')
 
 
 def _live_foreign():
@@ -795,7 +795,7 @@ def test_recheck_reapplies_a_foreign_ruling_from_its_source(
     report = recheck_set('camp', settings_file=_bump(tmp_path))
 
     assert report.rechecked == [] and sum(report.verdict_counts.values()) == 3
-    assert _live_foreign() == [('complete', str(review.resolve()), '1.1.0')]
+    assert _live_foreign() == [('complete', str(review.resolve()), '1.2.0')]
     assert report.rulings.pending == []
     assert not any('--rulings' in w for w in report.warnings)
     assert recheck_set('camp', settings_file=_bump(tmp_path)).rulings.applied == 0
@@ -826,7 +826,7 @@ def test_a_foreign_ruling_whose_file_is_missing_is_pending_and_still_counts(
     report = recheck_set('camp', settings_file=_bump(tmp_path))
 
     src = str(review.resolve())
-    assert _live_foreign() == [('complete', src, '1.1.0')]       # re-applied from the ledger
+    assert _live_foreign() == [('complete', src, '1.2.0')]       # re-applied from the ledger
     assert report.rulings.pending == [(pid, src, 'missing')]
     assert f'ruling pending: {src} missing: {pid}' in report.render()
     assert f'--rulings {src}' in report.render() and f'--withdraw-pending {src}' in report.render()
@@ -838,7 +838,7 @@ def test_a_foreign_ruling_whose_file_is_missing_is_pending_and_still_counts(
     moved.rename(review)                        # the file is back: present again
     back = import_root(root, label='camp', settings_file=_bump(tmp_path))
     assert back.rulings.pending == [] and back.rulings.applied == 0
-    assert _live_foreign() == [('complete', src, '1.1.0')]
+    assert _live_foreign() == [('complete', src, '1.2.0')]
     assert _ledger()[pid][src]['status'] == 'present'
 
 
@@ -1155,7 +1155,7 @@ def test_a_returning_file_does_not_replace_a_later_ruling(
     assert apply_rulings('camp', one).applied == 1
     moved = one.with_suffix('.bak')
     one.rename(moved)
-    settings = _settings_file(tmp_path / 'settings.yaml', version='1.1.0')
+    settings = _settings_file(tmp_path / 'settings.yaml', version='1.2.0')
     assert recheck_set('camp', settings_file=settings).rulings.pending
     two = tmp_path / 'o2.yaml'
     two.write_text(f'- point: "{pid}"\n  ruling: fail\n  note: nope\n  override: true\n')

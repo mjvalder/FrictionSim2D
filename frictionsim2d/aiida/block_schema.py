@@ -272,7 +272,9 @@ _AIIDA = ('profile', 'computer_label', 'max_stored_file_mb', 'skip_fraction',
 # a new threshold set judges the same run differently, it is not a new run.
 _INTEGRITY = ('hole_bonds', 'isolated_radius_bonds', 'isolated_atoms',
               'ejected_atoms', 'ejected_bonds', 'heating_sigma', 'gap_rise',
-              'collapse', 'frozen_std', 'gap_start_samples',
+              'sheet_hole_bonds', 'sheet_heating_sigma', 'sheet_gap_rise',
+              'broken_bond_stretch', 'broken_bonds', 'broken_bonds_shift',
+              'broken_bonds_slip', 'collapse', 'frozen_std', 'gap_start_samples',
               'sheet_heating_skip_samples', 'sheet_gap_end_samples', 'margins',
               'version')
 

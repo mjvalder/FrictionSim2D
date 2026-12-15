@@ -209,6 +209,30 @@ def test_sheet_run_without_system_deck_reads_build_in_its_slide(computer, tmp_pa
     assert set(_points(slide)) == {'pressure0p5_a0_s2'}
 
 
+def test_sheet_run_layers_come_from_provenance_not_the_path(computer, tmp_path):
+    """A sheet stack's path has no L<n> level: its point, its token extra and a
+    reindexed token extra all carry the count of its provenance layer_type_map."""
+    from frictionsim2d.aiida.store import TOKENS_EXTRA, reindex
+    root = tmp_path / 'sim'
+    run_dir = make_family_run(root, 'sheetonsheet', loads=(0.5,),
+                              config=slide_config('sheetonsheet', loads=(0.5,)))
+    record = json.loads((run_dir / 'provenance.json').read_text(encoding='utf-8'))
+    record['layer_type_map'] = {f'layer_{i}': [i] for i in range(1, 5)}
+    (run_dir / 'provenance.json').write_text(json.dumps(record), encoding='utf-8')
+    (run_dir / 'lammps' / 'system.in').unlink()
+    (run_dir / 'lammps' / 'slide.in').write_text('# slide\n', encoding='utf-8')
+    (loc,) = discover_runs(root)
+    assert loc.tokens.layers is None                 # nothing in the path
+    (slide,) = import_run(loc, computer=computer)
+    assert slide.inputs.parameters['n_layers'] == 4
+    point = _points(slide)['pressure0p5_a0_s2']
+    assert point.base.attributes.get('layers') == 4
+    assert slide.base.extras.get(TOKENS_EXTRA)['layers'] == 4
+    slide.base.extras.delete(TOKENS_EXTRA)
+    reindex()
+    assert slide.base.extras.get(TOKENS_EXTRA)['layers'] == 4
+
+
 def test_pes_refine_deck_holds_the_refine_grid(computer, tmp_path):
     root = tmp_path / 'sim'
     run_dir = make_family_run(root, 'pes_sheet')
