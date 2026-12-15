@@ -37,16 +37,18 @@
   "substrate_realization_id": "3f71f6ce239b6f31c23ef5ed46d0342bebc62e1a9efacb8eba0d054c32786642",
   "amorphous_blocks": {
     "substrate": {
+      "block": "amor_Si__<HEX>.lmp",
+      "name": "Si-1",
       "key8": "021d81ab",
       "key_sha256": "021d81ab34320c6f3b0caef2c81a8d1a4dd288db16d9dbd8a80231853782242e",
-      "block": "amor_Si__<HEX>.lmp"
+      "block_sha256": "6fc2edcad740fc210a27775050c4c33178d67cfe47fdd89bc4ced94c0cdfc3b4"
     }
   },
   "damping_ratio": null,
   "damp_ev": 0.0,
   "git_commit": "<GITHASH>",
   "git_dirty": <GITDIRTY>,
-  "config_hash": "d64fabc3634bf144d70d20ba93b6bcdd0ddf1ef578a4efdba56637c0c1a82be6",
+  "config_hash": "47e525e95f6803c1d1f0db6855a49c0ce57b14d97af0fdf025e637c2a505a273",
   "lammps_version": null,
   "layer_type_map": {},
   "unloaded_reference_z": null,

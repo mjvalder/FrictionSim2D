@@ -807,3 +807,13 @@ def test_module_does_not_import_aiida(module):
     names += [node.module or '' for node in ast.walk(tree)
               if isinstance(node, ast.ImportFrom) and node.level == 0]
     assert not [n for n in names if n.split('.')[0] == 'aiida'], names
+
+
+def test_an_amorphous_block_name_is_not_identity():
+    """A block's name can be changed (`quench name`); its content hash is the block."""
+    from frictionsim2d.aiida.blocks import _identity_only  # pylint: disable=import-outside-toplevel
+    named = {'substrate': {'block': 'amor_Si__021d81ab.lmp', 'name': 'Si-1',
+                           'block_sha256': 'ab' * 32}}
+    renamed = {'substrate': {**named['substrate'], 'name': 'Si-thick'}}
+    assert _identity_only('amorphous_blocks', named) == _identity_only('amorphous_blocks', renamed)
+    assert 'block_sha256' in _identity_only('amorphous_blocks', named)['substrate']

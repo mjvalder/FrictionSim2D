@@ -276,8 +276,18 @@ def _run_fields(config: Mapping[str, Any], settings: Mapping[str, Any],
     for name in REALIZATION_FIELDS:
         value = provenance.get(name)
         if value is not None:
-            out[_REALIZATION][name] = coerce(name, value)
+            out[_REALIZATION][name] = coerce(name, _identity_only(name, value))
     return out
+
+
+def _identity_only(name: str, value: Any) -> Any:
+    """``amorphous_blocks`` without each block's ``name``: a label the user
+    can change (``quench name``); the block is its content hash."""
+    if name != 'amorphous_blocks' or not isinstance(value, Mapping):
+        return value
+    return {role: ({k: v for k, v in entry.items() if k != 'name'}
+                   if isinstance(entry, Mapping) else entry)
+            for role, entry in value.items()}
 
 
 # --- materials ------------------------------------------------------------------

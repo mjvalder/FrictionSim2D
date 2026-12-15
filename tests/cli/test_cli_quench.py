@@ -190,7 +190,7 @@ def test_quench_import_replace_flag_reaches_the_import(tmp_path, monkeypatch, fl
     from types import SimpleNamespace
     seen = {}
 
-    def fake_import(root, replace, source):
+    def fake_import(root, replace, source, name=None):
         seen.update(replace=replace, source=source)
         return SimpleNamespace(ok=True, lines=lambda: [])
 
@@ -238,3 +238,28 @@ def test_local_run_with_a_failed_member_still_imports_the_rest_and_exits_1(tmp_p
     assert len(calls) == 2
     assert 'melt-quench failed' in result.output and 'incomplete' in result.output
     assert len(list(amorphous.amorphous_library_dir().glob('amor_Si__*.lmp'))) == 1
+
+
+def test_quench_list_shows_block_names(tmp_path):
+    result = _invoke('quench', 'list', 'Si')
+    assert result.exit_code == 0, result.output
+    assert result.output.startswith('Si-1  amor_Si__021d81ab.lmp  packaged')
+
+
+def test_quench_name_refuses_a_packaged_block(tmp_path):
+    result = _invoke('quench', 'name', 'Si-1', 'Si-mine')
+    assert result.exit_code != 0
+    assert 'read-only packaged library' in result.output
+
+
+def test_a_run_naming_an_unknown_block_stops_before_writing(tmp_path, no_lammps, monkeypatch):
+    monkeypatch.chdir(REPO)
+    ini = (REPO / 'tests' / 'fixtures' / 'examples' / 'afm_config.ini').read_text(encoding='utf-8')
+    ini = ini.replace('[sub]', '[sub]\nblock = Si-42', 1)
+    config = tmp_path / 'named.ini'
+    config.write_text(ini, encoding='utf-8')
+    result = _invoke('run', 'afm', config, '-o', tmp_path / 'out')
+    assert result.exit_code != 0
+    assert "No amorphous Si block is called 'Si-42'" in result.output
+    assert 'Si-1 (amor_Si__021d81ab.lmp, packaged' in result.output
+    assert no_lammps == []

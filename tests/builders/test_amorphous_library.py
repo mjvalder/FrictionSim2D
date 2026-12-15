@@ -298,18 +298,82 @@ def test_import_rejects_a_log_without_wall_time(tmp_path):
         import_block(mdir)
 
 
-def test_import_of_a_not_larger_block_is_refused_unless_replace(tmp_path):
+def test_a_second_same_key_block_is_kept_alongside_and_named(tmp_path):
+    """Same conditions give a different block: both stay, each with its name."""
+    members, settings = _members(melt_temp=3000)
+    root = write_quench_root(members, tmp_path, settings, root_name='q1')
+    mdir = next((root / 'quench' / 'Si').iterdir())
+    _finish(mdir, box=(12.5, 12.5, 12.5))
+    first = import_block(mdir)
+    _finish(mdir, box=(12.4, 13.0, 13.0))
+    second = import_block(mdir)
+    assert first != second and first.is_file() and second.is_file()
+    names = {json.loads(Path(f'{p}.json').read_text())['name'] for p in (first, second)}
+    assert names == {'Si-2', 'Si-3'}        # Si-1 is the packaged block
+    # Re-importing the same bytes changes nothing.
+    assert import_block(mdir) == second
+
+
+def test_replace_overwrites_the_same_key_block_and_keeps_its_name(tmp_path):
+    members, settings = _members(melt_temp=3000)
+    root = write_quench_root(members, tmp_path, settings, root_name='q1')
+    mdir = next((root / 'quench' / 'Si').iterdir())
+    _finish(mdir, box=(12.5, 12.5, 12.5))
+    first = import_block(mdir, name='Si-mine')
+    _finish(mdir, box=(12.4, 13.0, 13.0))
+    again = import_block(mdir, replace=True)
+    assert again == first
+    meta = json.loads(Path(f'{again}.json').read_text())
+    assert meta['box'] == [12.4, 13.0, 13.0] and meta['name'] == 'Si-mine'
+
+
+def test_a_blank_block_with_two_matches_stops_and_lists_them(tmp_path):
     members, settings = _members(melt_temp=3000)
     root = write_quench_root(members, tmp_path, settings, root_name='q1')
     mdir = next((root / 'quench' / 'Si').iterdir())
     _finish(mdir, box=(12.5, 12.5, 12.5))
     import_block(mdir)
     _finish(mdir, box=(12.4, 13.0, 13.0))
-    with pytest.raises(FileExistsError):
-        import_block(mdir)
-    import_block(mdir, replace=True)
-    meta = json.loads(Path(str(find_block(members[0].key, (1, 1, 1))) + '.json').read_text())
-    assert meta['box'] == [12.4, 13.0, 13.0]
+    import_block(mdir)
+    with pytest.raises(amorphous.BlockChoiceError, match='Si-2.*Si-3'):
+        amorphous.make_amorphous('Si', SI_CIF, 5, 5, 5, SI_POT, 'sw', settings)
+    path = amorphous.make_amorphous('Si', SI_CIF, 5, 5, 5, SI_POT, 'sw', settings,
+                                    block='Si-3')
+    assert json.loads(Path(f'{path}.json').read_text())['name'] == 'Si-3'
+
+
+def test_a_named_block_is_checked_for_potential_and_size(tmp_path):
+    other_pot = tmp_path / 'other.sw'
+    other_pot.write_text('# not Si.sw\n')
+    settings = GlobalSettings()
+    with pytest.raises(amorphous.BlockChoiceError, match='different potential'):
+        amorphous.check_named_block('Si', 'Si-1', other_pot, (1, 1, 1))
+    with pytest.raises(amorphous.BlockChoiceError, match='too small'):
+        amorphous.check_named_block('Si', 'Si-1', SI_POT, (1000, 1, 1))
+    with pytest.raises(amorphous.BlockChoiceError, match='No amorphous Si block'):
+        amorphous.make_amorphous('Si', SI_CIF, 5, 5, 5, SI_POT, 'sw', settings,
+                                 block='Si-99')
+
+
+def test_the_packaged_block_answers_to_its_name_hash_and_key():
+    block = amorphous.named_block('Si', 'Si-1')
+    assert block.root == 'packaged'
+    for ident in ('6fc2edca', '021d81ab', block.path.name):
+        assert amorphous.named_block('Si', ident).path == block.path
+
+
+def test_name_block_renames_user_blocks_only(tmp_path):
+    members, settings = _members(melt_temp=3000)
+    root = write_quench_root(members, tmp_path, settings, root_name='q1')
+    mdir = next((root / 'quench' / 'Si').iterdir())
+    _finish(mdir)
+    path = import_block(mdir)
+    amorphous.name_block('Si-2', 'Si-thick')
+    assert json.loads(Path(f'{path}.json').read_text())['name'] == 'Si-thick'
+    with pytest.raises(amorphous.BlockChoiceError, match='read-only'):
+        amorphous.name_block('Si-1', 'Si-x')
+    with pytest.raises(amorphous.BlockChoiceError, match='taken'):
+        amorphous.name_block('Si-thick', 'Si-1')
 
 
 def test_packaged_dir_never_written(tmp_path):
@@ -459,10 +523,12 @@ def test_block_rows_take_the_conditions_from_the_key_else_the_sidecar(monkeypatc
     from types import SimpleNamespace
     keyed = SimpleNamespace(key8='abcd1234', **{n: 1 for n in amorphous.CONDITION_FIELDS})
     blocks = [SimpleNamespace(path=tmp_path / 'amor_Si.lmp', root='user', key=keyed,
-                              unkeyed_reason=None, box=(1.0, 2.0, 3.0), meta={'natoms': 9}),
+                              unkeyed_reason=None, box=(1.0, 2.0, 3.0), meta={'natoms': 9},
+                              name='Si-7', block_sha256='a' * 64),
               SimpleNamespace(path=tmp_path / 'amor_C.lmp', root='pack', key=None,
                               unkeyed_reason='no sidecar', box=None,
-                              meta={amorphous.CONDITION_FIELDS[0]: 7})]
+                              meta={amorphous.CONDITION_FIELDS[0]: 7},
+                              name=None, block_sha256='b' * 64)]
     seen = []
     monkeypatch.setattr(amorphous, 'scan_blocks', lambda m: seen.append(m) or blocks)
     rows = amorphous.block_rows('Si')

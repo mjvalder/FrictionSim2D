@@ -1301,8 +1301,11 @@ def _create_base_slab(
             config.mat, cif_path,
             target_x=target_x, target_y=target_y, target_z=target_z,
             pot_path=pot_path, pot_type=config.pot_type, settings=settings,
+            block=getattr(config, 'block', None),
         )
         shutil.copy(amor_path, output_path)
+        # Provenance records the block actually copied (afm/base.py).
+        config.amorphous_block = Path(amor_path)
     else:
         create_orthogonal_slab(
             cif_path, output_path,

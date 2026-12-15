@@ -197,6 +197,11 @@ FrictionSim2D quench list Si
 a finished `lammps/run_quench.log`) and exits 1 listing the rest. It never writes into
 the package or the materials pack. `aiida import` refuses a quench root.
 
+Each block gets a short name (`Si-2`, or `--name`). To reuse one block exactly, name
+it in the config with `[sub] block = Si-2`. A second quench under the same
+conditions makes a different block, so once there are two, a config that leaves
+`block` blank stops and asks you to pick one.
+
 ## Related docs
 
 - [commands.md](../reference/commands.md)

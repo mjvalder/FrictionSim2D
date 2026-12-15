@@ -253,10 +253,14 @@ def run_quench(config_file: Optional[str], for_config: Optional[str],  # pylint:
                    f"then FrictionSim2D quench import {root}")
 
 
-def _report_quench_import(root: Path, replace: bool, source: str) -> None:
+def _report_quench_import(root: Path, replace: bool, source: str,
+                          name: Optional[str] = None) -> None:
     """Import a quench root, echo the outcome, exit 1 on anything left out."""
     from .builders.construction.amorphous import import_quench_root
-    report = import_quench_root(root, replace=replace, source=source)
+    try:
+        report = import_quench_root(root, replace=replace, source=source, name=name)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
     _echo_lines(report.lines())
     if not report.ok:
         raise SystemExit(1)
@@ -501,17 +505,45 @@ def quench_group():
 @quench_group.command('import')
 @click.argument('root', type=click.Path(exists=True, file_okay=False, path_type=Path))
 @click.option('--replace', is_flag=True,
-              help='Replace a same-key library block even if the new one is not larger.')
-def quench_import(root: Path, replace: bool):
+              help='Overwrite a library block quenched under the same conditions '
+                   'instead of keeping both.')
+@click.option('--name', default=None,
+              help='Short name for the block (one-member roots only); default: the '
+                   'next free <material>-<n>, e.g. Si-2.')
+def quench_import(root: Path, replace: bool, name: Optional[str]):
     """Copy every finished member of a quench ROOT into the user library.
 
     Incomplete members are listed and the command exits 1; a member is never
     half-imported. Writes only under $XDG_DATA_HOME/FrictionSim2D/amorphous.
+    A block quenched under the same conditions as one already in the library
+    is kept alongside it: same conditions do not give the same block. Each
+    block gets a short name that a config gives as [tip]/[sub] block.
 
     Example:
-        FrictionSim2D quench import ./quench/quench_20261124_101500
+        FrictionSim2D quench import ./quench/quench_20261124_101500 --name Si-thin
     """
-    _report_quench_import(root, replace=replace, source='hpc')
+    _report_quench_import(root, replace=replace, source='hpc', name=name)
+
+
+@quench_group.command('name')
+@click.argument('block')
+@click.argument('name')
+@click.option('--material', default=None, help='Only look among this material\'s blocks.')
+def quench_name(block: str, name: str, material: Optional[str]):
+    """Give the user-library BLOCK the short name NAME.
+
+    BLOCK is its current name, file name, or the start of its content hash
+    (the id `quench list` shows). Packaged blocks keep their names.
+
+    Example:
+        FrictionSim2D quench name 6fc2edca Si-thick
+    """
+    from .builders.construction.amorphous import BlockChoiceError, name_block
+    try:
+        path = name_block(block, name, material=material)
+    except BlockChoiceError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"{path.name} is now {name}")
 
 
 @quench_group.command('list')

@@ -890,7 +890,25 @@ class ComponentConfig(BaseModel):
 
 
 class _EmptyAmorphDefault(BaseModel):
-    """Mixin: an empty ``amorph`` reads as the default ``'c'``."""
+    """Mixin: an empty ``amorph`` reads as the default ``'c'``; and which
+    library block an amorphous component was cut from, once built."""
+
+    _amorphous_block: Optional[Path] = PrivateAttr(default=None)
+
+    @property
+    def amorphous_block(self) -> Optional[Path]:
+        """The library block the build copied (set by the slab builder)."""
+        return self._amorphous_block
+
+    @amorphous_block.setter
+    def amorphous_block(self, path: Optional[Path]) -> None:
+        self._amorphous_block = path
+
+    @field_validator('block', mode='before', check_fields=False)
+    @classmethod
+    def blank_block(cls, v):
+        """An empty ``block`` is no block: look it up by its conditions."""
+        return None if v is None or not str(v).strip() else str(v).strip()
 
     @field_validator('amorph', mode='before', check_fields=False)
     @classmethod
@@ -904,6 +922,16 @@ class TipConfig(_EmptyAmorphDefault, ComponentConfig):
     DEFAULT_SECTION: ClassVar[str] = 'tip'
     r: float = Field(..., description="Tip radius in Angstroms")
     amorph: Literal['c', 'a'] = Field('c', description="'c' for crystalline, 'a' for amorphous")
+    block: Optional[str] = Field(
+        None,
+        description=(
+            "The amorphous library block to cut this from, by name (e.g. Si-2), as "
+            "`FrictionSim2D quench list` shows. Blank: the block quenched under the "
+            "quench conditions of the settings (Settings › Quench), if exactly one "
+            "matches. Same conditions do not give the same block, so name one to "
+            "reuse it exactly."
+        ),
+    )
     dspring: Optional[float] = Field(
         None,
         description=(
@@ -960,6 +988,16 @@ class SubstrateConfig(_EmptyAmorphDefault, ComponentConfig):
         description="Finite-sheet substrate size in y (same units as sheet y).",
     )
     amorph: Literal['c', 'a'] = Field('c', description="'c' for crystalline, 'a' for amorphous")
+    block: Optional[str] = Field(
+        None,
+        description=(
+            "The amorphous library block to cut this from, by name (e.g. Si-2), as "
+            "`FrictionSim2D quench list` shows. Blank: the block quenched under the "
+            "quench conditions of the settings (Settings › Quench), if exactly one "
+            "matches. Same conditions do not give the same block, so name one to "
+            "reuse it exactly."
+        ),
+    )
     match: bool = Field(
         False,
         description=(

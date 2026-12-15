@@ -173,6 +173,9 @@ def _unbound_possible(_view, values):
 
 
 _afm_only = only(_afm, 'AFM only: sheet-on-sheet runs never read it.')
+_amorphous_only = only(lambda _v, values: str(values.get('amorph') or 'c').strip() == 'a',
+                       'only an amorphous (amorph = a) tip or substrate is cut from a '
+                       'library block.')
 _sheet_only = only(_sheet, 'sheet-on-sheet only: AFM runs never read it.')
 _mlip_only = only(_own_mlip, 'MLIP potentials only: this section has none.')
 _twist_only = only(lambda v, _: v.twisted,
@@ -217,11 +220,13 @@ CONFIG_RULES: Dict[str, SectionRules] = {
             'read only for a multilayer sheet, with no dispersion, on an MLIP that '
             'does not bind layers by itself.')),
     }),
-    'tip': SectionRules({k: ALWAYS for k in _names(TipConfig)},
+    'tip': SectionRules({**{k: ALWAYS for k in _names(TipConfig)},
+                         'block': _amorphous_only},
                         section=_afm_only),
     'sub': SectionRules({
         **{k: ALWAYS for k in ('mat', 'pot_type', 'pot_path', 'cif_path', 'thickness',
                                'x', 'y', 'amorph')},
+        'block': _amorphous_only,
         # One material or a hetero stack: the substrate is strained onto the
         # periodic sheet box. A finite single-material sheet sizes its
         # substrate by x/y instead.

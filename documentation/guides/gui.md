@@ -182,6 +182,11 @@ offered either: they judge results, not the quench.
   and imports nothing; closing the window asks first.
 - **File → Import quench results…** is `quench import ROOT`, for a root that
   finished on the HPC.
+- **Amorphous block** on `[tip]`/`[sub]` (shown when Structure is `a`) lists the
+  material's library blocks by name, with size, melt temperature, quench rate,
+  date and library. The first entry, *(by quench conditions)*, leaves `block`
+  blank. A name the library lacks stays selected and is marked *not in the
+  library*.
 - **Open config…** recognises a `[quench]` config and switches family.
 
 ### A missing block
