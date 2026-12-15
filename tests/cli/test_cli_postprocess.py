@@ -281,7 +281,7 @@ def test_read_reports_integrity_and_stubs(runner, tmp_path):
     result = runner.invoke(cli, ['postprocess', 'read', str(tmp_path)])
 
     assert result.exit_code == 0, result.output
-    assert 'Integrity: 1 failed, 1 quarantined (thresholds v1.0.0)' in result.output
+    assert 'Integrity: 1 failed, 1 quarantined (thresholds v1.1.0)' in result.output
     assert 'point: "' in result.output and 'ruling:' in result.output
 
 

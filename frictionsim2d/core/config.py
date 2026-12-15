@@ -319,16 +319,18 @@ class IntegritySettings(BaseModel):
                     "its own starting value (bilayers)")
     sheet_hole_bonds: Optional[float] = Field(
         default=1.2,
-        description="hole_bonds for the sheet-like families (sheet-on-sheet, hetero, "
-                    "flake, PES sheet); calibrated on the 261107 sheet-on-sheet review")
+        description="{ref:integrity.hole_bonds} for the sheet-like families "
+                    "(sheet-on-sheet, hetero, flake, PES sheet); calibrated on the "
+                    "261107 sheet-on-sheet review")
     sheet_heating_sigma: Optional[float] = Field(
         default=30.0,
-        description="heating_sigma for the sheet-like families: their centre layers "
-                    "warm by tens of sigma_T at high load without damage")
+        description="{ref:integrity.heating_sigma} for the sheet-like families: "
+                    "their centre layers warm by tens of sigma_T at high load "
+                    "without damage")
     sheet_gap_rise: Optional[float] = Field(
         default=0.10,
-        description="gap_rise for the sheet-like families: the shear gap of an "
-                    "intact pair can settle 5-10% away from its start")
+        description="{ref:integrity.gap_rise} for the sheet-like families: the "
+                    "shear gap of an intact pair can settle 5-10% away from its start")
     broken_bond_stretch: float = Field(
         default=1.5,
         description="A built same-layer bond counts as broken when it ends the slide "
@@ -339,12 +341,13 @@ class IntegritySettings(BaseModel):
                     "broken (scattered swaps, damage; sheet-like only)")
     broken_bonds_shift: Optional[float] = Field(
         default=0.02,
-        description="broken_bonds for an ordered shift: most broken bonds moved "
-                    "the same way, a block of a layer slid one site")
+        description="{ref:integrity.broken_bonds} for an ordered shift: most "
+                    "broken bonds moved the same way, a block of a layer slid one site")
     broken_bonds_slip: Optional[float] = Field(
         default=0.001,
-        description="broken_bonds for an intralayer slip: the old partners end "
-                    "more than 3 built lengths apart, part of a layer slid away")
+        description="{ref:integrity.broken_bonds} for an intralayer slip: the old "
+                    "partners end more than 3 built lengths apart, part of a layer "
+                    "slid away")
     collapse: bool = Field(
         default=True,
         description="Fail a run whose tip has collapsed into the sheet")
