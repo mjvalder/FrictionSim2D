@@ -21,7 +21,7 @@ A shared overrides ``.txt`` (see ``frictionsim2d.run.expand.resolve_lj_override_
 a whole material sweep from one file -- its keys are element pairs, not
 materials, so pairs whose elements are absent from a given run are simply
 unused. The file path lives in its own row, independent of the table: it is
-resolved at expansion time, not here, but ``Import…`` can still pull its rows
+resolved at expansion time, not here, but "Copy file pairs into table" can still pull its rows
 in as ordinary editable ones for a quick look or a one-off tweak.
 """
 
@@ -118,17 +118,23 @@ class PairOverrideEditor(QWidget):
             'optional .txt of pair overrides, for a whole material sweep')
         self.file_edit.textEdited.connect(self._on_file_edited)
         file_row.addWidget(self.file_edit, 1)
-        browse = QPushButton('…', self)
-        browse.setFixedWidth(30)
-        browse.setToolTip('Browse for a file')
+        browse = QPushButton('File…', self)
+        browse.setToolTip('Choose the overrides file; it is read when the run is generated')
         browse.clicked.connect(self._browse_file)
         file_row.addWidget(browse)
-        import_button = QPushButton('Import…', self)
-        import_button.setToolTip(
-            "Load this file's pairs into the table below as editable rows")
-        import_button.clicked.connect(self._import_file)
-        file_row.addWidget(import_button)
         layout.addLayout(file_row)
+        # Secondary: the file takes effect without this; copying only lets the
+        # pairs be seen and edited here.
+        self.import_button = QPushButton('Copy file pairs into table', self)
+        self.import_button.setToolTip(
+            'Optional. The file is read when the run is generated either way; '
+            'copying lets you see and edit its pairs here. Pairs already in the '
+            'table win.')
+        self.import_button.clicked.connect(self._import_file)
+        self.import_button.setEnabled(False)
+        self.file_edit.textChanged.connect(
+            lambda text: self.import_button.setEnabled(bool(text.strip())))
+        layout.addWidget(self.import_button, 0, Qt.AlignLeft)
 
         self.table = QTableWidget(0, len(_COLUMNS), self)
         self.table.setHorizontalHeaderLabels(_COLUMNS)

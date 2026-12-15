@@ -608,3 +608,38 @@ def test_a_picked_library_file_is_stored_by_its_library_name(qt_app, monkeypatch
     monkeypatch.setattr(fields, 'choose_path', lambda *a, **k: str(picked))
     ed._browse()
     assert ed.edit.text() == 'materials/h-MoS2.cif'
+
+
+def test_a_path_list_round_trips_as_a_list(qt_app):
+    """A pot_path sweep loaded from an .ini is shown comma-separated and read
+    back as a list -- not saved as the text of a Python list."""
+    from frictionsim2d.gui.widgets.fields import build_editor
+    ed = build_editor(FieldSpec(name='pot_path', key='pot_path',
+                                kind=FieldKind.PATH, required=True))
+    files = ['potentials/sw/MoS2_wen.sw', 'potentials/tersoff/C.tersoff']
+    ed.set_value(files)
+    assert ed.edit.text() == 'potentials/sw/MoS2_wen.sw, potentials/tersoff/C.tersoff'
+    assert ed.value() == files
+    ed.set_value('potentials/sw/MoS2_wen.sw')
+    assert ed.value() == 'potentials/sw/MoS2_wen.sw'
+
+
+@pytest.mark.parametrize('ini, section, ok, fragment', [
+    ('examples/sheetonsheet/basic.ini', '2D', True, None),
+    ('examples/sheetonsheet/flake_slide.ini', '2D', False, 'single homogeneous sheet'),
+    ('examples/sheetonsheet/flake_slide.ini', 'Flake', False, 'must name one file'),
+])
+def test_a_potential_list_is_validated_as_the_cli_runs_it(ini, section, ok, fragment):
+    """A pot_path list on a plain sheet is a sweep the GUI accepts; elsewhere
+    the CLI's reason lands on the field, not "Input should be a valid string"."""
+    from pathlib import Path
+    from frictionsim2d.gui.controllers.document import ConfigDocument
+    repo = Path(__file__).resolve().parents[2]
+    doc = ConfigDocument.from_file(repo / ini, 'sheetonsheet')
+    doc.set(section, 'pot_path', ['potentials/sw/MoS2_wen.sw', 'potentials/sw/MoS2_sevik.sw'])
+    result = doc.validate()
+    assert result.ok is ok
+    if fragment:
+        assert any(i.section == section and i.key == 'pot_path' and fragment in i.message
+                   for i in result.issues)
+        assert not any('valid string' in i.message for i in result.issues)

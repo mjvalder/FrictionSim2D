@@ -36,7 +36,8 @@ from ..config_validation import ConfigIssue, ConfigValidation, validate_config
 from ...run.placeholders import has_template_marker, substitute_materials
 from ...run.expand import (
     ExpansionSummary, count_expansion, expand_config_sweeps,
-    missing_pressure, outer_loop_conflict, preflight_material_pairs,
+    missing_pressure, outer_loop_conflict, potential_sweep_conflict,
+    preflight_material_pairs,
     preflight_materials, read_material_entries, read_material_list,
 )
 from ...run.naming import AFM_LIKE_MODELS, loopability, output_dir_for
@@ -575,7 +576,8 @@ class ConfigDocument:
 
         Raises:
             DocumentError: If the target model is unknown, or (see
-                `hetero_support_error`) has no heterostructure build while a second material is present.
+                `hetero_support_error`) has no heterostructure build while a second
+                material is present.
                 Losing a whole material to a dropdown change would be silent
                 and unrecoverable.
         """
@@ -666,7 +668,7 @@ class ConfigDocument:
         payload = self.normalised_values()
         effective = settings or load_settings()
         payload['settings'] = effective.model_dump()
-        result = self._validate_styles(payload)
+        result = self._validate_potentials(payload)
 
         # A field this run would not use and that makes it the wrong run
         # (core.applicability): refused here as `run_simulations` refuses it.
@@ -732,6 +734,42 @@ class ConfigDocument:
             result.issues.append(ConfigIssue(
                 message=text, section='quench', key=key, kind='error'))
         return result
+
+    def _validate_potentials(self, payload: Dict[str, Any]) -> ConfigValidation:
+        """`_validate_styles`, once per file of a ``pot_path`` list.
+
+        A list of potential files is a sweep (one run per file) on a single
+        homogeneous sheet, split before any model sees it, so each file is
+        validated in its place. Where the list cannot be swept the CLI's own
+        reason lands on the field, not the model's "not a string".
+        """
+        listed = {section: values['pot_path'] for section, values in payload.items()
+                  if isinstance(values, dict) and isinstance(values.get('pot_path'), list)}
+        if not listed:
+            return self._validate_styles(payload)
+        conflict = potential_sweep_conflict(payload)
+        members = [dict(payload, **{section: dict(payload[section], pot_path=pot)
+                                    for section, files in listed.items()
+                                    for pot in files[:1]})] if conflict else [
+            dict(payload, **{section: dict(payload[section], pot_path=pot)})
+            for section, files in listed.items() for pot in dict.fromkeys(files)]
+        merged: Optional[ConfigValidation] = None
+        seen = set()
+        for member in members:
+            result = self._validate_styles(member)
+            if merged is None:
+                merged = ConfigValidation(issues=[], config=result.config)
+            for issue in result.issues:
+                marker = (issue.section, issue.key, issue.kind, issue.message)
+                if marker not in seen:
+                    seen.add(marker)
+                    merged.issues.append(issue)
+        if conflict:
+            section = next(s for s in listed if s != '2D') if any(
+                s != '2D' for s in listed) else '2D'
+            merged.issues.append(ConfigIssue(message=conflict, section=section,
+                                             key='pot_path'))
+        return merged
 
     def _validate_styles(self, payload: Dict[str, Any]) -> ConfigValidation:
         """`_validate_payload`, once per style of an `interlayer_style` sweep.

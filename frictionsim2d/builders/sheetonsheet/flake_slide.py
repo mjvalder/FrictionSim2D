@@ -293,7 +293,8 @@ class FlakeSlideSimulation(SimulationBase):
             interlayer_general=self.config.general,
         )
         check_interlayer_box_from_data(self.config.general, sheet_path,
-                                       skin=settings.simulation.neighbor_list)
+                                       skin=settings.simulation.neighbor_list,
+                                       section=sheet_cfg.section)
 
         # 2. Flake (single-material reuses [2D]; hetero flake from [Flake-1/2]).
         hetero_flake = len(self.config.flake_sheets) == 2
@@ -302,6 +303,7 @@ class FlakeSlideSimulation(SimulationBase):
                 self.config.flake_sheets, settings, self.config.flake, build_dir,
                 hetero_stacking=getattr(self.config.general, "hetero_stacking", "grouped"),
                 interlayer_general=self.config.general,
+                lattice_match=self.config.lattice_match,
             )
             flake_names = ["flake_1", "flake_2"]
             flake_components = list(self.config.flake_sheets)

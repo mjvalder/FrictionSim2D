@@ -310,7 +310,7 @@ def test_hexagon_size_is_the_vertex_to_vertex_diameter(real_files):
 # Template wiring (corner restraint present in indentation, absent in slide)
 # ---------------------------------------------------------------------------
 
-def _make_flake_builder(tmp_path: Path) -> AFMSimulation:
+def _make_flake_builder(tmp_path: Path, **flake_extra) -> AFMSimulation:
     pot = tmp_path / "dummy.sw"
     cif = tmp_path / "dummy.cif"
     pot.write_text("# pot\n", encoding="utf-8")
@@ -323,7 +323,7 @@ def _make_flake_builder(tmp_path: Path) -> AFMSimulation:
         '2D': {'mat': 'h-MoS2', 'pot_type': 'sw', 'pot_path': str(pot), 'cif_path': str(cif),
                'x': 50.0, 'y': 50.0, 'layers': [1]},
         'flake': {'mat': 'h-MoS2', 'pot_type': 'sw', 'pot_path': str(pot), 'cif_path': str(cif),
-                  'shape': 'hexagon', 'size': 40.0},
+                  'shape': 'hexagon', 'size': 40.0, **flake_extra},
         'settings': load_settings().model_dump(),
     }
     data['settings']['geometry']['flake_corner_spring_k'] = 9.0
@@ -374,6 +374,22 @@ def test_system_init_has_corner_restraint(tmp_path: Path):
     # Corner atoms tethered in xy (free in z) with the configured stiffness.
     assert "group           flake_corner type 7 9" in system_in
     assert "fix             corner_hold flake_corner spring/self 9.0 xy" in system_in
+
+
+def test_an_afm_flake_can_be_indented_free(tmp_path: Path):
+    """corner_hold defaults on for an AFM flake, but is not forced."""
+    builder = _make_flake_builder(tmp_path, corner_hold=False)
+    assert builder.config.flake.corner_hold is False
+    builder.write_inputs(1)
+    system_in = (builder.output_dir_layer[1] / "lammps" / "system.in").read_text()
+    assert "group flake offset" in system_in
+    assert "corner_hold" not in system_in
+
+
+def test_the_flake_slide_does_not_hold_corners_by_default(real_files):
+    from frictionsim2d.core.config import AFMFlakeConfig, FlakeConfig
+    assert AFMFlakeConfig(shape='square', size=20.0).corner_hold is True
+    assert FlakeConfig(shape='square', size=20.0).corner_hold is False
 
 
 def test_slide_has_no_corner_restraint(tmp_path: Path):

@@ -96,7 +96,7 @@
     "rotation_deg": 0.0,
     "x": 70.0,
     "y": 70.0,
-    "corner_hold": false,
+    "corner_hold": true,
     "center_x": null,
     "center_y": null
   },

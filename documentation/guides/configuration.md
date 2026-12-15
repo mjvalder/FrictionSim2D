@@ -489,9 +489,9 @@ does **not** keep the flake "rigid while sliding": it stops the flake
 translating at all, since the tether typically outweighs the COM drive
 spring. Leave it off for a normal slide (the flake is deformable and moves
 under the drive); turn it on only for static/indent-like studies where the
-flake must stay pinned in place. This is a sheet-on-sheet flake-slide setting
-only -- AFM indentation always tethers its flake's corners unconditionally,
-via a separate mechanism, and does not read this field.
+flake must stay pinned in place. An AFM `[flake]` reads the same key with the
+opposite default: `corner_hold = true` holds the corners while the tip indents
+the flake (released before sliding); set it `false` to indent a free flake.
 
 **Normal load.** `[general] pressure` (GPa) is applied to the flake over its
 projected in-plane area, not the substrate box area. The area is that of the
@@ -594,7 +594,8 @@ Common failures:
 - A `run sheetonsheet` slide (plain, hetero or `[Flake]`) with no `[general] pressure`
 - Incompatible `constraint_mode` with potentials that already include internal interlayer interactions
 - `[lattice_match]` on a run that is never matched: one material, a twisted stack
-  (`twist_angle`), or the flake slide. Only an aligned `[2D-1]`/`[2D-2]` pair is matched.
+  (`twist_angle`), or a one-material flake. Only an aligned `[2D-1]`/`[2D-2]` pair and a
+  two-material `[Flake-1]`/`[Flake-2]` flake are matched.
 
 ### Settings this run does not use
 

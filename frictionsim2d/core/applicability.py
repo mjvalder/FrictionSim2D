@@ -36,7 +36,7 @@ from pydantic_core import PydanticUndefined
 from .config import (FlakeConfig, GeneralConfig, GlobalSettings, IndentConfig,
                      LatticeMatchConfig, PESConfig, SheetConfig, SubstrateConfig,
                      TipConfig)
-from .mlip import is_mlip
+from .mlip import get_mlip, is_mlip
 
 __all__ = ['Notice', 'NoticeKind', 'RunView', 'run_view', 'ignored_settings',
            'field_objection', 'field_is_restricted', 'section_objection', 'rule_section',
@@ -161,6 +161,17 @@ def _own_mlip(_view, values):
     return is_mlip(str(values.get('pot_type') or ''))
 
 
+def _unbound_possible(_view, values):
+    """``allow_unbound`` only matters where :func:`core.mlip.check_bound_stack`
+    would refuse: an MLIP that does not bind layers, no D3, more than one layer."""
+    pot_type = str(values.get('pot_type') or '')
+    if not is_mlip(pot_type) or get_mlip(pot_type).binds_interlayer:
+        return False
+    if str(values.get('dispersion') or 'none').strip().lower() != 'none':
+        return False
+    return any(int(n) > 1 for n in re.findall(r'\d+', str(values.get('layers', ''))))
+
+
 _afm_only = only(_afm, 'AFM only: sheet-on-sheet runs never read it.')
 _sheet_only = only(_sheet, 'sheet-on-sheet only: AFM runs never read it.')
 _mlip_only = only(_own_mlip, 'MLIP potentials only: this section has none.')
@@ -201,7 +212,10 @@ CONFIG_RULES: Dict[str, SectionRules] = {
                                'materials_list')},
         'dispersion': _mlip_only,
         'precision': _mlip_only,
-        'allow_unbound': _mlip_only,
+        'allow_unbound': first(_mlip_only, only(
+            _unbound_possible,
+            'read only for a multilayer sheet, with no dispersion, on an MLIP that '
+            'does not bind layers by itself.')),
     }),
     'tip': SectionRules({k: ALWAYS for k in _names(TipConfig)},
                         section=_afm_only),
@@ -218,8 +232,8 @@ CONFIG_RULES: Dict[str, SectionRules] = {
            for k in ('match', 'match_strain_tol')},
     }, section=_afm_only),
     'flake': SectionRules(
-        # corner_hold: the flake slide reads it; AFM always holds the corners
-        # during indentation, so a non-default (True) there changes nothing.
+        # corner_hold: both read it (AFM during indentation, default on; the
+        # flake slide while driven, default off).
         {k: ALWAYS for k in _names(FlakeConfig)},
         section=only(lambda v, _: v.model in ('afm', 'indent', 'pes_tip', 'sheetonsheet'),
                      'the sheet PES scan has no flake.'),
@@ -240,9 +254,11 @@ CONFIG_RULES: Dict[str, SectionRules] = {
     ),
     'lattice_match': SectionRules(
         {k: ALWAYS for k in _names(LatticeMatchConfig)},
-        section=only(lambda v, _: v.hetero and not v.twisted and not v.flake_slide,
+        section=only(lambda v, _: ((v.hetero and not v.twisted and not v.flake_slide)
+                                   or (v.flake_slide and v.hetero_flake)),
                      'no lattice matching happens in this run: only an aligned '
-                     'two-material stack ([2D-1] and [2D-2], no twist_angle) is matched. '
+                     'two-material stack ([2D-1] and [2D-2], no twist_angle) or a '
+                     'two-material flake ([Flake-1] and [Flake-2]) is matched. '
                      'Remove the section, or add the second material.',
                      kind='wrong_run'),
     ),

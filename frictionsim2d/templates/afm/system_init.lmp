@@ -107,8 +107,11 @@ velocity        sub_fix set 0.0 0.0 0.0
 # presses the flake down). This restraint exists only in the indentation
 # script; the sliding script reads the load state without it, so the flake is
 # free during friction measurement.
+{# [flake] corner_hold = false skips the hold (default on). -#}
+{% if flake_corner_hold %}
 group           flake_corner type {{ flake_corner_types }}
 fix             corner_hold flake_corner spring/self {{ flake_corner_k }} xy
+{% endif %}
 {% endif %}
 
 fix             tip_f {{ tip_fix_group }} rigid/nve single force * off off off torque * off off off

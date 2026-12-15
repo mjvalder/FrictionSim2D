@@ -146,7 +146,8 @@ class AFMSimulation(SimulationBase):
         self.sheet_paths[n_layers] = sheet_path
         check_interlayer_box_from_data(
             self._sheet_interlayer_general(n_layers), sheet_path,
-            skin=self.config.settings.simulation.neighbor_list)
+            skin=self.config.settings.simulation.neighbor_list,
+            section=self.config.sheet.section)
         self._check_d3_fits(sheet_dims)
         if self.lat_c is None:
             self.lat_c = lat_c
@@ -732,6 +733,7 @@ class AFMSimulation(SimulationBase):
                 'flake_types': groups['flake_types'],
                 'flake_corner_types': groups['flake_corner_types'],
                 'flake_corner_k': self.config.settings.geometry.flake_corner_spring_k,
+                'flake_corner_hold': flake_cfg.corner_hold,
             })
 
         # Periodic-z box from the atoms system_init reads, at their shifts.

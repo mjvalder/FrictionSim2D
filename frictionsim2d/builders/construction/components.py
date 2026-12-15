@@ -945,7 +945,7 @@ _RI_TILES, _RI_GRID = 3, 36
 
 
 def registry_stacking_shift(base_layer_path: Path, unit_dims: Mapping[str, float],
-                            stacking_type: str) -> Tuple[float, float]:
+                            stacking_type: str, section: str = '2D') -> Tuple[float, float]:
     """The interlayer shift of a homostack at its minimum or maximum registry index.
 
     Scans Hod's registry index of the layer against a copy of itself over a
@@ -966,9 +966,9 @@ def registry_stacking_shift(base_layer_path: Path, unit_dims: Mapping[str, float
     inside = (xy[:, 0] < patch[0] - 1e-6) & (xy[:, 1] < patch[1] - 1e-6)
     if (xy.max(axis=0) < patch - 1e-6).any() or not inside.any():
         raise ValueError(render_refs(
-            f"{{ref:2D.stack_type={stacking_type}}} needs a sheet of at least "
+            f"{{ref:{section}.stack_type={stacking_type}}} needs a sheet of at least "
             f"{_RI_TILES} unit cells per axis ({patch[0]:.1f} x {patch[1]:.1f} A); "
-            "enlarge {ref:2D.x} and {ref:2D.y}."))
+            f"enlarge {{ref:{section}.x}} and {{ref:{section}.y}}."))
     result = scan_registry_index(xy[inside], xy[inside], np.diag(patch), n_grid=_RI_GRID)
     shift = result.ab_shift if stacking_type == 'ri_min' else result.aa_shift
     # The scan grid covers the whole patch; the same registry repeats every
@@ -983,6 +983,7 @@ def calculate_layer_shifts(
     use_pair_bonding: bool = False,
     stacking_type: str = 'AB',
     base_shift: Optional[Tuple[float, float]] = None,
+    section: str = '2D',
 ) -> List[Tuple[float, float]]:
     """Calculate in-plane stacking shifts for each layer.
 
@@ -1004,7 +1005,7 @@ def calculate_layer_shifts(
         return [(0.0, 0.0) for _ in range(n_layers)]
     if stacking_type in REGISTRY_STACKINGS and base_shift is None:
         raise ValueError(render_refs(
-            f"{{ref:2D.stack_type={stacking_type}}} needs the registry-index "
+            f"{{ref:{section}.stack_type={stacking_type}}} needs the registry-index "
             "shift, which was not computed for this sheet."))
 
     if base_shift is not None:
@@ -1436,10 +1437,10 @@ def stack_multilayer_sheet(
             # mean minimizing under the pair_style zero surrogate (which exerts
             # no force) and returning a meaningless interlayer distance.
             raise ValueError(render_refs(
-                f"An MLIP sheet ({{ref:2D.pot_type={config.pot_type}}}) cannot "
-                "have its interlayer spacing found by minimization: the build "
-                "does not assume an MLIP-enabled LAMMPS. Set an explicit "
-                "{ref:2D.lat_c}."
+                f"An MLIP sheet ({{ref:{config.section}.pot_type={config.pot_type}}}) "
+                "cannot have its interlayer spacing found by minimization: the "
+                "build does not assume an MLIP-enabled LAMMPS. Set an explicit "
+                f"{{ref:{config.section}.lat_c}}."
             ))
         logger.info("Running minimization to find optimal interlayer distance")
         initial_guess = settings.geometry.lat_c_default
@@ -1468,12 +1469,13 @@ def stack_multilayer_sheet(
 
     layer_shifts = [initial_guess * l for l in range(layers_for_setup)]
 
-    base_shift = (registry_stacking_shift(base_layer_path, supercell_dims, stacking_type)
+    base_shift = (registry_stacking_shift(base_layer_path, supercell_dims, stacking_type,
+                                          section=config.section)
                   if stacking_type in REGISTRY_STACKINGS else None)
     per_layer_shifts = calculate_layer_shifts(
         config.mat, supercell_dims, n_layers=layers_for_setup,
         use_pair_bonding=use_pair_bonding, stacking_type=stacking_type,
-        base_shift=base_shift,
+        base_shift=base_shift, section=config.section,
     )
     layer_shifts_x = [shift[0] for shift in per_layer_shifts]
     layer_shifts_y = [shift[1] for shift in per_layer_shifts]

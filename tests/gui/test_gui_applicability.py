@@ -69,6 +69,24 @@ def test_mlip_options_show_only_for_an_mlip_sheet(make_form):
     document.set('2D', 'pot_type', 'mace')
     form.refresh_visibility()
     assert sheet.is_row_visible('dispersion')
+    assert not sheet.is_row_visible('allow_unbound')   # MACE binds layers itself
+
+
+@pytest.mark.parametrize('pot_type, dispersion, layers, shown', [
+    ('deepmd', 'none', [2], True),
+    ('deepmd', 'none', [1], False),     # one layer: nothing to bind
+    ('deepmd', 'd3', [2], False),       # D3 binds the layers
+    ('mace', 'none', [2], False),       # MACE binds a bare bilayer
+])
+def test_allow_unbound_shows_only_where_the_stack_could_be_unbound(
+        make_form, pot_type, dispersion, layers, shown):
+    document = ConfigDocument.from_file(EXAMPLES / 'sheetonsheet' / 'basic.ini',
+                                        'sheetonsheet')
+    form = make_form(document)
+    for key, value in (('pot_type', pot_type), ('dispersion', dispersion), ('layers', layers)):
+        document.set('2D', key, value)
+    form.refresh_visibility()
+    assert form.sections['2D'].is_row_visible('allow_unbound') is shown
 
 
 def test_a_hidden_value_leaves_the_config_but_a_default_stays(make_form):

@@ -64,6 +64,7 @@ def test_hetero_afm_checks_the_replicated_box(tmp_path, monkeypatch):
     sim.config = SimpleNamespace(
         general=SimpleNamespace(interlayer_style='lj'),
         sheets=[SimpleNamespace(dispersion='d3')],
+        sheet=SimpleNamespace(section='2D-1'),
         settings=SimpleNamespace(potential=SimpleNamespace(d3_cutoff=16.0),
                                  simulation=SimpleNamespace(neighbor_list=2.0)))
     sim.sheet_paths = {}

@@ -98,8 +98,9 @@ def _stack_inputs(tmp_path, *, cell_b=None, style_b="atomic", layers=(1, 1), n_s
         atoms_b.set_cell([cell_b[0], cell_b[1], 10.0], scale_atoms=True)
     b = _write_data(tmp_path / "b.lmp", atoms_b, style=style_b)
     sheets = [
-        SimpleNamespace(mat="m", layers=[n], stack_type="AA", pot_type="sw", lat_c=None)
-        for n in layers[:n_sheets]
+        SimpleNamespace(mat="m", layers=[n], stack_type="AA", pot_type="sw", lat_c=None,
+                        section=f"2D-{i + 1}")
+        for i, n in enumerate(layers[:n_sheets])
     ]
     matched = SimpleNamespace(supercell_a=a, supercell_b=b)
     spine = SimpleNamespace(type_offsets=[0, 2], settings_path=tmp_path / "s.in",
@@ -139,7 +140,7 @@ def test_assemble_hetero_stack_mlip_interface_needs_a_lat_c(tmp_path):
     for sheet in sheets:
         sheet.pot_type = "deepmd"
     settings = SimpleNamespace(geometry=SimpleNamespace(lat_c_default=6.0))
-    with pytest.raises(ValueError, match=re.escape("needs an explicit [2D] lat_c")):
+    with pytest.raises(ValueError, match=re.escape("needs an explicit [2D-1] lat_c or [2D-2] lat_c")):
         assemble_hetero_stack(matched, sheets, spine, "grouped", settings, tmp_path / "work")
 
 

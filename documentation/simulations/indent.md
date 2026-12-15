@@ -76,7 +76,7 @@ scan_angle = 0
 outer_loop = force            # one HPC job per load; all share the system.in ramp
 
 [tip]
-dspring =                     # blank -> auto viscous damping, so the tip settles in the hold
+dspring =                     # blank, with damping_ratio blank too: no damping
 
 [indent]
 hold_steps = 10000            # 10 ps damped hold at the target load
@@ -85,8 +85,10 @@ n_steps = 100                 # retract steps; n_steps x z_step = 20 Å total
 seed = 20260710               # campaign base seed; per-run seeds are derived from it
 ```
 
-- Leave `[tip] dspring` blank so the tip's viscous damping is auto-set to a fraction of
-  critical and it settles quasi-statically within the hold.
+- The examples leave the tip undamped (`[tip] dspring` and `damping_ratio` both blank).
+  To have it settle quasi-statically within the hold, set `damping_ratio` (a fraction of
+  critical, e.g. `0.1`; LAMMPS derives the coefficient from the driving spring and the
+  tip mass) or a fixed `dspring` to rank runs against each other, not both.
 - `n_steps × z_step`, 20 Å by default, is the total retract distance. It must
   comfortably exceed the adhesive tail so the curve reaches full detachment. The
   postprocessor warns if a curve's `fz_tip` minimum sits at the last steps.

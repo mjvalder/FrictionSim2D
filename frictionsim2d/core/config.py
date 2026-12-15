@@ -12,8 +12,8 @@ from pathlib import Path
 from typing import (List, Optional, Union, Dict, Any, ClassVar, Literal, Tuple, Mapping,
                     Sequence, cast)
 import yaml
-from pydantic import (BaseModel, Field, ValidationInfo, field_serializer, field_validator,
-                      model_validator)
+from pydantic import (BaseModel, Field, PrivateAttr, ValidationInfo, field_serializer,
+                      field_validator, model_validator)
 
 from .mlip import check_bound_stack, get_mlip, is_mlip
 from .utils.paths import get_material_path, get_potential_path, library_name
@@ -102,9 +102,9 @@ class SimulationSettings(BaseModel):
     sheet_hold_steps: int = Field(
         default=20000,
         description=(
-            "Constant-pressure compression hold before sheet sliding, the sheet's "
-            "analogue of tip penetration. Logs interlayer separation at the "
-            "shearing interface (layer_{n//2+1}/layer_{n//2})."
+            "Steps held at constant pressure before the sheet slides, the sheet "
+            "counterpart of tip indentation. The interlayer separation at the "
+            "sliding interface is logged during the hold."
         ),
     )
     halt_temperature_factor: float = Field(
@@ -177,8 +177,8 @@ class QuenchRunConfig(BaseModel):
     pot_type: str = Field(..., description="Pair style of the potential, e.g. 'sw'")
     cif: Optional[str] = Field(None, description="CIF file; default '<mat>.cif'")
     slab: Optional[List[float]] = Field(
-        None, description=("Crystal slab to melt (x, y, z) A; "
-                           "default settings.quench.quench_slab_dims"))
+        None, description=("Crystal slab to melt (x, y, z) A; blank: "
+                           "{ref:quench.quench_slab_dims}"))
     melt_temp: Optional[Union[float, List[float]]] = None
     quench_temp: Optional[Union[float, List[float]]] = None
     quench_rate: Optional[Union[float, List[float]]] = None
@@ -721,6 +721,11 @@ def fill_material_names(config: Mapping[str, Any]) -> Dict[str, Any]:
     return filled
 
 
+#: Key :func:`_fold_sheet_sections` adds to a sheet's raw values to say which
+#: section it was written in; :class:`ComponentConfig` takes it off again.
+SECTION_KEY = '__section__'
+
+
 class ComponentConfig(BaseModel):
     """Base configuration for any material component.
 
@@ -733,6 +738,30 @@ class ComponentConfig(BaseModel):
     pot_type: str
     pot_path: str
     cif_path: str
+
+    #: The ``.ini`` section this component was read from (``2D-2``, ``Flake-1``),
+    #: so a message can name the section the user wrote. Set by
+    #: :func:`_fold_sheet_sections` through ``SECTION_KEY``; None: the class's
+    #: own section (:attr:`DEFAULT_SECTION`).
+    _section: Optional[str] = PrivateAttr(default=None)
+    DEFAULT_SECTION: ClassVar[str] = '2D'
+
+    @property
+    def section(self) -> str:
+        """The ``.ini`` section this component came from."""
+        return self._section or self.DEFAULT_SECTION
+
+    @model_validator(mode='wrap')
+    @classmethod
+    def _remember_section(cls, data: Any, handler: Any) -> Any:
+        section = None
+        if isinstance(data, Mapping) and SECTION_KEY in data:
+            data = dict(data)
+            section = data.pop(SECTION_KEY)
+        instance = handler(data)
+        if section:
+            instance._section = section  # pylint: disable=protected-access
+        return instance
 
     @model_validator(mode='before')
     @classmethod
@@ -841,6 +870,7 @@ class _EmptyAmorphDefault(BaseModel):
 
 class TipConfig(_EmptyAmorphDefault, ComponentConfig):
     """Tip configuration parameters."""
+    DEFAULT_SECTION: ClassVar[str] = 'tip'
     r: float = Field(..., description="Tip radius in Angstroms")
     amorph: Literal['c', 'a'] = Field('c', description="'c' for crystalline, 'a' for amorphous")
     dspring: Optional[float] = Field(
@@ -888,6 +918,7 @@ class TipConfig(_EmptyAmorphDefault, ComponentConfig):
 
 class SubstrateConfig(_EmptyAmorphDefault, ComponentConfig):
     """Substrate configuration parameters."""
+    DEFAULT_SECTION: ClassVar[str] = 'sub'
     thickness: float
     x: Optional[float] = Field(
         default=None,
@@ -909,8 +940,9 @@ class SubstrateConfig(_EmptyAmorphDefault, ComponentConfig):
     match_strain_tol: float = Field(
         default=0.02, ge=0.0, le=1.0,
         description=(
-            "Base strain tolerance for the fixed-reference substrate match; the accept "
-            "bound is 2× this, and residual strain beyond it fails loud."
+            "Strain tolerance for matching the substrate to the sheet box. A match "
+            "with up to twice this strain is accepted; beyond that the build stops "
+            "and says so."
         ),
     )
 #: Config keys struck by the MLIP redesign. Pydantic *ignores* unknown keys
@@ -1065,9 +1097,9 @@ class FlakeConfig(ComponentConfig):
     """A finite patch of 2D material placed between tip and sheet.
 
     The flake is cut from a supercell of its own material into a triangle, square
-    or hexagon. AFM indentation always tethers its corner atoms in xy (free in
-    z) to hold that shape, and releases them before sliding -- that path does
-    not read ``corner_hold`` and is unaffected by it. Which atoms are corner
+    or hexagon. AFM indentation tethers its corner atoms in xy (free in z) to
+    hold that shape, and releases them before sliding; ``corner_hold``
+    defaults to on there (:class:`AFMFlakeConfig`). Which atoms are corner
     atoms, and the tether's stiffness, are settings
     (``geometry.flake_corner_radius``, ``geometry.flake_corner_spring_k``).
     A sheet-on-sheet flake slide (``FlakeSlideSimulation``) reads
@@ -1084,13 +1116,15 @@ class FlakeConfig(ComponentConfig):
         rotation_deg: In-plane rotation of the shape (degrees, CCW).
         x, y: Supercell footprint (Å) to carve the flake from. Defaults to
             the shape's span plus a 10 Å margin, so the shape always fits.
-        center_x, center_y: Optional flake center override (box coords). When
-            omitted the flake is centered under the tip.
-        corner_hold: Sheet-on-sheet flake slide only. Tether the flake's
-            corner atoms in xy while it is driven, pinning the flake in place.
-            Default off. Not read by AFM, which always applies its own
-            corner-hold during indentation.
+        center_x, center_y: Where in the source patch the flake is cut (patch
+            coords); it changes which atoms form the edge. Blank: the patch
+            centre. The carved flake is always re-centred afterwards.
+        corner_hold: Tether the flake's corner atoms in xy. In the flake
+            slide (this model) it pins the flake while driven: default off.
+            AFM uses :class:`AFMFlakeConfig`, where it holds the corners during
+            indentation only: default on.
     """
+    DEFAULT_SECTION: ClassVar[str] = 'Flake'
     # Optional because a hetero flake takes its two materials from
     # [Flake-1]/[Flake-2] (``flake_sheets``), leaving [Flake] a pure shape spec.
     mat: Optional[str] = None
@@ -1108,10 +1142,9 @@ class FlakeConfig(ComponentConfig):
     corner_hold: bool = Field(
         default=False,
         description=(
-            "Sheet-on-sheet flake slide only: tether the flake's corner atoms "
-            "in xy while it is driven, pinning it in place. Default off. AFM "
-            "indentation does not read this field and always holds its "
-            "corners."
+            "Tether the flake's corner atoms in xy while it is driven, pinning "
+            "it in place. Off by default here, in the flake slide; an AFM "
+            "[flake] holds them by default during indentation."
         ),
     )
     center_x: Optional[float] = None
@@ -1155,6 +1188,21 @@ class FlakeConfig(ComponentConfig):
 def _means_all_loads(value: Any) -> bool:
     """Whether a ``scan_angle_force`` value is the explicit ``'all'``."""
     return isinstance(value, str) and value.strip().lower() == 'all'
+
+
+class AFMFlakeConfig(FlakeConfig):
+    """An AFM ``[flake]``: as :class:`FlakeConfig`, but the corners are held by
+    default. The hold lasts for the indentation only (``system.in``); the
+    slide runs without it. Set ``corner_hold = false`` to indent a free flake."""
+
+    DEFAULT_SECTION: ClassVar[str] = 'flake'
+    corner_hold: bool = Field(
+        default=True,
+        description=(
+            "Tether the flake's corner atoms in xy while the tip indents it, so "
+            "it keeps its shape; released before sliding. On by default."
+        ),
+    )
 
 
 class GeneralConfig(BaseModel):
@@ -1212,37 +1260,37 @@ class GeneralConfig(BaseModel):
     )
     interlayer_file: Optional[str] = Field(
         default=None,
-        description="ILP/KC parameter file; None picks a bundled default by element.",
+        description="ILP/KC parameter file; blank picks the bundled one for these elements.",
     )
     twist_angle: Optional[float] = Field(
         default=None,
         description=(
-            "Relative twist (deg) between the two stacked layers for a D3 "
-            "commensurate-moiré build; None leaves every twist path inert. Range "
-            "[0, 60), the hexagonal irreducible wedge. One [2D] material gives a "
-            "same-material moiré, two a twisted heterostructure. Commensurate angles "
-            "are discrete, so the ACHIEVED angle is usually the nearest one."
+            "Twist (deg) between the two stacked materials, building a commensurate "
+            "moiré cell; blank: no twist. Range [0, 60). One material gives a "
+            "same-material moiré, two a twisted heterostructure. Only some angles "
+            "are commensurate, so the angle built is usually the nearest one."
         ),
     )
     twist_angle_tol: float = Field(
         default=2.0,
         description=(
-            "Max |achieved - target| twist (deg) before the moiré search fails loud."
+            "Largest gap (deg) between the requested and the built twist; beyond it "
+            "the build stops."
         ),
     )
     twist_strain_tol: float = Field(
         default=0.02,
         description=(
-            "Max residual per-material strain when closing the twisted moiré "
-            "approximant onto its shared box."
+            "Largest strain each material may take to fit the shared twisted "
+            "(moiré) cell."
         ),
     )
     twist_max_supercell: int = Field(
         default=12,
         description=(
-            "Cap on the moiré supercell repeat per axis, bounding cell explosion. "
-            "Exceeded, the search fails loud with the nearest achievable angle and "
-            "its atom-count cost."
+            "Largest moiré supercell repeat per axis, which bounds the atom count. "
+            "If the angle needs more, the build stops and names the nearest angle "
+            "that fits and its atom count."
         ),
     )
 
@@ -1295,9 +1343,8 @@ class PESConfig(BaseModel):
             "Tip scan only — target grid-mean normal load (nN). The scan itself is "
             "constant-height, so the campaign runner calibrates each material's "
             "fz(gap) curve and scans at the gap whose grid-mean load hits this target. "
-            "Calibration (scripts/run_pes_tip_bilayer/gap_load_calibration/) put the "
-            "bilayer's stable window at ~2-12 nN, hence the 5 nN default. Null/0 → the "
-            "fixed contact gap, an adhesion descriptor."
+            "Bilayers are stable at about 2-12 nN, hence the 5 nN default. Blank or "
+            "0: scan at the fixed contact gap instead (an adhesion measure)."
         ),
     )
     scan_cells: int = Field(
@@ -1359,8 +1406,8 @@ class IndentConfig(BaseModel):
         default=10000,
         ge=1000,
         description=(
-            "Damped-hold length in steps at the target load; 10 000 = 10 ps, ~10 "
-            "samples at the 1 ps campaign cadence, over which penetration is stable."
+            "Steps of damped hold at the target load; 10 000 steps = 10 ps, long "
+            "enough for the penetration depth to settle."
         ),
     )
     z_step: float = Field(
@@ -1418,16 +1465,28 @@ def _fold_sheet_sections(data: Any) -> Any:
         return data
 
     folded = dict(data)
+
+    def named(key: str) -> Any:
+        values = folded[key]
+        return {**values, SECTION_KEY: key} if isinstance(values, Mapping) else values
+
     two_d_keys = _numbered_keys(folded, '2D-')
     if two_d_keys:
-        folded['sheets'] = [folded[k] for k in two_d_keys]
-        folded.setdefault('2D', folded[two_d_keys[0]])
+        folded['sheets'] = [named(k) for k in two_d_keys]
+        if '2D' in folded:
+            folded['2D'] = named('2D')
+        else:
+            folded['2D'] = named(two_d_keys[0])
     elif '2D' in folded:
+        folded['2D'] = named('2D')
         folded['sheets'] = [folded['2D']]
 
     flake_keys = _numbered_keys(folded, 'Flake-')
     if flake_keys:
-        folded['flake_sheets'] = [folded[k] for k in flake_keys]
+        folded['flake_sheets'] = [named(k) for k in flake_keys]
+    for key in ('flake', 'Flake'):
+        if key in folded:
+            folded[key] = named(key)
     return folded
 
 
@@ -1531,18 +1590,16 @@ class AFMSimulationConfig(_InterlayerChecked):
     sheets: List[SheetConfig] = Field(
         default_factory=list,
         description=(
-            "Per-material sheet stack, folded from [2D-1], [2D-2], ... by "
-            "_fold_sheet_sections (or [2D] alone, wrapped). Two or more entries route "
-            "`run afm` to the periodic hetero AFM builder (D2)."
+            "The sheet materials, bottom first: [2D-1], [2D-2], ... (or [2D] "
+            "alone). Two or more make a heterostructure."
         ),
     )
-    flake: Optional[FlakeConfig] = Field(default=None, alias='flake')
+    flake: Optional[AFMFlakeConfig] = Field(default=None, alias='flake')
     flake_sheets: List[SheetConfig] = Field(
         default_factory=list,
         description=(
-            "Dedicated hetero-flake materials, folded from [Flake-1], [Flake-2]. "
-            "Two entries carve the flake from a matched hetero bilayer (B2); empty "
-            "leaves the single-material path alone. [flake] holds the shape spec."
+            "The two flake materials of a two-material flake, [Flake-1] and "
+            "[Flake-2]; [flake] holds its shape."
         ),
     )
     pes: Optional[PESConfig] = Field(default=None, alias='pes')
@@ -1691,17 +1748,16 @@ class SheetOnSheetSimulationConfig(_InterlayerChecked):
     sheets: List[SheetConfig] = Field(
         default_factory=list,
         description=(
-            "Per-material sheet stack, folded from [2D-1], [2D-2], ... by "
-            "_fold_sheet_sections (or [2D] alone, wrapped)."
+            "The sheet materials, bottom first: [2D-1], [2D-2], ... (or [2D] "
+            "alone)."
         ),
     )
     flake: Optional[FlakeConfig] = Field(default=None, alias='Flake')
     flake_sheets: List[SheetConfig] = Field(
         default_factory=list,
         description=(
-            "Dedicated hetero-flake materials, folded from [Flake-1], [Flake-2]. "
-            "Two entries carve the flake from a matched hetero bilayer (B2); empty "
-            "leaves the single-material path alone. [Flake] holds the shape spec."
+            "The two flake materials of a two-material flake, [Flake-1] and "
+            "[Flake-2]; [Flake] holds its shape."
         ),
     )
     pes: Optional[PESConfig] = Field(default=None, alias='pes')

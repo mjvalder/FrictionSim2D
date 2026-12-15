@@ -236,17 +236,19 @@ def check_interlayer_choice(config: Any, base_dir: Optional[Path] = None) -> Non
         if sheet.pot_type in POTENTIALS_WITH_INTERNAL_LJ:
             raise ValueError(render_refs(
                 f"{{ref:general.interlayer_style={style}}} cannot be combined "
-                f"with {{ref:2D.pot_type={sheet.pot_type}}} ({sheet.mat}): that "
+                f"with {{ref:{sheet.section}.pot_type={sheet.pot_type}}} ({sheet.mat}): that "
                 "potential has its own interlayer term, so the style would have "
                 "no effect. Use {ref:general.interlayer_style=lj}."))
 
     if style == 'lj_g':
-        missing = [s.mat for s in sheets
+        missing = [s for s in sheets
                    if gaussian_g(s.mat, s.interlayer_g) is None]
         if missing:
+            where = ' and '.join(dict.fromkeys(
+                f"{{ref:{s.section}.interlayer_g}}" for s in missing))
             raise ValueError(render_refs(
                 "{ref:general.interlayer_style=lj_g} needs a Gaussian strength g "
-                f"(meV) for {sorted(set(missing))}: set {{ref:2D.interlayer_g}} "
+                f"(meV) for {sorted({s.mat for s in missing})}: set {where} "
                 f"(built in: {sorted(GAUSSIAN_G_MEV)})."))
         return
 

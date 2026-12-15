@@ -70,6 +70,16 @@ with a twist angle; the MLIP fields appear only for an MLIP sheet; the twist
 tolerances appear only with a twist angle; `finite_sheet` is offered for AFM
 only. A hidden field that holds a non-default value is dropped from the config.
 
+**Advanced folds.** Inside a section, settings most runs leave alone sit under a
+closed **Advanced** heading: the flake's cut patch and centre, the twist
+tolerances, the interlayer file and spacing, and in the Settings tab the
+solver, neighbour-list, ReaxFF, D3-cutoff and many HPC details. The heading
+says how many settings it holds and how many differ from the default
+("Advanced (7 settings, 1 changed)"), and its tooltip names the changed ones,
+so a value set there is never out of sight. Folding only hides: a folded value
+is kept and used. An error on a folded field, or an assistant edit to one,
+opens its fold. Open folds stay open when the form is rebuilt.
+
 The mode changes which sections are offered — `[indent]` only for an indent run,
 `[pes]` only for a scan, `[Flake]` only for a sheet-on-sheet slide — and which
 run scripts the build produces. Ticking `[Flake]` turns a sheet-on-sheet slide
@@ -673,7 +683,7 @@ One `El1-El2 epsilon sigma` line per pair (whitespace- or comma-separated),
 `#` starts a comment, blank lines are ignored. Inline rows already in the
 `.ini` win over the file's — a single run can still override one pair
 without touching the shared table. A missing or unreadable file is skipped
-silently, the same as a half-typed `materials_list` path. **Import…** pulls
+silently, the same as a half-typed `materials_list` path. **Copy file pairs into table** pulls
 the file's rows into the table as ordinary editable rows for a quick look
 or a one-off tweak, but does not replace the file reference — it is still
 resolved independently when the config is expanded, and the merged table

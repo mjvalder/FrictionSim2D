@@ -476,6 +476,16 @@ def _strain_onto_and_write(
     )
 
 
+def _match_kwargs(lattice_match: Any) -> Dict[str, Any]:
+    """``build_matched_supercells`` limits from a ``[lattice_match]`` section
+    (``{}``, the matcher's defaults, when there is none)."""
+    if lattice_match is None:
+        return {}
+    return {"strain_tol": lattice_match.strain_tol,
+            "max_supercell": lattice_match.max_supercell,
+            "area_tol": lattice_match.area_tol}
+
+
 def build_matched_supercells(
     mono_a_path: PathLike,
     mono_b_path: PathLike,
@@ -1055,7 +1065,7 @@ def assemble_hetero_stack(
                                else own.aa_shift)
         intra_shifts[m] = calculate_layer_shifts(
             sheets[m].mat, dims, n_layers=n_layers[m], stacking_type=sheets[m].stack_type,
-            base_shift=base_shift,
+            base_shift=base_shift, section=sheets[m].section,
         )
 
     # Layer ordering.
@@ -1094,8 +1104,9 @@ def assemble_hetero_stack(
             if not spacings:
                 raise ValueError(render_refs(
                     f"An MLIP hetero interface between {sheets[bot_m].mat!r} and "
-                    f"{sheets[top_m].mat!r} needs an explicit {{ref:2D.lat_c}} "
-                    "on at least one of the two materials: the interface spacing "
+                    f"{sheets[top_m].mat!r} needs an explicit "
+                    f"{{ref:{sheets[bot_m].section}.lat_c}} or "
+                    f"{{ref:{sheets[top_m].section}.lat_c}}: the interface spacing "
                     "cannot be found by minimization without an MLIP-enabled "
                     "LAMMPS."
                 ))
@@ -1230,8 +1241,13 @@ def build_hetero_flake_component(
     workdir: Path,
     hetero_stacking: str = "grouped",
     interlayer_general: Any = None,
+    lattice_match: Any = None,
 ) -> Tuple[Path, dict]:
     """Build a shaped flake carved from a matched hetero bilayer.
+
+    ``lattice_match`` (the run's ``[lattice_match]`` section, or None for the
+    matcher's defaults) bounds the coincidence search, as in the aligned
+    hetero stack.
 
     The bilayer is assembled as :func:`build_hetero_structure` does, then
     outlined by :func:`carve_flake`. The flake carries both materials' types,
@@ -1260,7 +1276,8 @@ def build_hetero_flake_component(
                   for sheet in flake_sheets]
 
     # 2. Match -> two supercells sharing one in-plane box.
-    matched = build_matched_supercells(mono_paths[0], mono_paths[1], workdir)
+    matched = build_matched_supercells(mono_paths[0], mono_paths[1], workdir,
+                                       **_match_kwargs(lattice_match))
 
     # 3. Register the flake materials' potential/type spine (geometry-independent).
     hetero_potentials = register_hetero_potentials(
@@ -1388,17 +1405,8 @@ def build_hetero_structure(
     else:
         # Plain (aligned) coincidence path. Thread the optional [lattice_match]
         # config through; when unset, build_matched_supercells' defaults apply.
-        lm = config.lattice_match
-        match_kwargs = (
-            {
-                "strain_tol": lm.strain_tol,
-                "max_supercell": lm.max_supercell,
-                "area_tol": lm.area_tol,
-            }
-            if lm is not None
-            else {}
-        )
-        matched = build_matched_supercells(mono_paths[0], mono_paths[1], workdir, **match_kwargs)
+        matched = build_matched_supercells(mono_paths[0], mono_paths[1], workdir,
+                                           **_match_kwargs(config.lattice_match))
 
     # 3. Register the materials' potential/type spine (geometry-independent).
     #    The finite/edge path needs the SINGLE-type spine here (assembly aligns

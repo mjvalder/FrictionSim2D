@@ -1,11 +1,11 @@
 {
- "block_schema": "1.2.0",
+ "block_schema": "1.3.0",
  "families": {
   "afm": {
    "flake.center_x": null,
    "flake.center_y": null,
    "flake.cif_path": null,
-   "flake.corner_hold": false,
+   "flake.corner_hold": true,
    "flake.mat": null,
    "flake.rotation_deg": 0.0,
    "flake.shape": "hexagon",
@@ -405,7 +405,7 @@
    "flake.center_x": null,
    "flake.center_y": null,
    "flake.cif_path": null,
-   "flake.corner_hold": false,
+   "flake.corner_hold": true,
    "flake.mat": null,
    "flake.rotation_deg": 0.0,
    "flake.shape": "hexagon",
@@ -677,7 +677,7 @@
    "flake.center_x": null,
    "flake.center_y": null,
    "flake.cif_path": null,
-   "flake.corner_hold": false,
+   "flake.corner_hold": true,
    "flake.mat": null,
    "flake.rotation_deg": 0.0,
    "flake.shape": "hexagon",

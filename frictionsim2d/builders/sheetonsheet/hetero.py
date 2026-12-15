@@ -211,7 +211,8 @@ class HeteroSheetOnSheetSimulation(SimulationBase):
         settings = self.config.settings
         check_interlayer_box(self.config.general, lx=xhi - xlo, ly=yhi - ylo,
                              xy=float(cell[1, 0]),
-                             skin=settings.simulation.neighbor_list)
+                             skin=settings.simulation.neighbor_list,
+                             section=self.config.sheet.section)
         self._check_d3_fits({'xlo': xlo, 'xhi': xhi, 'ylo': ylo, 'yhi': yhi})
 
         atom_style = detect_atom_style(stack.data_path)  # 'atomic' for sw

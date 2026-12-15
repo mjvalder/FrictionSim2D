@@ -176,9 +176,26 @@ def _ordered_fields(section: SectionSpec,
                     override: Optional[SectionOverride],
                     hidden: Tuple[str, ...] = ()) -> List[FieldSpec]:
     """Fields in display order, minus any this model's templates never read."""
-    def key(spec: FieldSpec):
+    def order(spec: FieldSpec) -> int:
         key_override = override.fields.get(spec.key) if override else None
-        return (key_override.order if key_override else 100, spec.key)
+        return key_override.order if key_override else 100
+
+    def group(spec: FieldSpec) -> Optional[str]:
+        key_override = override.fields.get(spec.key) if override else None
+        return key_override.group if key_override else None
+
+    # A fold's fields sit together after the unfolded ones, so one heading
+    # can hide them all; folds come in the order of their first field.
+    first = {}
+    for spec in sorted(section.fields, key=lambda f: (order(f), f.key)):
+        name = group(spec)
+        if name is not None:
+            first.setdefault(name, order(spec))
+
+    def key(spec: FieldSpec):
+        name = group(spec)
+        fold = (0, 0, '') if name is None else (1, first[name], name)
+        return (*fold, order(spec), spec.key)
 
     visible = [f for f in section.fields if f.key not in hidden]
     return sorted(visible, key=key)
@@ -197,6 +214,8 @@ class SectionForm(QGroupBox):
     changed = Signal()
     section_toggled = Signal(str, bool)
     collapsed_changed = Signal(str, bool)
+    #: (section, fold, closed): a fold inside the section opened or closed.
+    fold_changed = Signal(str, str, bool)
     #: The set of sections changed -- a second material was added or dropped --
     #: so the whole form has to be rebuilt, not merely reloaded. Distinct from
     #: `changed`, which reports a value edit and never moves a section.
@@ -258,6 +277,14 @@ class SectionForm(QGroupBox):
         self._gate_first_row: Dict[str, int] = {}
         self._loading = False
         self._collapsed = False
+        #: Whether each row would be shown were no fold closed (applicability,
+        #: `visible_if`, gates); a row absent here is shown. A fold only ever
+        #: hides on top of this, so a folded field still counts as applying.
+        self._row_shown: Dict[str, bool] = {}
+        #: Fold name -> its header button, and -> whether it is closed.
+        self._fold_buttons: Dict[str, QToolButton] = {}
+        self._folded: Dict[str, bool] = {}
+        self._specs: Dict[str, FieldSpec] = {}
         #: The owning ConfigForm's `run_view`, for what applies to this run
         #: (core.applicability). None for a form with no run to ask about.
         self._run_view = getattr(parent, 'run_view', None)
@@ -321,6 +348,7 @@ class SectionForm(QGroupBox):
         self._build_gates()
         self._wire_material_sweep()
         self._build_stacking_proxy()
+        self._build_folds()
         self._build_material_button(body_layout)
 
         self.load()
@@ -507,6 +535,7 @@ class SectionForm(QGroupBox):
         editor.changed.connect(self._on_field_changed)
         editor.changed.connect(lambda key=spec.key: self._on_editor_edited(key))
         self.editors[spec.key] = editor
+        self._specs[spec.key] = spec
         if key_override is not None and key_override.placeholder:
             for line_edit in editor.findChildren(QLineEdit):
                 line_edit.setPlaceholderText(key_override.placeholder)
@@ -626,6 +655,102 @@ class SectionForm(QGroupBox):
                 lambda _checked=False, g=gate_key: self._on_gate_toggled(g))
             self.form.insertRow(row, checkbox)
             self._gate_boxes[gate_key] = checkbox
+
+    # ---------------------------------------------------------------- folds
+
+    def _group_of(self, key: str) -> Optional[str]:
+        key_override = self.override.fields.get(key) if self.override else None
+        return key_override.group if key_override else None
+
+    def _fold_keys(self, name: str) -> List[str]:
+        return [key for key in self._rows if self._group_of(key) == name]
+
+    def _build_folds(self) -> None:
+        """One header button per fold, just above its first field; closed."""
+        names = []
+        for key in self._rows:
+            name = self._group_of(key)
+            if name is not None and name not in names:
+                names.append(name)
+        for name in names:
+            label, _cell = self._rows[self._fold_keys(name)[0]]
+            row, _role = self.form.getWidgetPosition(label)
+            if row < 0:
+                continue
+            button = QToolButton(self)
+            button.setAutoRaise(True)
+            button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            button.clicked.connect(lambda _checked=False, n=name: self.toggle_fold(n))
+            self.form.insertRow(row, button)
+            self._fold_buttons[name] = button
+            self._folded[name] = True
+        self._refresh_folds()
+
+    def is_folded(self, name: str) -> bool:
+        """Whether the fold ``name`` is closed (False when there is none)."""
+        return self._folded.get(name, False)
+
+    def set_folded(self, name: str, folded: bool) -> None:
+        if name not in self._fold_buttons or self._folded[name] == folded:
+            return
+        self._folded[name] = folded
+        self._refresh_folds()
+        self.fold_changed.emit(self.section.key, name, folded)
+
+    def toggle_fold(self, name: str) -> None:
+        self.set_folded(name, not self.is_folded(name))
+
+    def reveal(self, key: str) -> None:
+        """Open the fold holding ``key``, so a mark on it can be seen."""
+        name = self._group_of(key)
+        if name is not None:
+            self.set_folded(name, False)
+
+    def _show_row(self, key: str, shown: bool) -> None:
+        self._row_shown[key] = shown
+        self._sync_row(key)
+
+    def _sync_row(self, key: str) -> None:
+        label, _cell = self._rows.get(key, (None, None))
+        if label is None:
+            return
+        row, _role = self.form.getWidgetPosition(label)
+        if row >= 0:
+            closed = self._folded.get(self._group_of(key) or '', False)
+            self.form.setRowVisible(row, self._row_shown.get(key, True) and not closed)
+
+    def _changed_keys(self, keys: Iterable[str]) -> List[str]:
+        """The keys whose editor holds a value other than the default."""
+        changed = []
+        for key in keys:
+            editor, spec = self.editors.get(key), self._specs.get(key)
+            if editor is None or spec is None:
+                continue
+            value = editor.value()
+            if value not in (None, '', [], {}) and value != spec.default:
+                changed.append(key)
+        return changed
+
+    def _refresh_folds(self) -> None:
+        """Each fold's rows, and its header: hidden when nothing in it
+        applies, and saying how many of its settings are not the default."""
+        for name, button in self._fold_buttons.items():
+            keys = [k for k in self._fold_keys(name) if self._row_shown.get(k, True)]
+            for key in self._fold_keys(name):
+                self._sync_row(key)
+            row, _role = self.form.getWidgetPosition(button)
+            if row >= 0:
+                self.form.setRowVisible(row, bool(keys))
+            closed = self._folded[name]
+            button.setArrowType(Qt.RightArrow if closed else Qt.DownArrow)
+            changed = self._changed_keys(keys)
+            note = f', {len(changed)} changed' if changed else ''
+            button.setText(f'{name} ({len(keys)} settings{note})')
+            button.setToolTip(
+                ('Show' if closed else 'Hide') + ' settings most runs leave as they are.'
+                + (' Changed: ' + ', '.join(
+                    _label_for(self._specs[k], self.override) for k in changed)
+                   if changed else ''))
 
     def _build_header(self) -> QHBoxLayout:
         """The fold control and the summary shown when folded."""
@@ -929,7 +1054,7 @@ class SectionForm(QGroupBox):
         if label is None:
             return False
         row, _role = self.form.getWidgetPosition(label)
-        return row >= 0 and self.form.isRowVisible(row)
+        return row >= 0 and self._row_shown.get(key, True)
 
     def apply_visibility(self) -> None:
         """Show or hide each `visible_if` row to match the document, and
@@ -949,13 +1074,10 @@ class SectionForm(QGroupBox):
                 continue                       # its gate checkbox shows and hides it
             if not restricted and not (key_override and key_override.visible_if):
                 continue
-            label, _cell = self._rows[key]
-            row, _role = self.form.getWidgetPosition(label)
-            if row >= 0:
-                self.form.setRowVisible(
-                    row, self._predicate_holds(key) and self.applies(key, view))
+            self._show_row(key, self._predicate_holds(key) and self.applies(key, view))
         if self.override:
             self._apply_interlayer_placeholders()
+        self._refresh_folds()
 
     def _apply_interlayer_placeholders(self) -> None:
         """What an empty interlayer file / Gaussian g will run with."""
@@ -1506,6 +1628,7 @@ class SectionForm(QGroupBox):
         for issue in issues:
             if issue.section == self.section.key and issue.key in self.editors:
                 self.editors[issue.key].set_error(issue.message)
+                self.reveal(issue.key)
 
         for editor in self.editors.values():
             if editor.error() is None and editor.warning():
@@ -1608,13 +1731,8 @@ class SectionForm(QGroupBox):
             for key, key_override in self.override.fields.items():
                 if key_override.gate != gate_key:
                     continue
-                label, _cell = self._rows.get(key, (None, None))
-                if label is None:
-                    continue
-                row, _role = self.form.getWidgetPosition(label)
-                if row < 0:
-                    continue
-                self.form.setRowVisible(row, on)
+                self._show_row(key, on)
+        self._refresh_folds()
 
     def _on_gate_toggled(self, _gate_key: str) -> None:
         self._apply_gates()
@@ -1623,6 +1741,7 @@ class SectionForm(QGroupBox):
     def _on_field_changed(self) -> None:
         if self._loading:
             return
+        self._refresh_folds()               # its "n changed" count
         try:
             self.commit()
         except (DocumentError, OSError) as exc:
@@ -1715,6 +1834,8 @@ class ConfigForm(QWidget):
         #: Fold state survives a rebuild -- switching mode should not reopen
         #: everything the user just tidied away.
         self._collapsed: Dict[str, bool] = {}
+        #: Open/closed state of each fold, ``(section, fold)``, across rebuilds.
+        self._folds: Dict[Tuple[str, str], bool] = {}
         #: Refusals since the last `commit()`. The signal alone is not enough:
         #: `_validate` runs a commit and then rewrites the issues panel from
         #: scratch, so a refusal that only ever existed as a signal would be
@@ -1822,6 +1943,8 @@ class ConfigForm(QWidget):
         form.changed.connect(self.refresh_visibility)
         form.changed.connect(self.changed)
         form.collapsed_changed.connect(self._remember_collapsed)
+        form.fold_changed.connect(
+            lambda section, name, closed: self._folds.__setitem__((section, name), closed))
         form.structure_changed.connect(self._on_structure_changed)
         form.refused.connect(self._record_refusal)
         form.field_edited.connect(
@@ -1833,6 +1956,9 @@ class ConfigForm(QWidget):
             section.key,
             self.start_collapsed or _starts_collapsed(section, self.document))
         form.set_collapsed(collapsed)
+        for (owner, name), closed in self._folds.items():
+            if owner == section.key:
+                form.set_folded(name, closed)
 
     def _second_material_section(self) -> Optional[SectionSpec]:
         """The synthetic `[2D-2]` spec, or None when there is no second sheet.
@@ -2025,6 +2151,10 @@ class ConfigForm(QWidget):
             form = self.sections.get(section)
             if form is not None and form.is_collapsed():
                 form.set_collapsed(False)
+        for section, key in fields:
+            form = self.sections.get(section)
+            if form is not None:
+                form.reveal(key)
 
     def clear_highlights(self, keys: Optional[Iterable[Tuple[str, str]]] = None) -> None:
         """Unmark ``keys`` (every highlighted field when None)."""

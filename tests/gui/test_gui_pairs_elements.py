@@ -186,8 +186,10 @@ class TestPairOverrideEditorElements:
         lj_file.write_text('Mo-S  0.4124  3.75114\n')
 
         editor = PairOverrideEditor()
+        assert not editor.import_button.isEnabled()    # nothing to copy yet
         editor.set_file(str(lj_file))
-        editor._import_file()  # pylint: disable=protected-access
+        assert editor.import_button.isEnabled()
+        editor.import_button.click()
 
         assert editor.value()['Mo-S'] == [0.4124, 3.75114]
 

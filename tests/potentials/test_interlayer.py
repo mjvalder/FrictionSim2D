@@ -225,3 +225,21 @@ def test_hetero_component_splits_under_ilp(tmp_path):
 def test_chalcogen_split_elements(style, elements, counts, expected):
     from frictionsim2d.potentials.interlayer import chalcogen_split_elements
     assert chalcogen_split_elements(style, elements, counts) == expected
+
+
+def test_a_hetero_message_names_the_numbered_section(tmp_path, mock_settings):
+    """A sheet written as [2D-2] is named [2D-2] in the message, not [2D]."""
+    raw = _afm_raw(tmp_path, mat='t_CoTe2', cif='t-CoTe2.cif',
+                   general={'interlayer_style': 'lj_g'})
+    sheet = raw.pop('2D')
+    raw['2D-1'] = dict(sheet, interlayer_g=150)
+    raw['2D-2'] = dict(sheet)
+    with pytest.raises(ValidationError, match=r'set \[2D-2\] interlayer_g'):
+        AFMSimulationConfig(**raw, settings=mock_settings)
+
+
+def test_components_remember_their_section(tmp_path, mock_settings):
+    raw = _afm_raw(tmp_path)
+    cfg = AFMSimulationConfig(**raw, settings=mock_settings)
+    assert (cfg.sheet.section, cfg.tip.section) == ('2D', 'tip')
+    assert '__section__' not in cfg.model_dump_json()

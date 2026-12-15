@@ -1030,7 +1030,7 @@ class TestInterlayerControls:
         form = self._sheet_form(monkeypatch)
         box = form.sections['general'].editors['interlayer_style'].box
         labels = {box.itemData(i): box.itemText(i) for i in range(box.count())}
-        assert labels['lj'] == 'LJ (UFF / overrides)'
+        assert labels['lj'] == 'LJ — UFF mixing, or LJ overrides if set (default)'
         assert labels['lj_g'] == 'LJ + Gaussian (Jiang–Park)'
         assert labels['ilp'] == 'ILP'
         assert labels['kc'] == 'Kolmogorov–Crespi'

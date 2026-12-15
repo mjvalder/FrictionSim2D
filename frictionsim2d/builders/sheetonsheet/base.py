@@ -431,7 +431,8 @@ class SheetOnSheetSimulation(SimulationBase):
         self.structure_paths['sheet'] = sheet_path
         check_interlayer_box_from_data(
             self.config.general, sheet_path,
-            skin=self.config.settings.simulation.neighbor_list)
+            skin=self.config.settings.simulation.neighbor_list,
+            section=self.config.sheet.section)
 
         self.pm = self._generate_potentials()
         assert lat_c is not None

@@ -37,7 +37,7 @@ from ..run.naming import AFM_LIKE_MODELS, SHEET_LIKE_MODELS
 
 #: Version of the block layout, the canonical form and the units below.
 #: Stamped into every block's content, so a bump changes every hash.
-BLOCK_SCHEMA_VERSION = '1.2.0'
+BLOCK_SCHEMA_VERSION = '1.3.0'
 
 #: Schema version -> {FIELD_MAP path: its default in that version}, for each
 #: default that changed in the bump *out of* that version. It is a refill
@@ -66,6 +66,9 @@ LEGACY_DEFAULTS: Dict[str, Dict[str, Any]] = {
     # 0.0 and blank both mean undamped.
     '1.1.0': {'settings.output.dump_frequency': {'system_init': 1000, 'slide': 10000},
               'tip.dspring': 0.0},
+    # 1.2.0 -> 1.3.0 (2026-12): an AFM [flake] reads corner_hold, default true.
+    # Deliberately no refill: before, AFM ignored the flag and always held the
+    # corners, so an elided 1.2.0 value means held -- the new default.
 }
 
 

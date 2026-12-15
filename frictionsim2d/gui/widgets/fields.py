@@ -283,14 +283,20 @@ class _BoolEditor(FieldEditor):
     def value(self) -> Any:
         checked = self.box.isChecked()
         # Give back exactly what was loaded when the answer has not changed, so
-        # opening and saving a config does not rewrite 'false' as 'False'.
-        if self._original is not None and parse_bool(self._original) == checked:
+        # opening and saving a config does not rewrite 'false' as 'False' --
+        # nor write out a default that was left blank.
+        if parse_bool(self._shown(self._original)) == checked:
             return self._original
         return checked
 
     def set_value(self, value: Any) -> None:
         self._original = value
-        self.box.setChecked(parse_bool(value))
+        self.box.setChecked(parse_bool(self._shown(value)))
+
+    def _shown(self, value: Any) -> Any:
+        """A blank box shows what the run will use: the model default (an AFM
+        flake holds its corners unless told not to)."""
+        return self.spec.default if value is None else value
 
 
 class _EnumEditor(FieldEditor):
@@ -628,13 +634,24 @@ class _PathEditor(FieldEditor):
 
     def value(self) -> Any:
         text = self.edit.text().strip()
+        if ',' in text:
+            # Several files, comma-separated: a list, as the .ini writes it
+            # (a potential sweep). A section that cannot sweep reports the
+            # list before anything is built.
+            return [part.strip() for part in text.strip('[]').split(',')
+                    if part.strip()]
         if text:
             return text
         return '' if self._was_string else None
 
     def set_value(self, value: Any) -> None:
         self._was_string = isinstance(value, str)
-        self.edit.setText('' if value is None else str(value))
+        if isinstance(value, (list, tuple)):
+            # Shown the way value() reads it back, so a loaded sweep
+            # round-trips instead of becoming the text of a Python list.
+            self.edit.setText(', '.join(str(v) for v in value))
+        else:
+            self.edit.setText('' if value is None else str(value))
 
 
 class _DictEditor(FieldEditor):

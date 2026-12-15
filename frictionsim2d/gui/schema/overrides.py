@@ -44,6 +44,10 @@ SET = object()
 CAPTION_BUDGET = 70
 
 
+#: The one fold name in use: rarely changed settings.
+ADVANCED = 'Advanced'
+
+
 @dataclass(frozen=True)
 class FieldOverride:
     """Display metadata for one field."""
@@ -51,6 +55,9 @@ class FieldOverride:
     label: Optional[str] = None
     unit: Optional[str] = None
     help: Optional[str] = None
+    #: A fold inside the section, collapsed by default: rarely changed fields
+    #: go under one heading (``ADVANCED``) so the section shows what most runs
+    #: set. Display only -- a folded field keeps and commits its value.
     group: Optional[str] = None
     order: int = 100
     #: Disable unless another field in the same section is set. Given as
@@ -126,7 +133,7 @@ class SectionOverride:
 
 #: Display text for `[general] interlayer_style`, keyed by the stored value.
 INTERLAYER_STYLE_LABELS: Dict[str, str] = {
-    'lj': 'LJ (UFF / overrides)',
+    'lj': 'LJ — UFF mixing, or LJ overrides if set (default)',
     'lj_g': 'LJ + Gaussian (Jiang–Park)',
     'ilp': 'ILP',
     'kc': 'Kolmogorov–Crespi',
@@ -220,7 +227,10 @@ _SHEET_FIELDS = {
     # they have no materials_list field to make room for.
     'cif_path': replace(_COMPONENT_FIELDS['cif_path'], order=3),
     'pot_type': replace(_COMPONENT_FIELDS['pot_type'], order=4),
-    'pot_path': replace(_COMPONENT_FIELDS['pot_path'], order=5),
+    'pot_path': replace(_COMPONENT_FIELDS['pot_path'], order=5,
+                        detail=('Several files, comma-separated, give one run per '
+                                'potential: on [2D] alone, with no second material '
+                                'or flake.')),
     'x': FieldOverride(label='Length (x)', unit=A, order=10),
     'y': FieldOverride(label='Width (y)', unit=A, order=11),
     'layers': FieldOverride(label='Layers', order=12),
@@ -238,8 +248,8 @@ _SHEET_FIELDS = {
                 "In a two-material stack the same choice sets the registry "
                 "between the materials."),
     ),
-    'lat_c': FieldOverride(label='Interlayer spacing', unit=A, order=14),
-    'interlayer_g': FieldOverride(
+    'lat_c': FieldOverride(group=ADVANCED, label='Interlayer spacing', unit=A, order=14),
+    'interlayer_g': FieldOverride(group=ADVANCED, 
         label='Gaussian strength g', unit='meV', order=15,
         visible_if='interlayer_is_lj_g',
         help='Empty: the built-in value for this material.',
@@ -277,8 +287,10 @@ _COMMON: Dict[str, SectionOverride] = {
         # Minus `materials_list`: only the first sheet carries the sweep list,
         # and each of its lines names *both* materials, so a second list would
         # be a second, conflicting sweep.
-        fields={key: value for key, value in _SHEET_FIELDS.items()
-                if key != 'materials_list'},
+        # And without the potential-sweep note: a list sweeps [2D] alone.
+        fields={**{key: value for key, value in _SHEET_FIELDS.items()
+                   if key != 'materials_list'},
+                'pot_path': replace(_SHEET_FIELDS['pot_path'], detail=None)},
     ),
     # Ahead of tip/substrate/run parameters: lattice matching is how the sheets
     # are made commensurate with each other, so it is read with them.
@@ -431,18 +443,18 @@ _COMMON: Dict[str, SectionOverride] = {
                         'to the heterostructure builder. The achieved angle is the '
                         'nearest commensurate one, not necessarily this target.'),
             ),
-            'twist_angle_tol': FieldOverride(
+            'twist_angle_tol': FieldOverride(group=ADVANCED, 
                 label='Twist angle tolerance', unit='deg', order=12,
                 enable_if=('twist_angle', ENABLED),
                 enable_hint='Set a twist angle first.',
                 help='How far the achieved angle may fall from the requested one.',
             ),
-            'twist_strain_tol': FieldOverride(
+            'twist_strain_tol': FieldOverride(group=ADVANCED, 
                 label='Twist strain tolerance', order=13,
                 enable_if=('twist_angle', ENABLED),
                 enable_hint='Set a twist angle first.',
             ),
-            'twist_max_supercell': FieldOverride(
+            'twist_max_supercell': FieldOverride(group=ADVANCED, 
                 label='Twist max supercell', order=14,
                 enable_if=('twist_angle', ENABLED),
                 enable_hint='Set a twist angle first.',
@@ -470,7 +482,7 @@ _COMMON: Dict[str, SectionOverride] = {
                         'Kolmogorov–Crespi need '
                         '{ref:simulation.constraint_mode=none}.'),
             ),
-            'interlayer_file': FieldOverride(
+            'interlayer_file': FieldOverride(group=ADVANCED, 
                 label='Interlayer parameter file', order=17,
                 visible_if='interlayer_needs_file', editor='path',
                 help='Empty: the bundled file for these elements.',
@@ -486,31 +498,28 @@ _COMMON: Dict[str, SectionOverride] = {
                 label='Size', unit=A, order=10, required=True,
                 help='Triangle or square: the side. Hexagon: vertex-to-vertex diameter.'),
             'shape': FieldOverride(label='Shape', order=11),
-            'x': FieldOverride(
+            'x': FieldOverride(group=ADVANCED, 
                 label='Supercell x', unit=A, order=12,
                 help='Size of the monolayer patch the flake is cut from.',
                 detail='Empty: twice the side (a hexagon: its diameter) plus 10 Å.'),
-            'y': FieldOverride(
+            'y': FieldOverride(group=ADVANCED, 
                 label='Supercell y', unit=A, order=13,
                 help='Size of the monolayer patch the flake is cut from.',
                 detail='Empty: twice the side (a hexagon: its diameter) plus 10 Å.'),
-            'center_x': FieldOverride(
+            'center_x': FieldOverride(group=ADVANCED, 
                 label='Cut centre x', unit=A, order=14,
                 help="Where in the patch the flake is cut.",
                 detail="Changes which atoms form the edge, not the flake's position."),
-            'center_y': FieldOverride(
+            'center_y': FieldOverride(group=ADVANCED, 
                 label='Cut centre y', unit=A, order=15,
                 help="Where in the patch the flake is cut.",
                 detail="Changes which atoms form the edge, not the flake's position."),
             'corner_hold': FieldOverride(
                 label='Hold corners', order=16,
-                help='Sheet-on-sheet flake slide only: tether the flake corners in place.',
-                detail=("Pins the flake's corner atoms to their starting xy "
-                        "position while it is driven, so the flake cannot "
-                        "translate -- only use it for static/indent-like "
-                        "studies. Default off, so the flake is deformable and "
-                        "moves under its drive spring. AFM indentation does "
-                        "not read this field: it always holds its corners."),
+                help='Tether the flake corners in xy while the tip indents it.',
+                detail=("On by default: the corners keep the flake's shape under "
+                        "the tip during indentation, and are released before "
+                        "sliding. Untick to indent a free flake."),
             ),
         },
     ),
@@ -531,7 +540,11 @@ _COMMON: Dict[str, SectionOverride] = {
     ),
     'lj_override': SectionOverride(
         label='Lennard-Jones overrides', order=9,
-        help='Free-form pair overrides; keys are chosen by you.',
+        help='Your own LJ parameters for chosen element pairs, replacing UFF mixing.',
+        detail=('Reaches every LJ pair: tip and substrate with the sheet, between '
+                'different materials, and between the sheet layers with LJ or '
+                'LJ + Gaussian (it sets the LJ part). With ILP or Kolmogorov–Crespi '
+                'between the layers, the layers ignore it.'),
     ),
 }
 
@@ -745,6 +758,37 @@ _SETTINGS: Dict[str, SectionOverride] = {
 }
 
 
+#: Settings most runs never change, folded under "Advanced" in each group.
+_SETTINGS_FOLDS: Dict[str, Tuple[str, ...]] = {
+    'simulation': ('thermo', 'min_style', 'minimization_command', 'neighbor_list',
+                   'neigh_modify_command', 'halt_temperature_factor',
+                   'ramp_max_iterations'),
+    'geometry': ('tip_reduction_factor', 'tip_start_clearance', 'lat_c_default',
+                 'finite_sheet_edge_width', 'finite_sheet_edge_spring_k',
+                 'flake_corner_radius', 'flake_corner_spring_k', 'z_vacuum_margin'),
+    'thermostat': ('time_integration', 'langevin_boundaries'),
+    'output': ('results_frequency', 'optional_channels'),
+    'potential': ('reaxff_safezone', 'reaxff_mincap', 'd3_cutoff', 'd3_cn_cutoff'),
+    'hpc': ('log_dir', 'rescue_dir', 'copy_back_margin_minutes', 'max_concurrent',
+            'max_array_size', 'extra_directives', 'env_lines', 'mpi_command',
+            'preflight', 'lammps_scripts', 'lmp_binary', 'frameworks'),
+    'aiida': ('max_stored_file_mb', 'skip_fraction', 'machine'),
+}
+
+
+def _fold_settings() -> None:
+    """Put each field of `_SETTINGS_FOLDS` in its group's Advanced fold."""
+    for group, keys in _SETTINGS_FOLDS.items():
+        entry = _SETTINGS.get(group) or SectionOverride()
+        fields = dict(entry.fields)
+        for key in keys:
+            fields[key] = replace(fields.get(key) or FieldOverride(), group=ADVANCED)
+        _SETTINGS[group] = replace(entry, fields=fields)
+
+
+_fold_settings()
+
+
 def ref_labels(section: str, key: str) -> Optional[Tuple[str, str]]:
     """The GUI's (section title, field label) for a ``{ref:...}`` marker
     (:mod:`frictionsim2d.core.references`), or None to fall back to words."""
@@ -884,6 +928,13 @@ def overrides_for(model: str) -> Dict[str, SectionOverride]:
         result['Flake'] = replace(
             flake,
             help='A finite flake slid over the sheet (the flake slide).',
+            fields={**flake.fields, 'corner_hold': replace(
+                flake.fields['corner_hold'],
+                help='Tether the flake corners in place while it is driven.',
+                detail=("Pins the corner atoms to their starting xy position, so "
+                        "the flake cannot translate: only for static studies. Off "
+                        "by default, so the flake deforms and moves under its "
+                        "drive spring."))},
             detail='With [Flake-1] and [Flake-2] the flake is carved from their '
                    'matched bilayer, and only its shape is read here.')
         sheet = _COMMON['2D']

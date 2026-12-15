@@ -605,7 +605,7 @@ class PotentialManager:
                     f"cannot be used with MLIP component '{name}' ({pot_type}): "
                     "an MLIP covers the whole cell. Use "
                     "{ref:general.interlayer_style=lj} and "
-                    "{ref:2D.dispersion=d3}."))
+                    f"{{ref:{config.section}.dispersion=d3}}."))
             # One type per element; never open the (binary) model as text.
             pot_counts = {el: 1 for el in elements}
         else:
@@ -1412,7 +1412,8 @@ class PotentialManager:
             raise ValueError(render_refs(
                 f"{{ref:general.interlayer_style={style}}} cannot be used with "
                 f"MLIP component(s) {mlip}: an MLIP covers the whole cell. Use "
-                "{ref:general.interlayer_style=lj} and {ref:2D.dispersion=d3} "
+                "{ref:general.interlayer_style=lj} and "
+                f"{{ref:{self._component_section(mlip[0])}.dispersion=d3}} "
                 "for the vdW term."))
 
     def _add_lj_interlayer(self, name: str,
@@ -1430,6 +1431,10 @@ class PotentialManager:
         self.add_interlayer_interaction(name, layer_pairs=ghost,
                                         low_interaction=True)
 
+    def _component_section(self, name: str) -> str:
+        """The ``.ini`` section a registered component was read from."""
+        return getattr(self.components[name]['config'], 'section', '2D')
+
     def _component_g(self, name: str) -> float:
         """Gaussian g (meV) of one component: explicit, config override, table."""
         if name in self._g_by_component:
@@ -1440,7 +1445,7 @@ class PotentialManager:
             raise ValueError(render_refs(
                 "{ref:general.interlayer_style=lj_g} needs a Gaussian strength g "
                 f"(meV) for component '{name}' ({config.mat}): set "
-                "{ref:2D.interlayer_g}."))
+                f"{{ref:{config.section}.interlayer_g}}."))
         return g
 
     def _add_gaussian(self, components: List[str]) -> None:

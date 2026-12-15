@@ -103,3 +103,27 @@ def test_hetero_flake_ilp_splits_chalcogens_like_its_components(tmp_path):
         pm.register_component(f"flake_{i + 1}", sheet, regions=[None, "corner"])
     assert len(pm.types) == 12
     assert set(_lammps_atom_types(path)) <= set(range(1, 13))
+
+
+def test_hetero_flake_matching_reads_lattice_match(tmp_path, monkeypatch):
+    """[lattice_match] bounds the flake's coincidence search, as for a stack."""
+    from types import SimpleNamespace
+    from frictionsim2d.builders.construction import hetero_stack
+
+    class Stop(Exception):
+        pass
+
+    seen = {}
+
+    def fake_match(*_args, **kwargs):
+        seen.update(kwargs)
+        raise Stop
+
+    monkeypatch.setattr(hetero_stack, 'build_monolayer', lambda sheet, **_: (tmp_path / sheet.mat,))
+    monkeypatch.setattr(hetero_stack, 'build_matched_supercells', fake_match)
+    settings = SimpleNamespace()
+    limits = SimpleNamespace(strain_tol=0.05, max_supercell=7, area_tol=0.2)
+    with pytest.raises(Stop):
+        hetero_stack.build_hetero_flake_component(
+            _flake_sheets(settings), settings, None, tmp_path, lattice_match=limits)
+    assert seen == {'strain_tol': 0.05, 'max_supercell': 7, 'area_tol': 0.2}

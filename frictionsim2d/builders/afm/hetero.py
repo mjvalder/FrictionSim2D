@@ -471,7 +471,8 @@ class HeteroAFMSimulation(AFMSimulation):
         # the stack's own layers even though it is read as one (n_layers=1).
         check_interlayer_box_from_data(
             self.config.general, self._hetero_rep_path,
-            skin=self.config.settings.simulation.neighbor_list)
+            skin=self.config.settings.simulation.neighbor_list,
+            section=self.config.sheet.section)
         self._check_d3_fits(self.sheet_dims)
 
     def _built_geometry(self, n_layers):

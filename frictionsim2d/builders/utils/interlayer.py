@@ -118,7 +118,7 @@ def periodic_widths(lx: float, ly: float, xy: float = 0.0) -> Tuple[float, float
 
 
 def check_interlayer_box(general: Any, *, lx: float, ly: float, xy: float = 0.0,
-                         skin: float) -> None:
+                         skin: float, section: str = '2D') -> None:
     """Refuse an ``ilp``/``kc`` cell narrower than the cutoff plus the skin.
 
     The run scripts use ``comm_style tiled``, which cannot reach more than one
@@ -151,7 +151,7 @@ def check_interlayer_box(general: Any, *, lx: float, ly: float, xy: float = 0.0,
         f"{lx:.2f} x {ly:.2f} A{tilt} (perpendicular widths {width_x:.2f} and "
         f"{width_y:.2f} A), but every width must exceed the {style} cutoff "
         f"{cutoff:g} A + neighbor skin {skin:g} A = {need:g} A. Use "
-        f"{{ref:2D.x}} > {x_needed:.1f} A and {{ref:2D.y}} > {need:.1f} A; the "
+        f"{{ref:{section}.x}} > {x_needed:.1f} A and {{ref:{section}.y}} > {need:.1f} A; the "
         "built cell rounds down to whole unit cells, so allow one more."))
 
 
@@ -177,9 +177,9 @@ def read_data_cell(path: Union[str, Path]) -> Tuple[float, float, float]:
 
 
 def check_interlayer_box_from_data(general: Any, data_path: Union[str, Path], *,
-                                   skin: float) -> None:
+                                   skin: float, section: str = '2D') -> None:
     """:func:`check_interlayer_box` on the periodic cell of a built data file."""
     if INTERLAYER_CUTOFFS.get(interlayer_style(general)) is None:
         return
     lx, ly, xy = read_data_cell(data_path)
-    check_interlayer_box(general, lx=lx, ly=ly, xy=xy, skin=skin)
+    check_interlayer_box(general, lx=lx, ly=ly, xy=xy, skin=skin, section=section)

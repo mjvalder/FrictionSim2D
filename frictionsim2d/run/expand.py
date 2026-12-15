@@ -391,6 +391,32 @@ def _resolve_lj_override_files(configs: List[Dict[str, Any]],
     return configs
 
 
+def potential_sweep_conflict(config: Dict[str, Any]) -> Optional[str]:
+    """Why a ``pot_path`` list in this config cannot be swept, or None.
+
+    One run per potential works for a single homogeneous sheet only: a list
+    on a second material, a flake or a tip/substrate, or a sheet list next to
+    a second material or a flake, is refused.
+    """
+    listed = [section for section, values in config.items()
+              if isinstance(values, dict) and isinstance(values.get('pot_path'), list)]
+    if not listed:
+        return None
+    primary = '2D' if '2D' in config else next(
+        (k for k in _numbered_keys(config, '2D-')), None)
+    second = [k for k in config if k.startswith('2D-') and k != primary]
+    flake = [k for k in config if k.lower() == 'flake' or k.lower().startswith('flake-')]
+    if primary in listed and (second or flake):
+        return ("a list of potential files sweeps a single homogeneous sheet only; "
+                f"this config also has [{(second or flake)[0]}]. Give one file, "
+                "or write one config per potential")
+    others = [s for s in listed if s != primary]
+    if others:
+        return (f"a list of potential files is a sweep only on the sheet; "
+                f"[{others[0]}] pot_path must name one file")
+    return None
+
+
 def expand_config_sweeps(base_config: Dict[str, Any],
                          base_dir: Optional[Union[str, Path]] = None,
                          notes: Optional[List[str]] = None,
@@ -569,19 +595,12 @@ def expand_config_sweeps(base_config: Dict[str, Any],
 
     # A pot_path list on the primary sheet sweeps into one run per member
     # (homogeneous sheets only).
+    conflict = potential_sweep_conflict(base_config)
+    if conflict is not None:
+        raise ValueError(conflict)
     if primary_key is not None:
         pot_val = base_config.get(primary_key, {}).get('pot_path')
         if isinstance(pot_val, list):
-            hetero_markers = [k for k in base_config
-                              if k.startswith('2D-') and k != primary_key]
-            has_flake = any(k.lower() == 'flake' or k.lower().startswith('flake-')
-                            for k in base_config)
-            if hetero_markers or has_flake:
-                raise ValueError(
-                    "potential sweep is not supported on heterostructure or "
-                    "flake configs: a pot_path list needs a "
-                    "single homogeneous 2D material"
-                )
             from ..potentials.utils import resolve_pot_type  # pylint: disable=import-outside-toplevel
             # deferred: potentials.utils imports the UFF table
             resolved = [resolve_pot_type(entry) for entry in pot_val]

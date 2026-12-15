@@ -90,14 +90,14 @@ def test_pot_segment_always_emitted():
 def test_hetero_sweep_rejected():
     base = _minimal_afm_dict(['sw/a.sw', 'sw/b.sw'])
     base['2D-2'] = dict(base['2D'])
-    with pytest.raises(ValueError, match='heterostructure'):
+    with pytest.raises(ValueError, match=r'single homogeneous sheet only.*\[2D-2\]'):
         expand_config_sweeps(base, base_dir=ROOT)
 
 
 def test_flake_sweep_rejected():
     base = _minimal_afm_dict(['sw/a.sw', 'sw/b.sw'])
     base['flake'] = {'mat': 'h-MoS2'}
-    with pytest.raises(ValueError, match='flake'):
+    with pytest.raises(ValueError, match=r'(?i)single homogeneous sheet only.*flake'):
         expand_config_sweeps(base, base_dir=ROOT)
 
 
@@ -134,5 +134,22 @@ def test_mlip_extensions_are_not_in_the_inference_map():
 def test_flake_sweep_rejected_for_either_casing(flake_key):
     base = _minimal_afm_dict(['sw/a.sw', 'sw/b.sw'])
     base[flake_key] = {'mat': 'h-MoS2'}
-    with pytest.raises(ValueError, match='flake'):
+    with pytest.raises(ValueError, match=r'(?i)single homogeneous sheet only.*flake'):
         expand_config_sweeps(base, base_dir=ROOT)
+
+
+@pytest.mark.parametrize('config, fragment', [
+    ({'2D': {'pot_path': ['a.sw', 'b.sw']}}, None),
+    ({'2D': {'pot_path': ['a.sw', 'b.sw']}, 'Flake': {'pot_path': 'a.sw'}}, r'also has \[Flake\]'),
+    ({'2D-1': {'pot_path': ['a.sw', 'b.sw']}, '2D-2': {'pot_path': 'b.sw'}}, r'also has \[2D-2\]'),
+    ({'2D': {'pot_path': 'a.sw'}, 'tip': {'pot_path': ['a.sw', 'b.sw']}}, r'\[tip\] pot_path must name one file'),
+    ({'2D': {'pot_path': 'a.sw'}}, None),
+])
+def test_potential_sweep_conflict(config, fragment):
+    import re
+    from frictionsim2d.run.expand import potential_sweep_conflict
+    message = potential_sweep_conflict(config)
+    if fragment is None:
+        assert message is None
+    else:
+        assert message and re.search(fragment, message)
