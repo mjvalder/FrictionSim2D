@@ -290,14 +290,15 @@ def test_stale_thresholds_and_provisional_verdicts_are_reported(
     points = _points(import_root(tmp_path, label='camp'))
     _checker(points[30.0]).base.extras.set('friction2d_provisional', True)
     current = steps._settings_dump()
+    # A rule set newer than the one the points were judged with.
     monkeypatch.setattr(steps, '_settings_dump',
                         lambda warnings=None, settings_file=None: {**current,
-                                                                   'version': '1.1.0'})
+                                                                   'version': '9.9.9'})
 
     warnings = []
     assert postprocess_group('camp', warnings=warnings) == 3
-    stale = [w for w in warnings if 'thresholds v1.0.0' in w]
-    assert len(stale) == 1 and '3 point' in stale[0] and 'v1.1.0' in stale[0]
+    stale = [w for w in warnings if f"thresholds v{current['version']}" in w]
+    assert len(stale) == 1 and '3 point' in stale[0] and 'v9.9.9' in stale[0]
     provisional = [w for w in warnings if 'provisional' in w]
     assert len(provisional) == 1 and _pid(tmp_path, 30.0) in provisional[0]
     (summary,) = _summaries(points[30.0])

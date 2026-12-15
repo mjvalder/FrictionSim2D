@@ -307,8 +307,7 @@ def bond_measures(final_path: Path, ref_path: Path, layers: Dict[str, Set[int]],
     if len(ids1) != len(ids0) or not (ids1 == ids0).all():
         raise ValueError(f'{final_path}: sheet atom ids differ from the reference '
                          f'({len(ids1)} of {len(ids0)} found)')
-    span = lambda b: np.array([b['x'][1] - b['x'][0], b['y'][1] - b['y'][0]])  # noqa: E731
-    l0, l1 = span(box0), span(box1)
+    l0, l1 = (np.array([b['x'][1] - b['x'][0], b['y'][1] - b['y'][0]]) for b in (box0, box1))
     y0, y1 = _sheet_frame(x0, l0), _sheet_frame(x1, l1)
 
     k = min(13, len(y0))
@@ -319,7 +318,7 @@ def bond_measures(final_path: Path, ref_path: Path, layers: Dict[str, Set[int]],
     cut = min((first + rest.min()) / 2 if len(rest) else 1.3 * nn, 1.35 * nn)
 
     pairs = _layer_pairs(y0, layer, l0, cut)
-    if not len(pairs):
+    if pairs.size == 0:
         return {k: nan for k in BOND_KEYS}
     built = _min_image(y0[pairs[:, 0]] - y0[pairs[:, 1]], l0)
     end = _min_image(y1[pairs[:, 0]] - y1[pairs[:, 1]], l1)
