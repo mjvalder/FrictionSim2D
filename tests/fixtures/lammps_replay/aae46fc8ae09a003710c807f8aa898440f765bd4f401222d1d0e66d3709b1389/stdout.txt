@@ -6,7 +6,7 @@ Reading data file ...
   1 by 1 by 1 MPI processor grid
   reading atoms ...
   48 atoms
-  read_data CPU = 0.000 seconds
+  read_data CPU = 0.001 seconds
 Reading data file ...
   orthogonal box = (0 0 -2.5) to (14.194937 12.293176 40.912657)
   1 by 1 by 1 MPI processor grid
@@ -26,7 +26,7 @@ Reading data file ...
   1 by 1 by 1 MPI processor grid
   reading atoms ...
   48 atoms
-  read_data CPU = 0.000 seconds
+  read_data CPU = 0.009 seconds
 Displacing atoms ...
 96 atoms in group sheet_1_all
 96 atoms in group sheet_2_all
@@ -70,9 +70,9 @@ Setting up Verlet run ...
 Per MPI rank memory allocation (min/avg/max) = 5.668 | 5.668 | 5.668 Mbytes
    Step          Temp          E_pair         E_mol          TotEng         Press     
          0   0             -403.37163      0             -403.37163     -903.42843    
-Loop time of 1.313e-06 on 1 procs for 0 steps with 192 atoms
+Loop time of 2.112e-06 on 1 procs for 0 steps with 192 atoms
 
-76.2% CPU use with 1 MPI tasks x no OpenMP threads
+94.7% CPU use with 1 MPI tasks x no OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
@@ -82,7 +82,7 @@ Neigh   | 0          | 0          | 0          |   0.0 |  0.00
 Comm    | 0          | 0          | 0          |   0.0 |  0.00
 Output  | 0          | 0          | 0          |   0.0 |  0.00
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
-Other   |            | 1.313e-06  |            |       |100.00
+Other   |            | 2.112e-06  |            |       |100.00
 
 Nlocal:            192 ave         192 max         192 min
 Histogram: 1 0 0 0 0 0 0 0 0 0

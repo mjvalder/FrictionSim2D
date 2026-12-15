@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QPushButton,
     QWidget,
@@ -384,12 +385,15 @@ class _EnumEditor(FieldEditor):
 
 
 class _PotTypeEditor(FieldEditor):
-    """The known potential types, plus a "Custom…" entry for any other.
+    """The potential type: read from the potential file, chosen only when it cannot be.
 
-    ``pot_type`` accepts any pair style the installed LAMMPS lists, so a closed
-    combo would refuse real configs. "Custom…" reveals a text box; a loaded
-    value outside :data:`KNOWN_TYPES` selects it with the text filled in, so
-    it round-trips exactly as written. The value is always the plain string.
+    While ``pot_type`` is blank and the file decides it, the editor is a
+    read-only line naming the type and why (``set_inferred``); the value stays
+    blank, so a later change of file is followed. The choice -- the known
+    types plus "Custom…" for any other pair style -- shows only when the file
+    decides nothing (an MLIP model, an unrecognised file) or a loaded config
+    already states a type, which round-trips exactly as written; clearing it
+    hands the decision back to the file.
     """
 
     CUSTOM_TEXT = 'Custom…'
@@ -416,22 +420,41 @@ class _PotTypeEditor(FieldEditor):
         self.custom_edit.textEdited.connect(self.changed)
         self.custom_edit.setVisible(False)
         layout.addWidget(self.custom_edit, 1)
+        self.detected = QLabel(self)
+        self.detected.setWordWrap(True)
+        self.detected.setVisible(False)
+        layout.addWidget(self.detected, 1)
         layout.addStretch(0)
+        self._inferred: Optional[str] = None
 
     def is_custom(self) -> bool:
         """Whether the Custom entry is selected."""
         return self.box.currentData() is self._CUSTOM
 
-    def set_inferred(self, pot_type: Optional[str]) -> None:
-        """Label the blank entry with the type the potential file implies.
+    def set_inferred(self, pot_type: Optional[str], reason: str = '') -> None:
+        """Show the type the potential file decides, or the choice when none.
 
-        The value stays blank (the build infers the same type), so a later
-        change of file is followed; picking a type overrides it.
+        The value stays blank (the build reads the same type from the file).
         """
-        self.box.setItemText(0, f'(auto: {pot_type})' if pot_type else self.UNSET_TEXT)
+        self._inferred = pot_type
+        self.box.setItemText(0, f'(from file: {pot_type})' if pot_type else self.UNSET_TEXT)
+        self.detected.setText(f'<b>{pot_type}</b> — read from the potential file' if pot_type
+                              else '')
+        self.detected.setToolTip(reason)
+        self._show()
+
+    def is_read_only(self) -> bool:
+        """Whether the file decides the type and nothing overrides it."""
+        return bool(self._inferred) and self.box.currentIndex() == 0
+
+    def _show(self) -> None:
+        read_only = self.is_read_only()
+        self.detected.setVisible(read_only)
+        self.box.setVisible(not read_only)
+        self.custom_edit.setVisible(not read_only and self.is_custom())
 
     def _on_index_changed(self) -> None:
-        self.custom_edit.setVisible(self.is_custom())
+        self._show()
         self.changed.emit()
 
     def value(self) -> Any:
@@ -460,7 +483,7 @@ class _PotTypeEditor(FieldEditor):
                 text = (', '.join(str(v) for v in value)
                         if isinstance(value, (list, tuple)) else str(value))
                 self.custom_edit.setText(text)
-            self.custom_edit.setVisible(self.is_custom())
+            self._show()
         finally:
             self.box.blockSignals(False)
 
@@ -672,6 +695,16 @@ class _PathEditor(FieldEditor):
         self._browse_button.clicked.connect(self._browse)
         layout.addWidget(self._browse_button)
 
+        # A machine-learned potential may be a folder of models: the run
+        # takes the one for its elements (potentials.mlip_folder).
+        self.folder_button = QPushButton('Folder…', self)
+        self.folder_button.setToolTip(
+            'Pick a folder of MLIP models (MACE exports or a DeePMD model); '
+            'the run uses the one for its elements')
+        self.folder_button.clicked.connect(self._browse_folder)
+        self.folder_button.setVisible(spec.key == 'pot_path')
+        layout.addWidget(self.folder_button)
+
     def set_directory_mode(self, directory: bool) -> None:
         """Switch the browse button (and its tooltip) between file and
         directory pickers -- called by SectionForm as the sweep is ticked or
@@ -679,6 +712,15 @@ class _PathEditor(FieldEditor):
         self._directory_mode = directory
         self._browse_button.setToolTip(
             'Browse for a directory' if directory else 'Browse for a file')
+        self.folder_button.setVisible(self.spec.key == 'pot_path' and not directory)
+
+    def _browse_folder(self) -> None:
+        chosen = choose_path(self, 'Select a folder of MLIP models', directory=True,
+                             library=None, start_in_library=False)
+        if chosen:
+            self.edit.setText(chosen)
+            self.changed.emit()
+            self.edit.editingFinished.emit()
 
     def _library_kind(self) -> Optional[str]:
         """The library this field picks from, if any."""

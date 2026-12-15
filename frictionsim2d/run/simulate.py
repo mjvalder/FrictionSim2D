@@ -137,6 +137,20 @@ def _select_sheet_builder_cls(model, config_obj):
 # pylint: enable=import-outside-toplevel
 
 
+def _warn_old_lammps(run_dicts) -> None:
+    """Warn when a run needs a newer LAMMPS than the local one (sw/angle/table)."""
+    uses_table = any(isinstance(section, dict)
+                     and str(section.get('pot_type') or '').strip() == 'sw/angle/table'
+                     for run in run_dicts for section in run.values())
+    if not uses_table:
+        return
+    # pylint: disable-next=import-outside-toplevel
+    from ..interfaces.lammps import sw_angle_table_version_warning
+    message = sw_angle_table_version_warning()
+    if message:
+        logger.warning(message)
+
+
 def _report_ignored_settings(configs: List[Dict[str, Any]], model: str, settings) -> None:
     """Refuse a sweep any member of which is the wrong run; warn, once per
     sweep, about every field set where the run does not use it
@@ -230,6 +244,7 @@ def run_simulations(
         if no_load is not None:
             raise ValueError(no_load)
     _report_ignored_settings(configs_to_run, model, defaults)
+    _warn_old_lammps(configs_to_run)
     if model in AFM_LIKE_MODELS:
         preflight_amorphous(configs_to_run, defaults, config_file, settings_file)
 

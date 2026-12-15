@@ -222,3 +222,34 @@ def test_empty_quench_conditions_show_their_settings_fallback(make_form):
     assert melt.placeholderText() == f'{settings.quench.melt_temp:g} (Settings › Quench)'
     slab = [e.placeholderText() for e in quench.editors['slab'].findChildren(QLineEdit)]
     assert slab == [f'{v:g} (Settings › Quench)' for v in settings.quench.quench_slab_dims]
+
+
+def test_interlayer_style_follows_the_type_the_file_decides(make_form):
+    """A blank pot_type on a rebomos file hides the interlayer style, as a
+    stated rebomos does: the potential carries its own interlayer term."""
+    document = ConfigDocument.from_file(EXAMPLES / 'sheetonsheet' / 'basic.ini',
+                                        'sheetonsheet')
+    form = make_form(document)
+    general = form.sections['general']
+    assert general.is_row_visible('interlayer_style')
+    document.set('2D', 'pot_path', 'potentials/rebo/MoS.rebomos')
+    form.refresh_visibility()
+    assert 'pot_type' not in document.values['2D'] or not document.values['2D']['pot_type']
+    assert not general.is_row_visible('interlayer_style')
+
+
+def test_mlip_options_show_for_a_model_folder_with_no_stated_type(make_form, tmp_path):
+    """pot_path = a folder holding a DeePMD model: the sheet is an MLIP sheet,
+    so its MLIP rows show without a stated pot_type."""
+    import zipfile
+    with zipfile.ZipFile(tmp_path / 'dpa.pth', 'w') as archive:
+        archive.writestr('model/data.pkl', b'x')
+    document = ConfigDocument.from_file(EXAMPLES / 'sheetonsheet' / 'basic.ini',
+                                        'sheetonsheet')
+    form = make_form(document)
+    document.set('2D', 'pot_path', str(tmp_path))
+    form.refresh_visibility()
+    assert form.sections['2D'].is_row_visible('dispersion')
+    editor = form.sections['2D'].editors['pot_type']
+    form.sections['2D']._show_inferred_pot_type()  # pylint: disable=protected-access
+    assert editor.is_read_only() and 'deepmd' in editor.detected.text()

@@ -202,17 +202,17 @@ def _flake_on_sheet_cfg(hetero_flake: bool = False):
     raw = {
         "general": {"temp": 300, "scan_speed": 100},
         "2D": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif",
-               "pot_path": f"{POT}/MoS2_wen.sw", "pot_type": "sw",
+               "pot_path": f"{POT}/mos2_jiang3.sw", "pot_type": "sw/mod",
                "x": 24.0, "y": 24.0, "layers": [2]},
         "Flake": {"shape": "hexagon", "size": 10.0,
 },
     }
     if hetero_flake:
         raw["Flake-1"] = {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif",
-                          "pot_path": f"{POT}/MoS2_wen.sw", "pot_type": "sw",
+                          "pot_path": f"{POT}/mos2_jiang3.sw", "pot_type": "sw/mod",
                           "x": 12.0, "y": 12.0, "layers": [1]}
         raw["Flake-2"] = {"mat": "h-WS2", "cif_path": f"{MAT}/h-WS2.cif",
-                          "pot_path": f"{POT}/sw_lammps/t-WS2.sw", "pot_type": "sw",
+                          "pot_path": f"{POT}/sw_lammps/t-WS2.sw", "pot_type": "sw/mod",
                           "x": 12.0, "y": 12.0, "layers": [1]}
     return SheetOnSheetSimulationConfig(**raw, settings=_settings())
 
@@ -316,7 +316,7 @@ def _single_material_cfg():
     raw = {
         "general": {"temp": 300, "scan_speed": 1},
         "2D": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif",
-               "pot_path": f"{POT}/MoS2_wen.sw", "pot_type": "sw",
+               "pot_path": f"{POT}/mos2_jiang3.sw", "pot_type": "sw/mod",
                "x": 8, "y": 8, "layers": [4]},
     }
     return SheetOnSheetSimulationConfig(**raw, settings=_settings())
@@ -365,7 +365,7 @@ def _flake_slide_raw(flake_mat=None):
     raw = {
         "general": {"temp": 300, "scan_speed": 100},
         "2D": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif",
-               "pot_path": f"{POT}/MoS2_wen.sw", "pot_type": "sw",
+               "pot_path": f"{POT}/mos2_jiang3.sw", "pot_type": "sw/mod",
                "x": 16.0, "y": 16.0, "layers": [2]},
         "Flake": {"shape": "hexagon", "size": 10.0,
 },
@@ -793,8 +793,8 @@ def _flake_n_raw(n: int):
         raw[f"Flake-{i}"] = {
             "mat": "h-WS2" if i == 2 else "h-MoS2",
             "cif_path": f"{MAT}/h-WS2.cif" if i == 2 else f"{MAT}/h-MoS2.cif",
-            "pot_path": f"{POT}/sw_lammps/t-WS2.sw" if i == 2 else f"{POT}/MoS2_wen.sw",
-            "pot_type": "sw", "x": 12.0, "y": 12.0, "layers": [1],
+            "pot_path": f"{POT}/sw_lammps/t-WS2.sw" if i == 2 else f"{POT}/mos2_jiang3.sw",
+            "pot_type": "sw/mod", "x": 12.0, "y": 12.0, "layers": [1],
         }
     return raw
 
@@ -1072,8 +1072,8 @@ def test_flake_slide_under_load_reports_the_applied_normal_force(tmp_path):
     pre-load group force the fix records (f_force[3], the sheet pushing up on
     the flake) must average to +P*A_flake: in nN, P[GPa]*A[A^2]/100.
 
-    **The premise is checked, not assumed.** `MoS2_wen.sw` does not hold the
-    flake at its starting height (future-works, "MoS2_wen.sw does not hold its
+    **The premise is checked, not assumed.** `mos2_jiang3.sw` does not hold the
+    flake at its starting height (future-works, "mos2_jiang3.sw does not hold its
     structure at temperature"): the flake sinks by ~4.5 A at a seed-dependent
     moment, and while it is accelerating downward the reaction force is
     legitimately below the load. Measured 2026-09-22 over four builds of this
@@ -1114,7 +1114,7 @@ def test_flake_slide_under_load_reports_the_applied_normal_force(tmp_path):
     assert len(settled) >= 3, (
         f"the flake never settled in z: only {len(settled)} of {len(rows) - 1} "
         f"windows moved less than {settled_dz} A. Load balance is not defined "
-        f"while it sinks -- see future-works on MoS2_wen.sw. "
+        f"while it sinks -- see future-works on mos2_jiang3.sw. "
         f"comz={[r[icz] for r in rows]}")
 
     expected = 5.0 * flake_projected_area("hexagon", 5.0) / 100.0   # nN

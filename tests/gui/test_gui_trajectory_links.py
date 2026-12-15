@@ -21,7 +21,7 @@ from frictionsim2d.gui.workspace import Workspace  # noqa: E402
 from tests.gui.test_gui_trajectory_viewer import _wait, _write_dump  # noqa: E402
 
 SNAPSHOT = Path(__file__).resolve().parents[1] / 'fixtures' / 'deck_snapshot'
-AFM_RUN = 'afm/MoS2/100x_100y/sub_amorph-Si_tip_Si_r25/K300/pot_sw_MoS2_wen'
+AFM_RUN = 'afm/MoS2/100x_100y/sub_amorph-Si_tip_Si_r25/K300/pot_sw-mod_mos2_jiang3'
 
 
 @pytest.fixture(scope='module', name='qt_app')

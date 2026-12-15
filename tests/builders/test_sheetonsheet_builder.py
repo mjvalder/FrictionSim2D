@@ -279,7 +279,7 @@ def test_sheetonsheet_build_produces_the_whole_run_tree(tmp_path: Path) -> None:
     config = SheetOnSheetSimulationConfig(**{
         "general": {"temp": 300.0, "scan_speed": 1, "pressure": 1.0},
         "2D": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif",
-               "pot_path": f"{POT}/sw/MoS2_wen.sw", "pot_type": "sw",
+               "pot_path": f"{POT}/sw/mos2_jiang3.sw", "pot_type": "sw/mod",
                "x": 12.0, "y": 12.0, "layers": [4]},
     }, settings=settings)
     out = tmp_path / "out"
@@ -304,7 +304,7 @@ def test_sheetonsheet_build_produces_the_whole_run_tree(tmp_path: Path) -> None:
     # The potential spine reached disk, with one sw block per layer.
     settings_text = (out / "lammps" / "system.in.settings").read_text(encoding="utf-8")
     assert settings_text.count("# sheet Layer") == 4
-    assert (out / "provenance" / "potentials" / "MoS2_wen.sw").is_file()
+    assert (out / "provenance" / "potentials" / "mos2_jiang3.sw").is_file()
     assert (out / "provenance" / "cif" / "h-MoS2.cif").is_file()
 
     # The run script and the HPC job script, the two things the build exists to
@@ -501,8 +501,8 @@ POT = "frictionsim2d/data/potentials"
 def _real_material_config(
     *,
     constraint_mode: str = "none",
-    pot_type: str = "sw",
-    pot_path: str = f"{POT}/sw/MoS2_wen.sw",
+    pot_type: str = "sw/mod",
+    pot_path: str = f"{POT}/sw/mos2_jiang3.sw",
     layers: int = 3,
     drive_method: str = "virtual_atom",
 ) -> SheetOnSheetSimulationConfig:
@@ -952,7 +952,7 @@ def test_sheet_lj_scripts_byte_identical(tmp_path, monkeypatch):
 
 
 def _ilp_inputs(tmp_path: Path, monkeypatch, **general) -> Path:
-    """A real small h-MoS2 ilp build (MoS2_wen.sw, which types S once).
+    """A real small h-MoS2 ilp build (mos2_jiang3.sw, which types S once).
 
     The in-process stacking `run 0` runs ilp/tmd, which aborts with "too many
     neighbors for TMD atoms" unless each S sub-layer has its own type (the

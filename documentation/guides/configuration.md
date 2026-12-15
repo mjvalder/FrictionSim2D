@@ -57,7 +57,7 @@ Common fields:
 - `x`, `y`
 - `layers`
 - `pot_path`
-- `pot_type`
+- `pot_type` (read from the file; MLIPs only)
 - `stack_type` (default `AA`): `AA` aligned layers, `AB` the material's fixed
   shift, `ri_min`/`ri_max` the interlayer shift of lowest/highest Hod registry
   index (best/worst stacking), found by scanning a layer against a copy of
@@ -70,12 +70,37 @@ Common fields:
 - `dispersion` (`none` or `d3`; MLIP sheets only)
 - `precision` (`float64` default, or `float32`; MACE only; float32 adds `-f32` to the `pot_` directory)
 
-Left blank, `pot_type` is inferred from a single `pot_path`: from a folder named
-after a type (`potentials/tersoff/...`), else from the extension (`.sw`,
-`.tersoff`, `.rebo`, ...). A `.sw` file infers plain `sw`: LAMMPS `sw/mod` reads
-the same file format (the change is a pair_style keyword), so a variant such as
-`sw/mod` or `tersoff/mod/c` (`.modc`) must be stated, as must ReaxFF and MLIPs.
-The same applies to `[tip]`, `[sub]` and `[Flake]`.
+`pot_type` is read from the potential file; leave it out. In order:
+
+1. a `# pair_style: <style>` comment line in the file;
+2. for SW files, entries that name an angle table (`sw/angle/table`, e.g.
+   `MoS2_wen.sw`), a comment saying the file uses `sw/mod`, or else a test on
+   the structure in `cif_path`: if plain `sw` would put more than 0.5 eV/atom
+   into three-body angles far from the file's preferred angle, the file is meant
+   for `sw/mod` (`tmd.sw`, `mos2_jiang2.sw` on MoS2);
+3. for Tersoff files, the number of parameters per entry (`tersoff` or
+   `tersoff/mod`), and `.modc` for `tersoff/mod/c`;
+4. ReaxFF force fields (`ffield...`, `.reax...`), then the folder or the extension
+   (`.rebomos`, `.airebo`, `.meam`, `.adp`, ...).
+
+A config that still states `pot_type` is checked against the file and refused
+when they disagree (`pot_type = sw` on `MoS2_wen.sw` names both and why). A
+file with nothing to read (no entries) is not checked. MLIP models still need
+`pot_type = mace` or `deepmd`. The same applies to `[tip]`, `[sub]` and
+`[Flake]`.
+
+A potential that covers several materials (`tmd.sw`) is accepted only for a
+material it defines: every triplet of the material's elements needs an entry,
+and every element a nonzero bond to another (`tmd.sw` takes MoS2, WSe2, MoSSe;
+it refuses S/Se alone and NbS2). Some SW files label a material's sublattices
+rather than its elements (`S1`/`S2` in `ws2_jrmidas.sw`, `Mo1`..`Mo4` in
+`sw_lammps/`): those get one LAMMPS type per label.
+
+An `sw/angle/table` file names its angle table (`MoS2_wen.angle.table`), which
+must sit next to it; staging copies both into the run's `provenance/potentials/`
+and the provenance manifest records both checksums. `sw/angle/table` needs
+LAMMPS 19 Nov 2024 or newer (older versions stop with "Illegal angle" on a
+freshly built sheet); a run warns when the local `lmp` is older.
 
 `pot_type` takes the classical types (`sw`, `tersoff`, `reaxff`, ...) or a
 machine-learned potential, `mace` or `deepmd`, with `pot_path` pointing at the
@@ -94,7 +119,7 @@ and `dispersion = d3` is the only vdW lever (`interlayer_style` must stay
 - `amorph` (`c` or `a`, default effectively `c`)
 - `dspring` or `damping_ratio` (at most one; both blank: no damping)
 - `pot_path`
-- `pot_type`
+- `pot_type` (read from the file; MLIPs only)
 - `cif_path`
 
 The tip damping has two forms. `dspring` is one absolute viscous damping
@@ -125,7 +150,7 @@ lists them so you can name one.
 - `amorph` (`c` or `a`, default effectively `c`)
 - `block` (amorphous only: the library block by name; see `[tip]`)
 - `pot_path`
-- `pot_type`
+- `pot_type` (read from the file; MLIPs only)
 - `cif_path`
 
 ### [general]
@@ -156,8 +181,7 @@ cif_path = materials/h-MoS2.cif
 x = 100
 y = 100
 layers = [1,2,3]
-pot_path = potentials/sw/MoS2_wen.sw
-pot_type = sw
+pot_path = potentials/sw/mos2_jiang3.sw
 stack_type = AB
 
 [tip]
@@ -166,7 +190,6 @@ r = 25
 amorph = c
 dspring = 1.6e-6
 pot_path = potentials/sw/Si.sw
-pot_type = sw
 cif_path = materials/Si.cif
 
 [sub]
@@ -174,7 +197,6 @@ mat = Si
 thickness = 12
 amorph = a
 pot_path = potentials/sw/Si.sw
-pot_type = sw
 cif_path = materials/Si.cif
 
 [general]
@@ -194,8 +216,7 @@ cif_path = materials/h-MoS2.cif
 x = 100
 y = 100
 layers = [3]
-pot_path = potentials/sw/MoS2_wen.sw
-pot_type = sw
+pot_path = potentials/sw/mos2_jiang3.sw
 stack_type = AB
 
 [general]
@@ -586,7 +607,7 @@ g (meV): MoS2 175.68, graphene 94.87, black phosphorus 123.0. Override per sheet
 
 ### GUI
 
-The potential type is a drop-down with `Custom...`; a custom `pot_type` is checked against the installed `lmp` pair-style list (accepted with a warning if no binary is found). Interlayer controls appear only for potentials without their own interlayer term.
+The potential type is shown read-only, as read from the file (hover for the reason). A drop-down with `Custom...` appears only when the file decides nothing (an MLIP model) or a loaded config states a type; a custom `pot_type` is checked against the installed `lmp` pair-style list (accepted with a warning if no binary is found). Interlayer controls appear only for potentials without their own interlayer term.
 
 ### Known caveats
 

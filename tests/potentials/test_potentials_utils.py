@@ -109,7 +109,7 @@ Ag1 Ag1 15.0
 
         with pytest.raises(
             ValueError,
-            match="Potential contains element.*not in CIF",
+            match="CIF has element.*no definition",
         ):
             get_potential_element_order(
                 pot_file, "sw", ["Mo", "S"]

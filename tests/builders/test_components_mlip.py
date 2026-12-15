@@ -20,13 +20,13 @@ from frictionsim2d.core.config import SheetConfig, load_settings
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MOS2_CIF = REPO_ROOT / 'frictionsim2d' / 'data' / 'materials' / 'h-MoS2.cif'
-MOS2_SW = REPO_ROOT / 'frictionsim2d' / 'data' / 'potentials' / 'sw' / 'MoS2_wen.sw'
+MOS2_SW = REPO_ROOT / 'frictionsim2d' / 'data' / 'potentials' / 'sw' / 'mos2_jiang3.sw'
 
 
 def _sheet(tmp_path, **overrides) -> SheetConfig:
     kwargs = {
         'mat': 'h-MoS2',
-        'pot_type': 'sw',
+        'pot_type': 'sw/mod',
         'pot_path': str(MOS2_SW),
         'cif_path': str(MOS2_CIF),
         'x': 20.0, 'y': 20.0, 'layers': [3],
@@ -79,7 +79,7 @@ def test_sw_stacking_still_writes_the_real_potential(tmp_path):
         pot_file=pot_file, edge_mode='none')
 
     text = pot_file.read_text(encoding='utf-8')
-    assert 'pair_style hybrid sw sw sw lj/cut 11.0' in text
+    assert 'pair_style hybrid sw/mod sw/mod sw/mod lj/cut 11.0' in text
     assert str(MOS2_SW) in text
     assert 'pair_style zero' not in text
     # Explicit interlayer LJ is part of the classical stacking file.

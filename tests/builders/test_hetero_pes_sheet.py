@@ -32,10 +32,10 @@ def _hetero_pes_raw(layers=(1, 1), grid_n=4):
     return {
         "general": {"temp": 300, "scan_speed": 1, "hetero_stacking": "grouped"},
         "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif",
-                 "pot_path": f"{POT}/MoS2_wen.sw", "pot_type": "sw",
+                 "pot_path": f"{POT}/mos2_jiang3.sw", "pot_type": "sw/mod",
                  "x": 12.0, "y": 12.0, "layers": [layers[0]]},
         "2D-2": {"mat": "h-WS2", "cif_path": f"{MAT}/h-WS2.cif",
-                 "pot_path": f"{POT}/sw_lammps/t-WS2.sw", "pot_type": "sw",
+                 "pot_path": f"{POT}/sw_lammps/t-WS2.sw", "pot_type": "sw/mod",
                  "x": 12.0, "y": 12.0, "layers": [layers[1]]},
         "pes": {"grid_n": grid_n},
     }
@@ -61,7 +61,7 @@ def _single_material_pes_config():
     raw = {
         "general": {"temp": 300, "scan_speed": 1},
         "2D": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif",
-               "pot_path": f"{POT}/MoS2_wen.sw", "pot_type": "sw",
+               "pot_path": f"{POT}/mos2_jiang3.sw", "pot_type": "sw/mod",
                "x": 12.0, "y": 12.0, "layers": [2]},
         "pes": {"grid_n": 4},
     }
@@ -72,7 +72,7 @@ def _twist_pes_config():
     raw = {
         "general": {"temp": 300, "scan_speed": 1, "twist_angle": 21.8},
         "2D": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif",
-               "pot_path": f"{POT}/MoS2_wen.sw", "pot_type": "sw",
+               "pot_path": f"{POT}/mos2_jiang3.sw", "pot_type": "sw/mod",
                "x": 4.0, "y": 4.0, "layers": [2]},
         "pes": {"grid_n": 4},
     }
@@ -374,17 +374,17 @@ def _pes_sheet_cfg_with_flake(*, hetero: bool = False, numbered: bool = False):
     raw = _hetero_pes_raw() if hetero else {
         "general": {"temp": 300, "scan_speed": 1},
         "2D": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif",
-               "pot_path": f"{POT}/MoS2_wen.sw", "pot_type": "sw",
+               "pot_path": f"{POT}/mos2_jiang3.sw", "pot_type": "sw/mod",
                "x": 12.0, "y": 12.0, "layers": [2]},
         "pes": {"grid_n": 4},
     }
     raw = dict(raw)
     if numbered:
         raw["Flake-1"] = {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif",
-                          "pot_path": f"{POT}/MoS2_wen.sw", "pot_type": "sw",
+                          "pot_path": f"{POT}/mos2_jiang3.sw", "pot_type": "sw/mod",
                           "x": 12.0, "y": 12.0, "layers": [1]}
         raw["Flake-2"] = {"mat": "h-WS2", "cif_path": f"{MAT}/h-WS2.cif",
-                          "pot_path": f"{POT}/sw_lammps/t-WS2.sw", "pot_type": "sw",
+                          "pot_path": f"{POT}/sw_lammps/t-WS2.sw", "pot_type": "sw/mod",
                           "x": 12.0, "y": 12.0, "layers": [1]}
     else:
         raw["Flake"] = {"shape": "hexagon", "size": 10.0,

@@ -30,7 +30,7 @@ def _put(folder: Path, name: str, text: str = 'x') -> Path:
 def test_the_library_lives_in_the_package():
     assert packaged_dir('materials') == REPO / 'frictionsim2d' / 'data' / 'materials'
     assert (packaged_dir('materials') / 'h-MoS2.cif').is_file()
-    assert (packaged_dir('potentials') / 'sw' / 'MoS2_wen.sw').is_file()
+    assert (packaged_dir('potentials') / 'sw' / 'mos2_jiang3.sw').is_file()
     assert not (REPO / 'examples' / 'materials').exists()
     assert not (REPO / 'examples' / 'potentials').exists()
 

@@ -19,7 +19,7 @@ from ..interfaces.jinja import template_environment
 from ..core.mlip import check_d3_fits_box, get_mlip, is_mlip
 from ..core.utils.paths import get_material_path, get_potential_path
 from ..core.utils.tokens import format_numeric_token
-from ..potentials.manager import stage_model_file
+from ..potentials.manager import stage_model_file, stage_potential_file
 from ..hpc import HPCScriptGenerator, HPCConfig
 from ..hpc.manifest import JobManifest
 from .utils.z_vacuum import ZBox
@@ -439,15 +439,24 @@ class SimulationBase(ABC):
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest_path = dest_dir / file_path.name
 
-        if not dest_path.exists():
+        companions = []
+        if category == 'potential':
             # Prefer linking from the campaign's own store when it already
             # exists, so the tree's aliasing stays internal; falls back to the
             # source file. Either way the campaign holds one inode per model.
+            # The files the potential reads (angle tables) come along.
             shared = self.shared_potentials_dir / file_path.name
-            stage_model_file(file_path, dest_path, link_from=shared)
-            logger.debug("Added to provenance: %s", file_path.name)
+            companions = stage_potential_file(file_path, dest_path,
+                                              prefix=self._potentials_prefix(),
+                                              link_from=shared)
+        elif not dest_path.exists():
+            stage_model_file(file_path, dest_path)
+        logger.debug("Added to provenance: %s", file_path.name)
 
         self._update_provenance_manifest(file_path, category, component, dest_path)
+        for staged in companions:
+            self._update_provenance_manifest(Path(file_path).parent / staged.name,
+                                             category, component, staged)
 
         return dest_path
 

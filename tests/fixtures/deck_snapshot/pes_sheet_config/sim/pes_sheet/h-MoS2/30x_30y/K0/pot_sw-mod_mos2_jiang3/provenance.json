@@ -1,0 +1,59 @@
+{
+  "schema_version": "2.3.0",
+  "run_uuid": "<UUID>",
+  "family": "pes_sheet",
+  "model": "pes_sheet",
+  "materials": [
+    {
+      "name": "h-MoS2",
+      "role": "sheet",
+      "pot_path": "potentials/sw/mos2_jiang3.sw",
+      "pot_type": "sw/mod",
+      "pot_resolution_route": null,
+      "pot_file_sha256": "560714904bb1323ab4d2f61dba842b2ce97d7dba875a8c162b58e1d50d8ad05f"
+    }
+  ],
+  "twist_angle": null,
+  "seed_thermal_tip": null,
+  "seed_thermal_sub": null,
+  "seed_velocity": null,
+  "seed_sheet_center": null,
+  "substrate_realization_id": null,
+  "damping_ratio": null,
+  "damp_ev": null,
+  "git_commit": "<GITHASH>",
+  "git_dirty": <GITDIRTY>,
+  "config_hash": "9da127eb29d4418c5cd3b6faa2daa45c619c9e747df0545b8e9c7784d6aefec6",
+  "lammps_version": null,
+  "layer_type_map": {
+    "layer_1": [
+      1,
+      3
+    ],
+    "layer_2": [
+      2,
+      4
+    ]
+  },
+  "unloaded_reference_z": null,
+  "contact_cutoff": 0.0,
+  "cutoff_source": "not_applicable_static_scan",
+  "thermostat_scheme": "none_static_scan",
+  "tip_group_sizes": null,
+  "run_role": "label",
+  "load_requested": null,
+  "load_achieved": null,
+  "pressure_requested": null,
+  "pressure_achieved": null,
+  "ramp_converged": null,
+  "ramp_r": null,
+  "ramp_iterations": null,
+  "drive_k": null,
+  "drive_rest_length": null,
+  "geometry": null,
+  "ramp_by_load": null,
+  "load_achieved_by_load": null,
+  "wall_time_s": null,
+  "n_procs": null,
+  "atoms_per_proc": null
+}

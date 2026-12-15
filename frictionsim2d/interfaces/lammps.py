@@ -24,6 +24,22 @@ def create_lammps_instance():
         cmdargs=["-log", "none", "-screen", "none", "-nocite"])
 
 
+def with_absolute_tables(commands: list[str]) -> list[str]:
+    """``commands`` with each ``pair_coeff`` potential that names angle tables
+    (``sw/angle/table``) swapped for a copy naming them by absolute path
+    (:func:`frictionsim2d.potentials.detect.with_absolute_tables`)."""
+    # pylint: disable-next=import-outside-toplevel
+    from ..potentials.detect import with_absolute_tables as absolute
+    out = []
+    for cmd in commands:
+        parts = cmd.split()
+        if parts[:1] == ['pair_coeff']:
+            cmd = ' '.join(absolute(tok) if tok.lower().endswith('.sw') else tok
+                           for tok in parts)
+        out.append(cmd)
+    return out
+
+
 def run_lammps_commands(commands: list[str]) -> None:
     """Runs a list of LAMMPS commands using the Python interface.
     
@@ -35,7 +51,7 @@ def run_lammps_commands(commands: list[str]) -> None:
     """
     lmp = create_lammps_instance()
     try:
-        for cmd in commands:
+        for cmd in with_absolute_tables(commands):
             lmp.command(cmd)
     except Exception as e:
         logger.error("LAMMPS execution failed: %s", e)
@@ -76,6 +92,39 @@ def replicate_data_file(input_path: Path, output_path: Path, nx: int, ny: int, n
     if output_path.exists():
         output_path.unlink()
     run_on_data_file(input_path, "atomic", [f"replicate {nx} {ny} {nz}"], output_path)
+
+
+#: First LAMMPS release with the sw/angle/table fix for exactly collinear
+#: triplets (commit 4dbb5ade, 14 Nov 2024): older versions stop with "Illegal
+#: angle" on any freshly built crystal.
+SW_ANGLE_TABLE_MIN_VERSION = 20241119
+_MONTHS = {m: i + 1 for i, m in enumerate(
+    ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'))}
+
+
+@functools.lru_cache(maxsize=1)
+def lammps_version() -> Optional[int]:
+    """The installed ``lmp``'s release date as ``YYYYMMDD``, or None."""
+    import re  # pylint: disable=import-outside-toplevel
+    try:
+        out = subprocess.run(["lmp", "-h"], capture_output=True, text=True,
+                             timeout=30, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    match = re.search(r'(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})', out)
+    if not match or match.group(2) not in _MONTHS:
+        return None
+    return int(match.group(3)) * 10000 + _MONTHS[match.group(2)] * 100 + int(match.group(1))
+
+
+def sw_angle_table_version_warning() -> Optional[str]:
+    """A warning when the local ``lmp`` is too old for ``sw/angle/table``, else None."""
+    version = lammps_version()
+    if version is None or version >= SW_ANGLE_TABLE_MIN_VERSION:
+        return None
+    return (f"The local LAMMPS ({version}) predates the sw/angle/table fix of 19 Nov 2024: "
+            f"it stops with 'Illegal angle' on any freshly built sheet. Run these decks "
+            f"with LAMMPS 19 Nov 2024 or newer (e.g. pip install -U lammps).")
 
 
 @functools.lru_cache(maxsize=1)

@@ -45,11 +45,11 @@ LMP = shutil.which("lmp_serial")
 
 MOS2_CIF = "frictionsim2d/data/materials/h-MoS2.cif"
 WS2_CIF = "frictionsim2d/data/materials/h-WS2.cif"
-MOS2_POT = "frictionsim2d/data/potentials/sw/MoS2_wen.sw"
+MOS2_POT = "frictionsim2d/data/potentials/sw/mos2_jiang3.sw"
 # ws2_jrmidas.sw defines a third element ('C', for graphene coupling) that is
 # not present in h-WS2.cif and is rejected by get_potential_element_order, so
 # a plain WS2-only SW potential is used instead. Both this file and
-# MoS2_wen.sw assign exactly one LAMMPS type per element (no sublattice
+# mos2_jiang3.sw assign exactly one LAMMPS type per element (no sublattice
 # splitting), so both monolayers' orthogonalized unit cells are a plain 1x2
 # doubling of their CIF primitive cell -- i.e. directly comparable to each
 # other and matched (internally) from the real orthogonalized cells.
@@ -67,8 +67,7 @@ def _sheet_config(mat: str, cif_path: str, pot_path: str) -> SheetConfig:
     """
     return SheetConfig(
         mat=mat,
-        pot_type="sw",
-        pot_path=pot_path,
+        pot_path=pot_path,           # pot_type: the file decides
         cif_path=cif_path,
         x=4.0,
         y=4.0,
@@ -107,7 +106,7 @@ def test_hetero_type_blocks_disjoint_and_potentials_complete(tmp_path):
     # --- hybrid pair_style with one many-body (sw) entry per material ---
     assert "pair_style hybrid" in text
     style_line = next(l for l in text.splitlines() if l.startswith("pair_style hybrid"))
-    assert style_line.split().count("sw") == len(sheets)
+    assert sum(t in ("sw", "sw/mod") for t in style_line.split()) == len(sheets)
 
     # --- UFF lj/cut cross-terms for every A-B element pair ---
     assert "lj/cut" in text
@@ -177,13 +176,14 @@ def _sw_element_list(pair_coeff_line):
     """Extract the trailing element list from a hybrid ``pair_coeff * * sw ...``
     line, i.e. every token after the potential-file path (the token containing a
     ``/`` or ``.``), stripped of any comment. For ``pair_coeff * * sw 1
-    provenance/potentials/MoS2_wen.sw Mo S NULL NULL`` this returns
+    provenance/potentials/mos2_jiang3.sw Mo S NULL NULL`` this returns
     ``['Mo', 'S', 'NULL', 'NULL']`` -- one entry per box atom type, which is what
     LAMMPS requires for a many-body pair_coeff.
     """
     main = pair_coeff_line.split("#", 1)[0].strip()
     tokens = main.split()
-    path_idx = next(i for i, t in enumerate(tokens) if "/" in t or "." in t)
+    path_idx = next(i for i, t in enumerate(tokens)
+                    if i > 3 and ("/" in t or "." in t))  # tokens[3] is the style
     return tokens[path_idx + 1:]
 
 
@@ -504,7 +504,7 @@ def _two_material_config() -> SheetOnSheetSimulationConfig:
     raw = {
         "general": {"temp": 300, "scan_speed": 1, "hetero_stacking": "grouped"},
         "2D-1": {"mat": "h-MoS2", "cif_path": MOS2_CIF, "pot_path": MOS2_POT,
-                 "pot_type": "sw", "x": 4.0, "y": 4.0, "layers": [1]},
+                 "pot_type": "sw/mod", "x": 4.0, "y": 4.0, "layers": [1]},
         "2D-2": {"mat": "h-WS2", "cif_path": WS2_CIF, "pot_path": WS2_POT,
                  "pot_type": "sw", "x": 4.0, "y": 4.0, "layers": [1]},
     }
@@ -601,7 +601,7 @@ def test_lattice_match_config_is_threaded_into_build(tmp_path):
     raw = {
         "general": {"temp": 300, "scan_speed": 1, "hetero_stacking": "grouped"},
         "2D-1": {"mat": "h-MoS2", "cif_path": MOS2_CIF, "pot_path": MOS2_POT,
-                 "pot_type": "sw", "x": 4.0, "y": 4.0, "layers": [1]},
+                 "pot_type": "sw/mod", "x": 4.0, "y": 4.0, "layers": [1]},
         "2D-2": {"mat": "h-WS2", "cif_path": WS2_CIF, "pot_path": WS2_POT,
                  "pot_type": "sw", "x": 4.0, "y": 4.0, "layers": [1]},
         "lattice_match": {"strain_tol": 1e-6, "max_supercell": 3},
@@ -1137,7 +1137,7 @@ def test_hetero_lj_byte_identical(tmp_path, style):
 def test_hetero_ilp_mos2_wse2(tmp_path):
     """ilp: one ilp/tmd pair_coeff spans both materials, cross LJ dropped.
 
-    MoS2_wen.sw labels S once, so sheet_1's S splits into a top and a bottom
+    mos2_jiang3.sw labels S once, so sheet_1's S splits into a top and a bottom
     type (h-WSe2.sw already labels eight Se sub-lattices, left alone).
     """
     hp = _register(tmp_path, _mos2_wse2(), "ilp")
@@ -1145,7 +1145,7 @@ def test_hetero_ilp_mos2_wse2(tmp_path):
     assert hp.pm.components["sheet_1"]["split_chalcogens"] == {"S"}
     assert hp.pm.components["sheet_2"]["split_chalcogens"] == set()
     assert len(hp.type_ids[0]) == 3                    # Mo, S top, S bottom
-    assert "pair_style hybrid/overlay sw sw" in text
+    assert "pair_style hybrid/overlay sw/mod sw" in text
     ilp = [ln for ln in text.splitlines()
            if ln.startswith("pair_coeff") and " ilp/tmd " in ln]
     assert len(ilp) == 1

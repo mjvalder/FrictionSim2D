@@ -534,6 +534,33 @@ class TestPotTypeEditor:
         editor.set_value(None)
         assert editor.value() is None
 
+    def test_a_type_the_file_decides_is_shown_read_only(self, qt_app):
+        editor = self._editor()
+        editor.set_value(None)
+        editor.set_inferred('sw/mod', 'mos2_jiang3.sw says it uses sw/mod')
+        assert editor.is_read_only()
+        assert editor.box.isHidden() and not editor.detected.isHidden()
+        assert 'sw/mod' in editor.detected.text()
+        assert editor.detected.toolTip() == 'mos2_jiang3.sw says it uses sw/mod'
+        assert editor.value() is None             # blank: the build reads the file too
+
+    def test_the_choice_returns_when_the_file_decides_nothing(self, qt_app):
+        editor = self._editor()
+        editor.set_value(None)
+        editor.set_inferred('sw')
+        editor.set_inferred(None)                 # e.g. an MLIP model
+        assert not editor.is_read_only()
+        assert not editor.box.isHidden() and editor.detected.isHidden()
+
+    def test_a_stated_type_still_shows_and_round_trips(self, qt_app):
+        editor = self._editor()
+        editor.set_value('sw/mod')
+        editor.set_inferred('sw/mod')
+        assert not editor.is_read_only() and not editor.box.isHidden()
+        assert editor.value() == 'sw/mod'
+        editor.box.setCurrentIndex(0)              # cleared: the file decides
+        assert editor.is_read_only() and editor.value() is None
+
 
 class TestPlainEditorsRoundTrip:
     """The generic list, scalar-or-list and JSON dict editors return what they
@@ -616,12 +643,12 @@ def test_a_path_list_round_trips_as_a_list(qt_app):
     from frictionsim2d.gui.widgets.fields import build_editor
     ed = build_editor(FieldSpec(name='pot_path', key='pot_path',
                                 kind=FieldKind.PATH, required=True))
-    files = ['potentials/sw/MoS2_wen.sw', 'potentials/tersoff/C.tersoff']
+    files = ['potentials/sw/mos2_jiang3.sw', 'potentials/tersoff/C.tersoff']
     ed.set_value(files)
-    assert ed.edit.text() == 'potentials/sw/MoS2_wen.sw, potentials/tersoff/C.tersoff'
+    assert ed.edit.text() == 'potentials/sw/mos2_jiang3.sw, potentials/tersoff/C.tersoff'
     assert ed.value() == files
-    ed.set_value('potentials/sw/MoS2_wen.sw')
-    assert ed.value() == 'potentials/sw/MoS2_wen.sw'
+    ed.set_value('potentials/sw/mos2_jiang3.sw')
+    assert ed.value() == 'potentials/sw/mos2_jiang3.sw'
 
 
 @pytest.mark.parametrize('ini, section, ok, fragment', [
@@ -636,7 +663,7 @@ def test_a_potential_list_is_validated_as_the_cli_runs_it(ini, section, ok, frag
     from frictionsim2d.gui.controllers.document import ConfigDocument
     repo = Path(__file__).resolve().parents[2]
     doc = ConfigDocument.from_file(repo / ini, 'sheetonsheet')
-    doc.set(section, 'pot_path', ['potentials/sw/MoS2_wen.sw', 'potentials/sw/MoS2_sevik.sw'])
+    doc.set(section, 'pot_path', ['potentials/sw/mos2_jiang3.sw', 'potentials/sw/MoS2_sevik.sw'])
     result = doc.validate()
     assert result.ok is ok
     if fragment:

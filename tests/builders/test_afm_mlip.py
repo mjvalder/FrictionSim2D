@@ -53,8 +53,8 @@ def make_config(tmp_path: Path, sheet_overrides=None, tip_overrides=None,
     sub.update(sub_overrides or {})
     sheet = {
         'mat': 'h-MoS2',
-        'pot_type': 'sw',
-        'pot_path': str(POTENTIALS / 'MoS2_wen.sw'),
+        'pot_type': 'sw/mod',
+        'pot_path': str(POTENTIALS / 'mos2_jiang3.sw'),
         'cif_path': str(MATERIALS / 'h-MoS2.cif'),
         'x': 20.0, 'y': 20.0, 'layers': [3],
     }
@@ -95,7 +95,7 @@ def test_all_sw_afm_cell_still_builds_its_settings_file(tmp_path):
     """No MLIP anywhere -> the pre-MLIP hybrid SW/LJ deck, unchanged."""
     text = settings_text(make_config(tmp_path), tmp_path)
 
-    assert 'pair_style hybrid sw sw sw sw sw lj/cut 11.0' in text
+    assert 'pair_style hybrid sw sw sw/mod sw/mod sw/mod lj/cut 11.0' in text
     assert ('pair_coeff * * sw 1 <POT>/Si.sw Si Si Si NULL NULL NULL NULL NULL '
             'NULL NULL NULL NULL NULL # sub') in text
     assert ('pair_coeff * * sw 2 <POT>/Si.sw NULL NULL NULL Si Si Si NULL NULL '

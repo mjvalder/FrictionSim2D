@@ -27,7 +27,8 @@ def test_elements_of(name, expected):
 
 
 @pytest.mark.parametrize('rel, expected', [
-    ('potentials/sw/MoS2_wen.sw', 'sw'), ('potentials/rebo/MoS.rebomos', 'rebomos'),
+    ('potentials/sw/MoS2_wen.sw', 'sw/angle/table'), ('potentials/sw/mos2_jiang3.sw', 'sw/mod'),
+    ('potentials/sw/MoS2_sevik.sw', 'sw'), ('potentials/rebo/MoS.rebomos', 'rebomos'),
     ('potentials/reaxff/ffield_Wang.reax.MoS', 'reaxff'), ('materials/h-MoS2.cif', None),
 ])
 def test_potential_type_of(rel, expected):

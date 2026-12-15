@@ -70,9 +70,9 @@ Setting up Verlet run ...
 Per MPI rank memory allocation (min/avg/max) = 5.673 | 5.673 | 5.673 Mbytes
    Step          Temp          E_pair         E_mol          TotEng         Press     
          0   0             -452.90873      0             -452.90873     -15384.588    
-Loop time of 1.513e-06 on 1 procs for 0 steps with 192 atoms
+Loop time of 2.852e-06 on 1 procs for 0 steps with 192 atoms
 
-198.3% CPU use with 1 MPI tasks x no OpenMP threads
+140.3% CPU use with 1 MPI tasks x no OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
@@ -82,7 +82,7 @@ Neigh   | 0          | 0          | 0          |   0.0 |  0.00
 Comm    | 0          | 0          | 0          |   0.0 |  0.00
 Output  | 0          | 0          | 0          |   0.0 |  0.00
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
-Other   |            | 1.513e-06  |            |       |100.00
+Other   |            | 2.852e-06  |            |       |100.00
 
 Nlocal:            192 ave         192 max         192 min
 Histogram: 1 0 0 0 0 0 0 0 0 0

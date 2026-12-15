@@ -15,9 +15,9 @@ comm_style      tiled
 thermo          100000
 timestep        0.001
 
-region          box block 0.0 38.9 0.0 40.4260658486576 -4.650000 59.008805
+region          box block 0.0 38.9 0.0 40.4260658486576 -4.650000 59.009836
 create_box      8 box
-read_data       pes_tip/b-SiGe/40x_40y/sub_amorph-Si_tip_Si_r10/K300/pot_tersoff_1989_SiGe/build/tip.lmp add append shift 19.45 20.2130329243288 45.2760285042009 group tip offset 0 0 0 0 0
+read_data       pes_tip/b-SiGe/40x_40y/sub_amorph-Si_tip_Si_r10/K300/pot_tersoff_1989_SiGe/build/tip.lmp add append shift 19.45 20.2130329243288 45.27705914275013 group tip offset 0 0 0 0 0
 read_data       pes_tip/b-SiGe/40x_40y/sub_amorph-Si_tip_Si_r10/K300/pot_tersoff_1989_SiGe/build/b-SiGe_2.lmp add append shift 0.0 0.0 5.0 group 2D offset 3 0 0 0 0
 include         pes_tip/b-SiGe/40x_40y/sub_amorph-Si_tip_Si_r10/K300/pot_tersoff_1989_SiGe/L2/lammps/system.in.settings
 balance         1.0 rcb

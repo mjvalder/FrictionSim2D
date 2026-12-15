@@ -8,6 +8,7 @@ import logging
 import math
 import re
 from dataclasses import dataclass
+from itertools import product
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Union
 
@@ -88,38 +89,71 @@ def get_potential_element_order(
         pot_element_counts = {el: 1 for el in cif_elements}
         return cif_elements, pot_element_counts
 
-    pattern = re.compile(r'([A-Za-z]+)(\d*)')
+    pattern = re.compile(r'^([A-Z][a-z]?)(\d*)$')
     pot_element_counts = {el: 0 for el in cif_elements}
     cif_set = set(cif_elements)
+    entries = set()
+    others = set()
+    bonded = set()      # (a, b) pairs with a non-zero two-body term (one-line SW entries)
 
     with open(potential_filepath, 'r', encoding='utf-8') as f:
         for line in f:
-            stripped = line.strip()
-            if stripped.startswith('#') or not stripped:
+            stripped = line.split('#', 1)[0].strip()
+            if not stripped:
                 continue
 
             parts = stripped.split()
+            labels = []
             for element_token in parts[:3]:
                 match = pattern.match(element_token)
-                if match:
-                    element_name = match.group(1)
-                    element_number = int(match.group(2)) if match.group(2) else 1
-
-                    if element_name not in cif_set:
-                        raise ValueError(
-                            f"Potential contains element '{element_name}' not in CIF "
-                            f"(CIF has {cif_elements})"
-                        )
-
-                    pot_element_counts[element_name] = max(
-                        pot_element_counts[element_name], element_number
-                    )
+                if not match:
+                    break                    # a continuation line of numbers
+                labels.append(element_token)
+                element_name = match.group(1)
+                element_number = int(match.group(2)) if match.group(2) else 1
+                if element_name not in cif_set:
+                    others.add(element_name)
+                    continue
+                pot_element_counts[element_name] = max(
+                    pot_element_counts[element_name], element_number
+                )
+            if len(labels) == 3:
+                entries.add(tuple(labels))
+                if labels[1] == labels[2] and len(parts) >= 14:
+                    try:
+                        epsilon, big_a = float(parts[3]), float(parts[9])
+                    except ValueError:
+                        epsilon = big_a = 0.0
+                    if epsilon * big_a != 0.0:
+                        bonded.add((labels[0], labels[1]))
 
     missing = [el for el, count in pot_element_counts.items() if count == 0]
     if missing:
         raise ValueError(
             f"CIF has element(s) {missing} but potential has no definition for them."
         )
+    if others:
+        # A file covering several materials (tmd.sw) serves one of them only
+        # when it defines every entry LAMMPS will ask for: each triplet of the
+        # material's own types. Anything less is another material's file.
+        types = [el if pot_element_counts[el] == 1 else f'{el}{n + 1}'
+                 for el in cif_elements for n in range(pot_element_counts[el])]
+        absent = [t for t in product(types, repeat=3) if t not in entries]
+        if absent:
+            shown = ', '.join(' '.join(t) for t in absent[:6])
+            raise ValueError(
+                f"{Path(potential_filepath).name} covers {sorted(others | cif_set)} but does "
+                f"not define this material ({' '.join(cif_elements)}): it has no entry for "
+                f"{shown}{' ...' if len(absent) > 6 else ''}.")
+        name = re.compile(r'^([A-Z][a-z]?)')
+        alone = [el for el in cif_elements
+                 if not any(name.match(a).group(1) == el and name.match(b).group(1) in cif_set
+                            and name.match(b).group(1) != el for a, b in bonded)]
+        if bonded and alone:
+            raise ValueError(
+                f"{Path(potential_filepath).name} covers {sorted(others | cif_set)} but gives "
+                f"{', '.join(alone)} no bond to the other elements of this material "
+                f"({' '.join(cif_elements)}), so it does not describe it.")
 
     pot_element_order = list(cif_elements)
     return pot_element_order, pot_element_counts
@@ -187,7 +221,8 @@ def normalize_potential_type(potential_type: str) -> str:
 #: owns it, and importing the whole manager just for these sets is expensive.
 POTENTIALS_WITH_INTERNAL_LJ = {'airebo', 'rebomos', 'comb', 'comb3', 'reaxff', 'reax/c'}
 POTENTIALS_REQUIRING_LJ = {'sw', 'tersoff', 'rebo', 'edip', 'meam', 'eam', 'bop',
-                            'morse',  'sw/mod', 'extep', 'vashishta'}
+                            'morse',  'sw/mod', 'sw/angle/table', 'extep', 'vashishta',
+                            'adp', 'tersoff/mod', 'tersoff/mod/c'}
 REAXFF_TYPES = {'reaxff', 'reax/c'}
 #: Machine-learned interatomic potentials (MACE, DeePMD), derived from the
 #: frictionsim2d.core.mlip registry. A third category: neither "requires LJ" nor

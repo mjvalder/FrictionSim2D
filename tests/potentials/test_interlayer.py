@@ -203,9 +203,9 @@ def test_hetero_component_splits_under_ilp(tmp_path):
     from frictionsim2d.potentials.manager import PotentialManager
     pm = PotentialManager(GlobalSettings())
     pm.set_interlayer('ilp')
-    sheet = SheetConfig(mat="h-MoS2", pot_type="sw", x=4.0, y=4.0, layers=[1],
+    sheet = SheetConfig(mat="h-MoS2", pot_type="sw/mod", x=4.0, y=4.0, layers=[1],
                         cif_path="frictionsim2d/data/materials/h-MoS2.cif",
-                        pot_path="frictionsim2d/data/potentials/sw/MoS2_wen.sw")
+                        pot_path="frictionsim2d/data/potentials/sw/mos2_jiang3.sw")
     pm.register_component("sheet_1", sheet)
     pm.register_component("tip_1", sheet)
     assert pm.components["sheet_1"]["split_chalcogens"] == {"S"}

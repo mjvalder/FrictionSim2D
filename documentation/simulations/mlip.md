@@ -59,7 +59,7 @@ lat_c = 6.112              ; MANDATORY for MLIPs -- the INTERLAYER distance
 | Key | Meaning |
 |---|---|
 | `pot_type` | `deepmd` or `mace` |
-| `pot_path` | The model file: `.pth`/`.pb` for DeePMD, a symmetrix `.json` for MACE (§3). Other extensions are refused. |
+| `pot_path` | The model file: `.pth`/`.pb` for DeePMD, a symmetrix `.json` for MACE (§3), or a folder of them (§3, "A folder of models"). Other extensions are refused. |
 | `dispersion` | `none` or `d3`. Only valid with an MLIP `pot_type`. |
 | `lat_c` | Required with an MLIP (see below) |
 | `precision` | MACE only: `float32` selects the faster single-precision style (§3) |
@@ -194,6 +194,25 @@ symmetrix_extract_mace -m mace-mpa-0-medium.model --chemical-symbols Mo S
    trilayer.
 3. **Don't trust the exit code.** MACE runs can exit non-zero (`rc=134`) *after*
    writing their output. Check that the run completed instead.
+
+### A folder of models
+
+`pot_path` may name a folder instead of a file; `pot_type` can then be left
+out. The folder's contents decide the framework, and the run takes one model
+from it:
+
+- **MACE**: one symmetrix export per element set (`mace-mpa-0-medium-Mo-S.json`,
+  `...-Mo-S-Si.json`; the elements are read from the export's
+  `atomic_numbers`). The run takes the export for exactly its elements: the
+  union over every component naming the folder, since one model spans the
+  cell. Without one it takes the smallest export that covers them, with a
+  warning (extra elements cost time). With none it refuses, quoting the
+  `symmetrix_extract_mace` command for the missing set.
+- **DeePMD**: the one `.pth`/`.pb` in the folder (it serves every element).
+
+A folder with models of both frameworks, or two DeePMD models, is refused.
+`provenance.json` records the chosen file as `pot_path`, with its sha256. In
+the GUI the potential picker's **Folder…** button picks a folder.
 
 ### How models are staged
 

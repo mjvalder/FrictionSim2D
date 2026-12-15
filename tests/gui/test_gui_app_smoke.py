@@ -567,7 +567,7 @@ class TestMainWindow:
         window._generate()
 
         message = captured['message']
-        assert 'indent/h-MoS2/60x_60y/sub_amorph-Si_tip_Si_r15/K300/pot_sw_MoS2_wen' in message
+        assert 'indent/h-MoS2/60x_60y/sub_amorph-Si_tip_Si_r15/K300/pot_sw-mod_mos2_jiang3' in message
         assert 'WARNING' not in message
 
     def test_generate_reports_why_a_pair_config_cannot_expand(self, window, monkeypatch):
@@ -612,7 +612,7 @@ class TestMainWindow:
         window.form.document = window.document
         window.form.rebuild()
 
-        dup = Path('indent/h-MoS2/60x_60y/sub_amorph-Si_tip_Si_r15/K300/pot_sw_MoS2_wen')
+        dup = Path('indent/h-MoS2/60x_60y/sub_amorph-Si_tip_Si_r15/K300/pot_sw-mod_mos2_jiang3')
         monkeypatch.setattr(window.document, 'expansion_output_dirs',
                             lambda: ExpansionDirs([dup, dup]))
 
@@ -1016,12 +1016,12 @@ class TestSubstrateSection:
         document.set_model('afm')
 
         for section, values in (
-            ('2D', {'mat': 'h-MoS2', 'pot_type': 'sw',
-                    'pot_path': 'frictionsim2d/data/potentials/sw/MoS2_wen.sw',
+            ('2D', {'mat': 'h-MoS2', 'pot_type': 'sw/mod',
+                    'pot_path': 'frictionsim2d/data/potentials/sw/mos2_jiang3.sw',
                     'cif_path': 'frictionsim2d/data/materials/h-MoS2.cif',
                     # >= 2x the tip diameter (4 * r), or the footprint rule rejects it
                     'x': 100, 'y': 100, 'layers': [1]}),
-            ('tip', {'mat': 'Si', 'pot_type': 'sw',
+            ('tip', {'mat': 'Si', 'pot_type': 'sw/mod',
                      'pot_path': 'frictionsim2d/data/potentials/sw/Si.sw',
                      'cif_path': 'frictionsim2d/data/materials/Si.cif', 'r': 25}),
             ('sub', {'mat': 'Si', 'pot_type': 'sw',

@@ -268,7 +268,7 @@ class TestPredictionFollowsBuilderRouting:
         monkeypatch.chdir(REPO_ROOT)
         sheet_1 = {
             'mat': 'h-MoS2', 'cif_path': f'{MATERIALS}/h-MoS2.cif',
-            'pot_path': f'{SW}/MoS2_wen.sw', 'pot_type': 'sw',
+            'pot_path': f'{SW}/mos2_jiang3.sw', 'pot_type': 'sw/mod',
             'x': 12.0, 'y': 12.0, 'layers': [2],
         }
         raw = {
@@ -308,7 +308,7 @@ class TestPredictionFollowsBuilderRouting:
         raw = {
             '2D': {
                 'mat': 'h-MoS2', 'cif_path': f'{MATERIALS}/h-MoS2.cif',
-                'pot_path': f'{SW}/MoS2_wen.sw', 'pot_type': 'sw',
+                'pot_path': f'{SW}/mos2_jiang3.sw', 'pot_type': 'sw/mod',
                 'x': 8.0, 'y': 8.0, 'layers': [4],
             },
             'general': {

@@ -136,7 +136,7 @@ def test_five_layer_mos2_sevik_lj12(tmp_path, monkeypatch):
 def test_ilp_gets_the_larger_cutoff(tmp_path, monkeypatch):
     slide, zr, settings = _build(
         tmp_path, monkeypatch, mat="h-MoS2", cif="frictionsim2d/data/materials/h-MoS2.cif",
-        pot="frictionsim2d/data/potentials/sw/MoS2_wen.sw", layers=3, lat_c=6.15,
+        pot="frictionsim2d/data/potentials/sw/mos2_jiang3.sw", layers=3, lat_c=6.15,
         style="ilp", xy=20.0)
     assert _vacuum(slide, zr) >= 16.0 + 2.0 + settings.geometry.z_vacuum_margin - 1e-6
 
@@ -156,5 +156,5 @@ def test_internal_lj_potentials_report_their_own_range():
         pytest.approx(2.5 * 4.2)                          # 2.5 sigma_MM
     assert internal_pair_cutoff(
         "reaxff", pots / "reaxff" / "ffield_ponomarev.reax.MoS", 11.0) == 10.0
-    assert internal_pair_cutoff("sw", pots / "sw" / "MoS2_wen.sw", 11.0) == 0.0
+    assert internal_pair_cutoff("sw", pots / "sw" / "mos2_jiang3.sw", 11.0) == 0.0
 

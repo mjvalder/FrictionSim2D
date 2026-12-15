@@ -27,7 +27,7 @@ from frictionsim2d.core.mlip import is_mlip
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MOS2_CIF = REPO_ROOT / 'frictionsim2d' / 'data' / 'materials' / 'h-MoS2.cif'
-MOS2_SW = REPO_ROOT / 'frictionsim2d' / 'data' / 'potentials' / 'sw' / 'MoS2_wen.sw'
+MOS2_SW = REPO_ROOT / 'frictionsim2d' / 'data' / 'potentials' / 'sw' / 'mos2_jiang3.sw'
 
 
 def _model(tmp_path: Path, name: str) -> Path:
@@ -48,7 +48,7 @@ def make_config(tmp_path: Path, **sheet_overrides) -> SheetOnSheetSimulationConf
     """
     sheet = {
         'mat': 'h-MoS2',
-        'pot_type': 'sw',
+        'pot_type': 'sw/mod',
         'pot_path': str(MOS2_SW),
         'cif_path': str(MOS2_CIF),
         'x': 20.0,
@@ -91,11 +91,11 @@ group 2D_core type 1 2 3 4 5 6
 group layer_1 type 1 4
 group layer_2 type 2 5
 group layer_3 type 3 6
-pair_style hybrid sw sw sw lj/cut 11.0
+pair_style hybrid sw/mod sw/mod sw/mod lj/cut 11.0
 # Self-interactions (intra-component)
-pair_coeff * * sw 1 <POT>/MoS2_wen.sw Mo NULL NULL S NULL NULL NULL # sheet Layer 1
-pair_coeff * * sw 2 <POT>/MoS2_wen.sw NULL Mo NULL NULL S NULL NULL # sheet Layer 2
-pair_coeff * * sw 3 <POT>/MoS2_wen.sw NULL NULL Mo NULL NULL S NULL # sheet Layer 3
+pair_coeff * * sw/mod 1 <POT>/mos2_jiang3.sw Mo NULL NULL S NULL NULL NULL # sheet Layer 1
+pair_coeff * * sw/mod 2 <POT>/mos2_jiang3.sw NULL Mo NULL NULL S NULL NULL # sheet Layer 2
+pair_coeff * * sw/mod 3 <POT>/mos2_jiang3.sw NULL NULL Mo NULL NULL S NULL # sheet Layer 3
 
 # Cross-interactions (inter-component LJ)
 pair_coeff 1 2 lj/cut 0.0024283504 3.052 # Mo(L1)-Mo(L2)

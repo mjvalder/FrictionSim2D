@@ -34,7 +34,7 @@
   "seed_thermal_sub": 319798551,
   "seed_velocity": 400043,
   "seed_sheet_center": null,
-  "substrate_realization_id": "3f71f6ce239b6f31c23ef5ed46d0342bebc62e1a9efacb8eba0d054c32786642",
+  "substrate_realization_id": "79bd4122b23701132916401c66e08027f118d9b55c31ff65d4da5b5521523815",
   "amorphous_blocks": {
     "substrate": {
       "block": "amor_Si__<HEX>.lmp",

@@ -66,10 +66,10 @@ def test_replicated_data_has_no_pair_coeffs(tmp_path):
     from frictionsim2d.core.config import SheetOnSheetSimulationConfig
     raw = {
         "general": {"temp": 300, "scan_speed": 1, "hetero_stacking": "grouped"},
-        "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/MoS2_wen.sw",
-                 "pot_type": "sw", "x": 12.0, "y": 12.0, "layers": [1]},
+        "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/mos2_jiang3.sw",
+                 "pot_type": "sw/mod", "x": 12.0, "y": 12.0, "layers": [1]},
         "2D-2": {"mat": "h-WS2", "cif_path": f"{MAT}/h-WS2.cif", "pot_path": f"{POT}/sw_lammps/t-WS2.sw",
-                 "pot_type": "sw", "x": 12.0, "y": 12.0, "layers": [1]},
+                 "pot_type": "sw/mod", "x": 12.0, "y": 12.0, "layers": [1]},
     }
     cfg = SheetOnSheetSimulationConfig(**raw, settings=load_settings())
     stack = build_hetero_structure(cfg, cfg.settings, workdir=tmp_path)
@@ -412,13 +412,13 @@ def _finite_hetero_afm_raw():
         "general": {"temp": 300, "scan_speed": 1, "hetero_stacking": "grouped",
                     "finite_sheet": True},
         "tip": {"mat": "Si", "cif_path": f"{MAT}/Si.cif", "pot_path": f"{POT}/Si.sw",
-                "pot_type": "sw", "r": 10.0},
+                "pot_type": "sw/mod", "r": 10.0},
         "sub": {"mat": "Si", "cif_path": f"{MAT}/Si.cif", "pot_path": f"{POT}/Si.sw",
-                "pot_type": "sw", "amorph": "a", "thickness": 12.0, "x": 80.0, "y": 80.0},
-        "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/MoS2_wen.sw",
-                 "pot_type": "sw", "x": 20.0, "y": 20.0, "layers": [1]},
+                "pot_type": "sw/mod", "amorph": "a", "thickness": 12.0, "x": 80.0, "y": 80.0},
+        "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/mos2_jiang3.sw",
+                 "pot_type": "sw/mod", "x": 20.0, "y": 20.0, "layers": [1]},
         "2D-2": {"mat": "h-WS2", "cif_path": f"{MAT}/h-WS2.cif", "pot_path": f"{POT}/sw_lammps/t-WS2.sw",
-                 "pot_type": "sw", "x": 20.0, "y": 20.0, "layers": [1]},
+                 "pot_type": "sw/mod", "x": 20.0, "y": 20.0, "layers": [1]},
     }
 
 
@@ -1048,7 +1048,7 @@ def test_hetero_afm_init_provenance_records_both_sheets(tmp_path):
     prov_dir = tmp_path / "provenance"
     assert (prov_dir / "cif" / "h-MoS2.cif").exists()
     assert (prov_dir / "cif" / "h-WS2.cif").exists()
-    assert (prov_dir / "potentials" / "MoS2_wen.sw").exists()
+    assert (prov_dir / "potentials" / "mos2_jiang3.sw").exists()
     assert (prov_dir / "potentials" / "t-WS2.sw").exists()
 
 
@@ -1073,7 +1073,7 @@ def test_afm_init_provenance_single_material_unchanged(tmp_path):
     assert seen == ["sheet", "tip", "sub"]
     prov_dir = tmp_path / "provenance"
     assert (prov_dir / "cif" / "h-MoS2.cif").exists()
-    assert (prov_dir / "potentials" / "MoS2_wen.sw").exists()
+    assert (prov_dir / "potentials" / "mos2_jiang3.sw").exists()
 
 
 # --- Fix round 1 (cont'd): AFM's own [flake] must key output dir + job name ---
@@ -1100,8 +1100,8 @@ def test_output_dir_differs_when_only_afm_flake_material_differs():
     assert dir_a != dir_b
     assert material_token(raw_a, "afm") != material_token(raw_b, "afm")
     # Pin the exact collision the reviewer constructed against 72109b7.
-    assert str(dir_a) == "afm/h-MoS2+flake-h-MoS2/40x_40y/sub_amorph-Si_tip_Si_r5/K1/pot_sw_MoS2_wen"
-    assert str(dir_b) == "afm/h-MoS2+flake-h-WS2/40x_40y/sub_amorph-Si_tip_Si_r5/K1/pot_sw_MoS2_wen"
+    assert str(dir_a) == "afm/h-MoS2+flake-h-MoS2/40x_40y/sub_amorph-Si_tip_Si_r5/K1/pot_sw-mod_mos2_jiang3"
+    assert str(dir_b) == "afm/h-MoS2+flake-h-WS2/40x_40y/sub_amorph-Si_tip_Si_r5/K1/pot_sw-mod_mos2_jiang3"
 
 
 def test_hpc_job_name_differs_when_only_afm_flake_material_differs():
@@ -1131,7 +1131,7 @@ def test_output_dir_and_job_name_unaffected_by_absent_afm_flake_section():
 
     raw = _afm_flake_raw()
     del raw["flake"]
-    assert str(output_dir_for(raw, "afm")) == "afm/h-MoS2/40x_40y/sub_amorph-Si_tip_Si_r5/K1/pot_sw_MoS2_wen"
+    assert str(output_dir_for(raw, "afm")) == "afm/h-MoS2/40x_40y/sub_amorph-Si_tip_Si_r5/K1/pot_sw-mod_mos2_jiang3"
 
     cfg = AFMSimulationConfig(**raw, settings=load_settings())
     sim = AFMSimulation(cfg, "out")

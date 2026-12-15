@@ -59,10 +59,18 @@ def elements_of(name: str) -> frozenset:
 
 
 def potential_type_of(path: Path) -> Optional[str]:
-    """Potential type from the extension, else the folder, else a reax name."""
+    """Potential type as a run would decide it from the file (header, entries,
+    extension), else the folder, else a reax name."""
     suffix = path.suffix.lower()
     if suffix in _NOT_POTENTIALS:
         return None
+    if path.is_file():
+        # pylint: disable-next=import-outside-toplevel
+        from ...potentials.detect import detect_pot_type
+        try:
+            return detect_pot_type(path).pot_type
+        except Exception:  # pylint: disable=broad-exception-caught
+            pass            # an unreadable file: fall back to its name
     if suffix in EXTENSION_MAP:
         return EXTENSION_MAP[suffix]
     parent = path.parent.name.lower()

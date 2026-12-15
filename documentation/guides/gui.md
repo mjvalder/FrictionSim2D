@@ -42,8 +42,10 @@ The **Structure file** and **Potential file** pickers list the packaged
 library (and the materials pack and your amorphous blocks, when installed) as
 shortcuts in the side bar; a file picked there is stored by its library name
 (`materials/h-MoS2.cif`), so the config works on any machine. With
-**Material** blank the CIF file name is used, and with **Potential type**
-blank the box shows the type the file implies, e.g. **(auto: sw)**.
+**Material** blank the CIF file name is used. **Potential type** shows the
+type read from the potential file, read-only (hover for why: a header, the
+file's entries, or the structure); it becomes a choice only when the file
+decides nothing, as for an MLIP model.
 
 ## Choosing what to build
 

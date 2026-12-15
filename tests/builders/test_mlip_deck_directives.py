@@ -208,10 +208,10 @@ def test_generated_classical_deck_is_unchanged(tmp_path, monkeypatch):
     mats = REPO_ROOT / 'frictionsim2d' / 'data' / 'materials'
     pots = REPO_ROOT / 'frictionsim2d' / 'data' / 'potentials' / 'sw'
     si = {'mat': 'Si', 'cif_path': str(mats / 'Si.cif'),
-          'pot_path': str(pots / 'Si.sw'), 'pot_type': 'sw'}
+          'pot_path': str(pots / 'Si.sw'), 'pot_type': 'sw/mod'}
     raw = {
         '2D': {'mat': 'h-MoS2', 'cif_path': str(mats / 'h-MoS2.cif'),
-               'pot_path': str(pots / 'MoS2_wen.sw'), 'pot_type': 'sw',
+               'pot_path': str(pots / 'mos2_jiang3.sw'), 'pot_type': 'sw/mod',
                'x': 25.0, 'y': 25.0, 'layers': [1], 'stack_type': 'AB'},
         'tip': {**si, 'r': 6.0, 'dspring': 0.1},
         'sub': {**si, 'thickness': 8.0, 'amorph': 'a'},
@@ -334,10 +334,10 @@ def test_generated_classical_deck_keeps_tiled(tmp_path, monkeypatch):
     mats = REPO_ROOT / 'frictionsim2d' / 'data' / 'materials'
     pots = REPO_ROOT / 'frictionsim2d' / 'data' / 'potentials' / 'sw'
     si = {'mat': 'Si', 'cif_path': str(mats / 'Si.cif'),
-          'pot_path': str(pots / 'Si.sw'), 'pot_type': 'sw'}
+          'pot_path': str(pots / 'Si.sw'), 'pot_type': 'sw/mod'}
     raw = {
         '2D': {'mat': 'h-MoS2', 'cif_path': str(mats / 'h-MoS2.cif'),
-               'pot_path': str(pots / 'MoS2_wen.sw'), 'pot_type': 'sw',
+               'pot_path': str(pots / 'mos2_jiang3.sw'), 'pot_type': 'sw/mod',
                'x': 25.0, 'y': 25.0, 'layers': [1], 'stack_type': 'AB'},
         'tip': {**si, 'r': 6.0, 'dspring': 0.1},
         'sub': {**si, 'thickness': 8.0, 'amorph': 'a'},
