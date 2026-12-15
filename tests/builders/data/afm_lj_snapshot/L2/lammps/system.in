@@ -9,11 +9,11 @@ neighbor        0.3 bin
 neigh_modify every 1 delay 0 check yes
 
 comm_style tiled
-region          box block 0.0 98.70606040522237 0.0 99.2693680471787 -9.316996 97.735461
+region          box block 0.0 98.70606040522237 0.0 99.2693680471787 -9.316996 95.871194
 create_box      11 box
 
 read_data       <OUT>/build/sub.lmp add append group sub
-read_data       <OUT>/build/tip.lmp add append shift 49.35303020261119 49.63468402358935 77.19805646269641 group tip offset 3 0 0 0 0
+read_data       <OUT>/build/tip.lmp add append shift 49.35303020261119 49.63468402358935 75.33378952140332 group tip offset 3 0 0 0 0
 read_data       <OUT>/build/MoS2_2.lmp add append shift 0.0 0.0 16.665 group 2D offset 6 0 0 0 0
 
 include         <OUT>/L2/lammps/system.in.settings

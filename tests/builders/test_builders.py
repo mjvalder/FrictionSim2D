@@ -28,7 +28,7 @@ from frictionsim2d.core.config import AFMSimulationConfig, SheetConfig, load_set
 
 MAT, POT = "frictionsim2d/data/materials", "frictionsim2d/data/potentials/sw"
 SI_CIF, SI_POT = f"{MAT}/Si.cif", f"{POT}/Si.sw"
-MOS2_CIF, MOS2_POT = f"{MAT}/h-MoS2.cif", f"{POT}/MoS2_wen.sw"
+MOS2_CIF, MOS2_POT = f"{MAT}/h-MoS2.cif", f"{POT}/mos2_jiang3.sw"
 
 
 @pytest.fixture
@@ -60,7 +60,7 @@ def _afm_config(build_dir: Path) -> AFMSimulationConfig:
             'cif_path': SI_CIF, 'thickness': 10.0, 'amorph': 'a',
         },
         '2D': {
-            'mat': 'h-MoS2', 'pot_type': 'sw', 'pot_path': MOS2_POT,
+            'mat': 'h-MoS2', 'pot_type': 'sw/mod', 'pot_path': MOS2_POT,
             'cif_path': MOS2_CIF, 'x': 30.0, 'y': 30.0, 'layers': [1],
         },
         'lj_override': {},
@@ -140,7 +140,7 @@ def test_build_sheet_copies_base_when_multilayer_stacking_disabled(tmp_path: Pat
     build_dir = tmp_path / "build"
     build_dir.mkdir(parents=True)
     config = SheetConfig(
-        mat="h-MoS2", pot_type="sw", pot_path=MOS2_POT, cif_path=MOS2_CIF,
+        mat="h-MoS2", pot_type="sw/mod", pot_path=MOS2_POT, cif_path=MOS2_CIF,
         x=12.0, y=12.0, layers=[1, 2],
     )
 
@@ -240,7 +240,7 @@ def test_build_monolayer_avoids_atomsk_convert_orthogonalize_duplicate(tmp_path:
     (non-Atomsk) helpers, called exactly once each -- a regression guard
     for the native pipeline, verified against real produced geometry."""
     config = SheetConfig(
-        mat="h-MoS2", pot_type="sw", pot_path=MOS2_POT, cif_path=MOS2_CIF,
+        mat="h-MoS2", pot_type="sw/mod", pot_path=MOS2_POT, cif_path=MOS2_CIF,
         x=50.0, y=50.0, layers=[1],
     )
 
@@ -300,7 +300,7 @@ def test_build_monolayer_splits_edge_types_when_enabled(tmp_path: Path) -> None:
     """build_monolayer should double the sheet's atom types (core/edge) when
     edge typing is enabled, on a real built monolayer."""
     config = SheetConfig(
-        mat="h-MoS2", pot_type="sw", pot_path=MOS2_POT, cif_path=MOS2_CIF,
+        mat="h-MoS2", pot_type="sw/mod", pot_path=MOS2_POT, cif_path=MOS2_CIF,
         x=12.0, y=12.0, layers=[1],
     )
 
@@ -360,7 +360,7 @@ def test_stack_multilayer_sheet_auto_lat_c_recurses_for_n_layers_gt_2(tmp_path):
     build_dir.mkdir()
 
     mono_config = SheetConfig(
-        mat="h-MoS2", pot_type="sw", pot_path=MOS2_POT, cif_path=MOS2_CIF,
+        mat="h-MoS2", pot_type="sw/mod", pot_path=MOS2_POT, cif_path=MOS2_CIF,
         x=12.0, y=12.0, layers=[1],
     )
     mono_path, _dims, _pot_counts, _total_types, _supercell = \
@@ -368,7 +368,7 @@ def test_stack_multilayer_sheet_auto_lat_c_recurses_for_n_layers_gt_2(tmp_path):
     mono_atoms = _count_atoms(mono_path)
 
     config_3l = SheetConfig(
-        mat="h-MoS2", pot_type="sw", pot_path=MOS2_POT, cif_path=MOS2_CIF,
+        mat="h-MoS2", pot_type="sw/mod", pot_path=MOS2_POT, cif_path=MOS2_CIF,
         x=12.0, y=12.0, layers=[3], lat_c=None,
     )
     stacked_path, _dims3, lat_c = components.build_sheet(
@@ -386,7 +386,7 @@ def test_stack_multilayer_sheet_auto_lat_c_recurses_for_n_layers_gt_2(tmp_path):
     build_dir_2l = tmp_path / "build2"
     build_dir_2l.mkdir()
     config_2l = SheetConfig(
-        mat="h-MoS2", pot_type="sw", pot_path=MOS2_POT, cif_path=MOS2_CIF,
+        mat="h-MoS2", pot_type="sw/mod", pot_path=MOS2_POT, cif_path=MOS2_CIF,
         x=12.0, y=12.0, layers=[2], lat_c=lat_c,
     )
     two_layer_path, _dims2, lat_c_2l = components.build_sheet(
@@ -436,7 +436,7 @@ def _stack_with_fake_lmp(monkeypatch, tmp_path, fake_lat_c, lat_c, info,
                          n_layers=2):
     settings = load_settings()
     config = SheetConfig(
-        mat="h-MoS2", pot_type="sw", pot_path=MOS2_POT, cif_path=MOS2_CIF,
+        mat="h-MoS2", pot_type="sw/mod", pot_path=MOS2_POT, cif_path=MOS2_CIF,
         x=12.0, y=12.0, layers=[n_layers], lat_c=lat_c,
     )
     base, dims, pot_counts, total_types, supercell = \
@@ -470,7 +470,7 @@ def test_stack_reports_lat_c_source(monkeypatch, tmp_path, fake_lat_c, lat_c, n_
 
 def test_build_sheet_reports_monolayer_geometry(tmp_path):
     config = SheetConfig(
-        mat="h-MoS2", pot_type="sw", pot_path=MOS2_POT, cif_path=MOS2_CIF,
+        mat="h-MoS2", pot_type="sw/mod", pot_path=MOS2_POT, cif_path=MOS2_CIF,
         x=12.0, y=12.0, layers=[1],
     )
     info = {}

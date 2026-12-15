@@ -1,0 +1,95 @@
+{
+  "schema_version": "2.3.0",
+  "run_uuid": "<UUID>",
+  "family": "sheetonsheet",
+  "model": "sheetonsheet",
+  "materials": [
+    {
+      "name": "h-MoS2",
+      "role": "sheet",
+      "pot_path": "potentials/sw/mos2_jiang3.sw",
+      "pot_type": "sw/mod",
+      "pot_resolution_route": null,
+      "pot_file_sha256": "560714904bb1323ab4d2f61dba842b2ce97d7dba875a8c162b58e1d50d8ad05f"
+    }
+  ],
+  "twist_angle": null,
+  "seed_thermal_tip": null,
+  "seed_thermal_sub": null,
+  "seed_velocity": null,
+  "seed_sheet_center": 48014721,
+  "substrate_realization_id": null,
+  "damping_ratio": null,
+  "damp_ev": null,
+  "git_commit": "<GITHASH>",
+  "git_dirty": <GITDIRTY>,
+  "config_hash": "b283264ed2ee0e9da5b3d1c523ad33b966f83a024679f3574990fb1f49f4e27c",
+  "lammps_version": null,
+  "layer_type_map": {
+    "layer_1": [
+      1,
+      6
+    ],
+    "layer_2": [
+      2,
+      7
+    ],
+    "layer_3": [
+      3,
+      8
+    ],
+    "layer_4": [
+      4,
+      9
+    ],
+    "layer_5": [
+      5,
+      10
+    ]
+  },
+  "unloaded_reference_z": null,
+  "contact_cutoff": 6.0525,
+  "cutoff_source": "uff_sigma_k1.5",
+  "thermostat_scheme": "langevin_center_nve",
+  "tip_group_sizes": null,
+  "run_role": "label",
+  "load_requested": null,
+  "load_achieved": null,
+  "pressure_requested": 1.0,
+  "pressure_achieved": null,
+  "ramp_converged": null,
+  "ramp_r": null,
+  "ramp_iterations": null,
+  "drive_k": 3.1207545372303813,
+  "drive_rest_length": 0.0,
+  "geometry": {
+    "lat_c": 6.78527767140449,
+    "lat_c_source": "minimised",
+    "unit_cell": {
+      "xlo": 0.0,
+      "xhi": 3.1840664646845926,
+      "ylo": 0.0,
+      "yhi": 5.514964891509928,
+      "zlo": 0.0,
+      "zhi": 18.12711264635152
+    },
+    "cell_a": 3.1840664646845926,
+    "cell_b": 5.514964891509928,
+    "sheet_dims": {
+      "xlo": 0.0,
+      "xhi": 19.104398788107556,
+      "ylo": 0.0,
+      "yhi": 22.059859566039712,
+      "zlo": -7.499999999999998,
+      "zhi": 10.627112646351522
+    },
+    "atoms_per_layer": 144,
+    "layer_thickness": 3.127112646351518,
+    "tip_r": null
+  },
+  "ramp_by_load": null,
+  "load_achieved_by_load": null,
+  "wall_time_s": null,
+  "n_procs": null,
+  "atoms_per_proc": null
+}

@@ -6,11 +6,11 @@ group 2D_all type 2 3 4 5
 group 2D_core type 2 3 4 5
 group layer_1 type 2 4
 group layer_2 type 3 5
-pair_style hybrid sw sw sw lj/cut 11.0
+pair_style hybrid sw sw/mod sw/mod lj/cut 11.0
 # Self-interactions (intra-component)
-pair_coeff * * sw 1 potentials/Si.sw Si NULL NULL NULL NULL # tip
-pair_coeff * * sw 2 potentials/MoS2_wen.sw NULL Mo NULL S NULL # sheet Layer 1
-pair_coeff * * sw 3 potentials/MoS2_wen.sw NULL NULL Mo NULL S # sheet Layer 2
+pair_coeff * * sw potentials/Si.sw Si NULL NULL NULL NULL # tip
+pair_coeff * * sw/mod 1 potentials/mos2_jiang3.sw NULL Mo NULL S NULL # sheet Layer 1
+pair_coeff * * sw/mod 2 potentials/mos2_jiang3.sw NULL NULL Mo NULL S # sheet Layer 2
 
 # Cross-interactions (inter-component LJ)
 pair_coeff 1 2*3 lj/cut 0.00650624430479018 3.6735 # Si(tip)-Mo(sheet)

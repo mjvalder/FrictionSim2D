@@ -1429,11 +1429,12 @@ class TestOneMLIPInstancePerCell:
         pm.register_component(
             'tip', make_component_config(tmp_path, 'sw', str(sw), kind='tip'))
         pm.register_component(
-            'sheet', make_component_config(tmp_path, 'sw', str(_SW / 'MoS2_wen.sw')),
+            'sheet', make_component_config(tmp_path, 'sw/mod', str(_SW / 'mos2_jiang3.sw')),
             n_layers=3)
 
-        # 1 for the tip + 3 for the 3-layer sheet (is_sheet_lj('sw') is True).
-        assert pm.potential_usage['sw'] == 4
+        # 1 for the tip; 3 sw/mod for the 3-layer sheet (is_sheet_lj is True).
+        assert pm.potential_usage['sw'] == 1
+        assert pm.potential_usage['sw/mod'] == 3
 
 
 class TestCellScopedMLIPEmission:
@@ -1616,7 +1617,7 @@ class TestMLIPSuppressesCrossLJ:
         pm.register_component(
             'tip', make_component_config(tmp_path, 'sw', str(_SW / 'Si.sw'), kind='tip'))
         pm.register_component(
-            'sheet', make_component_config(tmp_path, 'sw', str(_SW / 'MoS2_wen.sw')))
+            'sheet', make_component_config(tmp_path, 'sw/mod', str(_SW / 'mos2_jiang3.sw')))
         pm.add_cross_interaction('tip', 'sheet')
 
         assert len(pm.cross_interaction_commands) == 2  # Si-Mo, Si-S

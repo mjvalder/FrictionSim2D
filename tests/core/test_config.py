@@ -564,14 +564,14 @@ def test_flake_sections_fold_into_flake_sheets():
     raw = {
         "general": {"temp": 300, "scan_speed": 1, "hetero_stacking": "grouped"},
         "2D": {"mat": "h-MoS2", "cif_path": "frictionsim2d/data/materials/h-MoS2.cif",
-               "pot_path": "frictionsim2d/data/potentials/sw/MoS2_wen.sw", "pot_type": "sw",
+               "pot_path": "frictionsim2d/data/potentials/sw/mos2_jiang3.sw", "pot_type": "sw/mod",
                "x": 30.0, "y": 30.0, "layers": [1]},
         "Flake": {"shape": "hexagon", "size": 24.0},
         "Flake-1": {"mat": "h-MoS2", "cif_path": "frictionsim2d/data/materials/h-MoS2.cif",
-                    "pot_path": "frictionsim2d/data/potentials/sw/MoS2_wen.sw", "pot_type": "sw",
+                    "pot_path": "frictionsim2d/data/potentials/sw/mos2_jiang3.sw", "pot_type": "sw/mod",
                     "x": 12.0, "y": 12.0, "layers": [1]},
         "Flake-2": {"mat": "h-WS2", "cif_path": "frictionsim2d/data/materials/h-WS2.cif",
-                    "pot_path": "frictionsim2d/data/potentials/sw/sw_lammps/t-WS2.sw", "pot_type": "sw",
+                    "pot_path": "frictionsim2d/data/potentials/sw/sw_lammps/t-WS2.sw", "pot_type": "sw/mod",
                     "x": 12.0, "y": 12.0, "layers": [1]},
     }
     cfg = SheetOnSheetSimulationConfig(**raw, settings=load_settings())
@@ -584,7 +584,7 @@ def test_no_flake_sections_leaves_flake_sheets_empty():
     from frictionsim2d.core.config import SheetOnSheetSimulationConfig, load_settings
     raw = {"general": {"temp": 300, "scan_speed": 1},
            "2D": {"mat": "h-MoS2", "cif_path": "frictionsim2d/data/materials/h-MoS2.cif",
-                  "pot_path": "frictionsim2d/data/potentials/sw/MoS2_wen.sw", "pot_type": "sw",
+                  "pot_path": "frictionsim2d/data/potentials/sw/mos2_jiang3.sw", "pot_type": "sw/mod",
                   "x": 12.0, "y": 12.0, "layers": [1]}}
     cfg = SheetOnSheetSimulationConfig(**raw, settings=load_settings())
     assert cfg.flake_sheets == []
@@ -625,7 +625,7 @@ def test_sheetonsheet_flake_may_still_omit_its_material():
     from frictionsim2d.core.config import SheetOnSheetSimulationConfig, load_settings
     raw = {"general": {"temp": 300, "scan_speed": 1},
            "2D": {"mat": "h-MoS2", "cif_path": "frictionsim2d/data/materials/h-MoS2.cif",
-                  "pot_path": "frictionsim2d/data/potentials/sw/MoS2_wen.sw", "pot_type": "sw",
+                  "pot_path": "frictionsim2d/data/potentials/sw/mos2_jiang3.sw", "pot_type": "sw/mod",
                   "x": 30.0, "y": 30.0, "layers": [1]},
            "Flake": {"shape": "hexagon", "size": 10.0}}
     cfg = SheetOnSheetSimulationConfig(**raw, settings=load_settings())
@@ -1322,8 +1322,8 @@ class TestSheetSectionsAgreeOnDispersion:
                 'Flake-2': self._sheet(tmp_path, dispersion='none')})
 
     def test_classical_hetero_may_differ_on_allow_unbound(self, tmp_path):
-        sw = lambda **o: self._sheet(tmp_path, pot_type='sw', pot_path=str(
-            Path(__file__).resolve().parents[2] / 'frictionsim2d' / 'data' / 'potentials' / 'sw' / 'MoS2_wen.sw'),
+        sw = lambda **o: self._sheet(tmp_path, pot_type='sw/mod', pot_path=str(
+            Path(__file__).resolve().parents[2] / 'frictionsim2d' / 'data' / 'potentials' / 'sw' / 'mos2_jiang3.sw'),
             lat_c=None, **o)
         cfg = self._config(tmp_path, {'2D-1': sw(), '2D-2': sw(allow_unbound=True)})
         assert len(cfg.sheets) == 2
@@ -1455,6 +1455,13 @@ def test_blank_pot_type_is_inferred_from_the_file(tmp_path):
     assert sheet.pot_type == 'tersoff'
     raw = fill_material_names({'2D': {'pot_path': 'potentials/sw/MoS2_sevik.sw'}})
     assert raw['2D']['pot_type'] == 'sw'
-    with pytest.raises(ValueError, match='variant pair style'):
-        SheetConfig(cif_path=str(cif), pot_path='potentials/tersoff/Si.tersoff.modc',
+    # The variant styles are read from the file too.
+    assert SheetConfig(cif_path=str(cif), pot_path='potentials/tersoff/Si.tersoff.modc',
+                       x=10, y=10, layers=[1]).pot_type == 'tersoff/mod/c'
+    assert SheetConfig(cif_path=str(cif), pot_path='potentials/sw/mos2_jiang3.sw',
+                       x=10, y=10, layers=[1]).pot_type == 'sw/mod'
+    assert SheetConfig(cif_path=str(cif), pot_path='potentials/sw/MoS2_wen.sw',
+                       x=10, y=10, layers=[1]).pot_type == 'sw/angle/table'
+    with pytest.raises(ValueError, match='does not match the potential file'):
+        SheetConfig(cif_path=str(cif), pot_type='sw', pot_path='potentials/sw/MoS2_wen.sw',
                     x=10, y=10, layers=[1])

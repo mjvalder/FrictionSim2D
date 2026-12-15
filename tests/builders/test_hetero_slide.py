@@ -44,10 +44,10 @@ def _settings():
 def _hetero_2p2_config():
     raw = {
         "general": {"temp": 300, "scan_speed": 1, "hetero_stacking": "grouped"},
-        "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/MoS2_wen.sw",
-                 "pot_type": "sw", "x": 12.0, "y": 12.0, "layers": [2]},
+        "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/mos2_jiang3.sw",
+                 "pot_type": "sw/mod", "x": 12.0, "y": 12.0, "layers": [2]},
         "2D-2": {"mat": "h-WS2", "cif_path": f"{MAT}/h-WS2.cif", "pot_path": f"{POT}/sw_lammps/t-WS2.sw",
-                 "pot_type": "sw", "x": 12.0, "y": 12.0, "layers": [2]},
+                 "pot_type": "sw/mod", "x": 12.0, "y": 12.0, "layers": [2]},
     }
     return SheetOnSheetSimulationConfig(**raw, settings=_settings())
 
@@ -55,10 +55,10 @@ def _hetero_2p2_config():
 def _hetero_config(layers_a, layers_b):
     raw = {
         "general": {"temp": 300, "scan_speed": 1, "hetero_stacking": "grouped"},
-        "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/MoS2_wen.sw",
-                 "pot_type": "sw", "x": 12.0, "y": 12.0, "layers": [layers_a]},
+        "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/mos2_jiang3.sw",
+                 "pot_type": "sw/mod", "x": 12.0, "y": 12.0, "layers": [layers_a]},
         "2D-2": {"mat": "h-WS2", "cif_path": f"{MAT}/h-WS2.cif", "pot_path": f"{POT}/sw_lammps/t-WS2.sw",
-                 "pot_type": "sw", "x": 12.0, "y": 12.0, "layers": [layers_b]},
+                 "pot_type": "sw/mod", "x": 12.0, "y": 12.0, "layers": [layers_b]},
     }
     return SheetOnSheetSimulationConfig(**raw, settings=_settings())
 
@@ -472,8 +472,8 @@ def _single_material_config():
     """A homogeneous config with a single [2D] section -> cfg.sheets has length 1."""
     raw = {
         "general": {"temp": 300, "scan_speed": 1},
-        "2D": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/MoS2_wen.sw",
-               "pot_type": "sw", "x": 8, "y": 8, "layers": [4]},
+        "2D": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/mos2_jiang3.sw",
+               "pot_type": "sw/mod", "x": 8, "y": 8, "layers": [4]},
     }
     return SheetOnSheetSimulationConfig(**raw, settings=load_settings())
 
@@ -492,8 +492,8 @@ def _single_material_twist_config():
     """A single [2D] material with a twist angle -> same-material moiré."""
     raw = {
         "general": {"temp": 300, "scan_speed": 1, "twist_angle": 21.8},
-        "2D": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/MoS2_wen.sw",
-               "pot_type": "sw", "x": 4.0, "y": 4.0, "layers": [4]},
+        "2D": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/mos2_jiang3.sw",
+               "pot_type": "sw/mod", "x": 4.0, "y": 4.0, "layers": [4]},
     }
     return SheetOnSheetSimulationConfig(**raw, settings=load_settings())
 
@@ -521,17 +521,17 @@ def test_hetero_sheet_job_name_differs_by_full_pair():
     the same sheet-1-alone collision confirmed on HeteroAFMSimulation."""
     raw_a = {
         "general": {"temp": 300, "scan_speed": 1, "hetero_stacking": "grouped"},
-        "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/MoS2_wen.sw",
-                 "pot_type": "sw", "x": 12.0, "y": 12.0, "layers": [2]},
+        "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/mos2_jiang3.sw",
+                 "pot_type": "sw/mod", "x": 12.0, "y": 12.0, "layers": [2]},
         "2D-2": {"mat": "h-WS2", "cif_path": f"{MAT}/h-WS2.cif", "pot_path": f"{POT}/sw_lammps/t-WS2.sw",
-                 "pot_type": "sw", "x": 12.0, "y": 12.0, "layers": [2]},
+                 "pot_type": "sw/mod", "x": 12.0, "y": 12.0, "layers": [2]},
     }
     raw_b = {
         "general": {"temp": 300, "scan_speed": 1, "hetero_stacking": "grouped"},
-        "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/MoS2_wen.sw",
-                 "pot_type": "sw", "x": 12.0, "y": 12.0, "layers": [2]},
+        "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/mos2_jiang3.sw",
+                 "pot_type": "sw/mod", "x": 12.0, "y": 12.0, "layers": [2]},
         "2D-2": {"mat": "h-WSe2", "cif_path": f"{MAT}/h-WS2.cif", "pot_path": f"{POT}/sw_lammps/t-WS2.sw",
-                 "pot_type": "sw", "x": 12.0, "y": 12.0, "layers": [2]},
+                 "pot_type": "sw/mod", "x": 12.0, "y": 12.0, "layers": [2]},
     }
     cfg_a = SheetOnSheetSimulationConfig(**raw_a, settings=load_settings())
     cfg_b = SheetOnSheetSimulationConfig(**raw_b, settings=load_settings())
@@ -615,10 +615,10 @@ def _twisted_moire_config():
     raw = {
         "general": {"temp": 300, "scan_speed": 100, "hetero_stacking": "grouped",
                     "twist_angle": 21.8},
-        "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/MoS2_wen.sw",
-                 "pot_type": "sw", "x": 8.0, "y": 8.0, "layers": [2]},
+        "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/mos2_jiang3.sw",
+                 "pot_type": "sw/mod", "x": 8.0, "y": 8.0, "layers": [2]},
         "2D-2": {"mat": "h-WS2", "cif_path": f"{MAT}/h-WS2.cif", "pot_path": f"{POT}/sw_lammps/t-WS2.sw",
-                 "pot_type": "sw", "x": 8.0, "y": 8.0, "layers": [2]},
+                 "pot_type": "sw/mod", "x": 8.0, "y": 8.0, "layers": [2]},
     }
     return SheetOnSheetSimulationConfig(**raw, settings=_settings())
 
@@ -834,10 +834,10 @@ def _hetero_mos2_wse2_config(style="lj", wse2_g=None, **general):
         "general": {"temp": 300, "scan_speed": 1, "hetero_stacking": "grouped",
                     "pressure": 0.1, "interlayer_style": style, **general},
         "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif",
-                 "pot_path": f"{POT}/MoS2_wen.sw", "pot_type": "sw",
+                 "pot_path": f"{POT}/mos2_jiang3.sw", "pot_type": "sw/mod",
                  "x": size, "y": size, "layers": [2]},
         "2D-2": {"mat": "h-WSe2", "cif_path": f"{MAT}/h-WSe2.cif",
-                 "pot_path": f"{POT}/sw_lammps/h-WSe2.sw", "pot_type": "sw",
+                 "pot_path": f"{POT}/sw_lammps/h-WSe2.sw", "pot_type": "sw/mod",
                  "x": size, "y": size, "layers": [2]},
         "lattice_match": {"strain_tol": 0.04},
     }

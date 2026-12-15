@@ -262,7 +262,7 @@ class TestFullCellMeansOneInstance:
         """The mirror image: MLIP on the tip, classical sheet."""
         from frictionsim2d.core.config import TipConfig
         from frictionsim2d.core.mlip import validate_mlip_cell
-        sheet = self._sheet(tmp_path, 'sw', 'MoS2_wen.sw')
+        sheet = self._sheet(tmp_path, 'sw', 'mos2_jiang3.sw')
         cif = tmp_path / 'Si.cif'
         cif.write_text('#', encoding='utf-8')
         model = tmp_path / 'm.pth'
@@ -289,7 +289,7 @@ class TestFullCellMeansOneInstance:
 
     def test_classical_only_cell_is_untouched(self, tmp_path):
         from frictionsim2d.core.mlip import validate_mlip_cell
-        sheet = self._sheet(tmp_path, 'sw', 'MoS2_wen.sw')
+        sheet = self._sheet(tmp_path, 'sw', 'mos2_jiang3.sw')
         validate_mlip_cell(sheet, components=[('tip', self._sw_tip(tmp_path))],
                            constraint_mode='atom_bonds')  # must not raise
 

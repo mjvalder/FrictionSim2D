@@ -38,7 +38,8 @@ from ...potentials.utils import (
 from ...interfaces.lammps_monolayer import restore_masses_section
 from ...interfaces.jinja import render_lammps_commands
 from ...interfaces.lammps import (
-    create_lammps_instance, replicate_data_file, run_lammps_commands, run_on_data_file)
+    create_lammps_instance, replicate_data_file, run_lammps_commands, run_on_data_file,
+    with_absolute_tables)
 # No cycle: builders/utils/interlayer imports only frictionsim2d.potentials.interlayer.
 from ..utils.interlayer import interlayer_style, set_interlayer_from_config
 from ...potentials.interlayer import CHALCOGENS, chalcogen_split_elements
@@ -1513,7 +1514,8 @@ def stack_multilayer_sheet(
         'molecule_groups': [f'layer_{i}' for i in range(1, layers_for_setup + 1)],
     }
 
-    commands = render_lammps_commands('common/stack_layers.lmp', context)
+    commands = with_absolute_tables(
+        render_lammps_commands('common/stack_layers.lmp', context))
 
     lmp = create_lammps_instance()
     try:

@@ -193,8 +193,8 @@ def mos2_sheet_config(materials_path, potentials_path) -> SheetConfig:
     """MoS2 sheet configuration using SW potential."""
     return SheetConfig(
         mat='h-MoS2',
-        pot_type='sw',
-        pot_path=str(potentials_path / 'sw' / 'MoS2_wen.sw'),
+        pot_type='sw/mod',
+        pot_path=str(potentials_path / 'sw' / 'mos2_jiang3.sw'),
         cif_path=str(materials_path / 'h-MoS2.cif'),
         x=50.0,
         y=50.0,
@@ -207,8 +207,8 @@ def mos2_multilayer_config(materials_path, potentials_path) -> SheetConfig:
     """MoS2 4-layer sheet configuration for sheet-on-sheet."""
     return SheetConfig(
         mat='h-MoS2',
-        pot_type='sw',
-        pot_path=str(potentials_path / 'sw' / 'MoS2_wen.sw'),
+        pot_type='sw/mod',
+        pot_path=str(potentials_path / 'sw' / 'mos2_jiang3.sw'),
         cif_path=str(materials_path / 'h-MoS2.cif'),
         x=50.0,
         y=50.0,

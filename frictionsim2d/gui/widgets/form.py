@@ -1784,14 +1784,23 @@ class SectionForm(QGroupBox):
         if not hasattr(editor, 'set_inferred'):
             return
         pot_path = self.document.get(self.section.key, 'pot_path')
-        inferred = None
-        if isinstance(pot_path, str) and pot_path.strip():
-            from ...potentials.utils import resolve_pot_type  # pylint: disable=import-outside-toplevel
-            try:
-                inferred = resolve_pot_type(pot_path.strip()).pot_type
-            except ValueError:
-                inferred = None
-        editor.set_inferred(inferred)
+        cif_path = self.document.get(self.section.key, 'cif_path')
+        # pylint: disable-next=import-outside-toplevel
+        from ...core.config import detected_pot_type, section_pot_types
+        from ...core.mlip import is_mlip  # pylint: disable=import-outside-toplevel
+        inferred = section_pot_types({'pot_path': pot_path, 'cif_path': cif_path})[0]
+        reason = ''
+        if inferred is not None and isinstance(pot_path, str):
+            if Path(pot_path.strip()).suffix == '' and is_mlip(inferred):
+                reason = 'a folder of models: the run takes the one for its elements'
+            else:
+                try:
+                    reason = detected_pot_type(
+                        pot_path.strip(), cif_path if isinstance(cif_path, str)
+                        and '{' not in cif_path else None).reason
+                except (ValueError, OSError):
+                    reason = ''
+        editor.set_inferred(inferred, reason)
 
     def _on_editor_edited(self, key: str) -> None:
         if not self._loading:

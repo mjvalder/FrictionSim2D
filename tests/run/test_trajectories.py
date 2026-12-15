@@ -10,9 +10,9 @@ from frictionsim2d.run.trajectories import (
     run_trajectories, type_map)
 
 SNAPSHOT = Path(__file__).resolve().parents[1] / 'fixtures' / 'deck_snapshot'
-AFM_RUN = 'afm/MoS2/100x_100y/sub_amorph-Si_tip_Si_r25/K300/pot_sw_MoS2_wen'
-FLAKE_RUN = 'sheetonsheet/h-MoS2+flake-h-MoS2/24x_24y/K300/pot_sw_MoS2_wen'
-HETERO_RUN = 'sheetonsheet/h-MoS2+h-WS2/12x_12y/K300/pot_sw_MoS2_wen'
+AFM_RUN = 'afm/MoS2/100x_100y/sub_amorph-Si_tip_Si_r25/K300/pot_sw-mod_mos2_jiang3'
+FLAKE_RUN = 'sheetonsheet/h-MoS2+flake-h-MoS2/24x_24y/K300/pot_sw-mod_mos2_jiang3'
+HETERO_RUN = 'sheetonsheet/h-MoS2+h-WS2/12x_12y/K300/pot_sw-mod_mos2_jiang3'
 
 
 def _package(tmp_path: Path, case: str, name: str = 'pkg') -> Path:

@@ -169,13 +169,14 @@ def interlayer_styles(values: Mapping[str, Any]) -> Tuple[str, ...]:
 def _sheet_needs_external_interlayer(values: Mapping[str, Any]) -> bool:
     """Some sheet's potential has no interlayer term of its own.
 
-    An unset ``pot_type`` counts: it is not yet known to carry one, and
+    A type nothing decides yet counts: it is not yet known to carry one, and
     hiding the style there would drop it from the document.
     """
     # pylint: disable=import-outside-toplevel
+    from ...core.config import section_pot_types
     from ...potentials.utils import POTENTIALS_WITH_INTERNAL_LJ
     for key in sheet_sections(values):
-        for pot in _as_list(values[key].get('pot_type')):
+        for pot in section_pot_types(values[key]):
             if str(pot or '').strip().lower() not in POTENTIALS_WITH_INTERNAL_LJ:
                 return True
     return False

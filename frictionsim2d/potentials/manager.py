@@ -112,6 +112,55 @@ def stage_model_file(src: Path, dest: Path,
     shutil.copy2(src, dest)
 
 
+def stage_potential_file(src: Union[str, Path], dest: Union[str, Path],
+                         prefix: Optional[str] = None,
+                         link_from: Optional[Path] = None) -> List[Path]:
+    """Stage a potential at ``dest`` with the files it makes LAMMPS read.
+
+    The potential itself goes through :func:`stage_model_file`. A MEAM
+    parameter file's library is copied next to it. An
+    ``sw/angle/table`` file's angle tables are copied next to it, and the
+    staged copy names them as ``pair_coeff`` names the potential --
+    ``<prefix>/<table>``, or the absolute path -- because LAMMPS opens them
+    relative to the run's working directory, not to the potential file.
+
+    Returns:
+        The staged companion files (empty for a single-file potential).
+    """
+    src, dest = Path(src), Path(dest)
+    if not dest.exists():
+        stage_model_file(src, dest, link_from=link_from)
+    if src.suffix.lower() == '.meam':
+        # pylint: disable-next=import-outside-toplevel
+        from .detect import companion_files as meam_companions
+        staged = []
+        for library in meam_companions(src, 'meam'):
+            target = dest.parent / library.name
+            if not target.exists():
+                stage_model_file(library, target)
+            staged.append(target)
+        return staged
+    if src.suffix.lower() != '.sw':
+        return []
+    # pylint: disable-next=import-outside-toplevel
+    from .detect import companion_files, retarget_tables
+    tables = companion_files(src, 'sw/angle/table')
+    if not tables:
+        return []
+    refs, staged = {}, []
+    for table in tables:
+        target = dest.parent / table.name
+        if not target.exists():
+            shutil.copy2(table, target)
+        staged.append(target)
+        refs[table.name] = f"{prefix}/{table.name}" if prefix else str(target)
+    text = retarget_tables(src.read_text(encoding='utf-8'), refs)
+    if dest.read_text(encoding='utf-8') != text:
+        dest.unlink()             # may be a hard link to the library file
+        dest.write_text(text, encoding='utf-8')
+    return staged
+
+
 def _element_mass(element: str) -> Optional[float]:
     """Atomic mass of ``element`` in amu, or ``None`` (with a warning) if ASE has none."""
     from ase.data import atomic_masses, atomic_numbers  # pylint: disable=import-outside-toplevel
@@ -559,12 +608,12 @@ class PotentialManager:
                 f"amorph = 'c', or prepare the amorphous structure separately "
                 f"with a classical potential. See documentation/simulations/mlip.md §1."
             )
-        pot_path = self._get_potential_path(config.pot_path)
+        files = self._coeff_files(config.pot_path, pot_type, elements)
 
         commands.append(f"pair_style {pot_type}")
 
         element_str = ' '.join(elements)
-        commands.append(f"pair_coeff * * {pot_path} {element_str}")
+        commands.append(f"pair_coeff * * {files} {element_str}")
 
         for i, elem in enumerate(elements, 1):
             mass = _element_mass(elem)
@@ -768,13 +817,15 @@ class PotentialManager:
             dest_dir = self.potentials_dir
             prefix = self.potentials_prefix
         else:
-            return original_path
+            # Not staged: LAMMPS must still find any angle table it names.
+            # pylint: disable-next=import-outside-toplevel
+            from .detect import with_absolute_tables
+            return with_absolute_tables(original_path) if src_path.is_file() else original_path
 
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest_path = dest_dir / src_path.name
 
-        if not dest_path.exists():
-            stage_model_file(src_path, dest_path)
+        stage_potential_file(src_path, dest_path, prefix)
 
         if prefix:
             return f"{prefix}/{src_path.name}"
@@ -1104,8 +1155,29 @@ class PotentialManager:
         """
         index_str = f" {pot_index}" if self.potential_usage[pot_type] > 1 else ""
         atom_list = self.types.build_null_map(name, layer=layer)
-        pot_path = self._get_potential_path(c_conf.pot_path)
-        return f"pair_coeff * * {pot_type}{index_str} {pot_path} {' '.join(atom_list)}"
+        files = self._coeff_files(c_conf.pot_path, pot_type, atom_list)
+        return f"pair_coeff * * {pot_type}{index_str} {files} {' '.join(atom_list)}"
+
+    def _coeff_files(self, pot_path: str, pot_type: str, atom_list: Sequence[str]) -> str:
+        """The file part of a ``pair_coeff`` line, staged: the potential file,
+        or for MEAM ``<library> <elements> <parameter file or NULL>``.
+
+        Raises:
+            ValueError: a MEAM library without one of the elements.
+        """
+        staged = self._get_potential_path(pot_path)
+        if normalize_potential_type(pot_type) != 'meam':
+            return staged
+        # pylint: disable-next=import-outside-toplevel
+        from .detect import meam_files, meam_library_elements
+        library, param = meam_files(Path(pot_path))
+        elements = list(dict.fromkeys(a for a in atom_list if a != 'NULL'))
+        missing = [e for e in elements if e not in meam_library_elements(library)]
+        if missing:
+            raise ValueError(f"The MEAM library {library.name} has no entry for "
+                             f"{', '.join(missing)}.")
+        library_ref = self._get_potential_path(str(library))
+        return f"{library_ref} {' '.join(elements)} {staged if param is not None else 'NULL'}"
 
     def _add_layer_self_interaction(self, comp: Dict, layer: int,
                                     base_pot_index: int):
@@ -1761,13 +1833,14 @@ class PotentialManager:
 
         tokens = main.split()
         # pair_coeff * * pot_type [index] path elements...
-        # Find the path token (starts with / or contains .)
-        for i in range(3, len(tokens)):
-            if '/' in tokens[i] or '.' in tokens[i]:
-                cleaned = ' '.join(tokens[:3] + tokens[i:])
-                return f"{cleaned}{comment}"
-
-        return cmd
+        # tokens[3] is the style -- which may itself hold a '/' (sw/mod,
+        # sw/angle/table), so it is dropped by position, not by its look.
+        if len(tokens) < 5:
+            return cmd
+        rest = tokens[4:]
+        if rest[0].isdigit():
+            rest = rest[1:]
+        return f"{' '.join(tokens[:3] + rest)}{comment}"
 
     def _pair_style_parts(self, has_lj: bool) -> List[str]:
         """The ``pair_style`` sub-style tokens, in emission order.
@@ -1857,6 +1930,9 @@ class PotentialManager:
                     f.write(f"{line}\n")
                 f.write("\n")
 
+            if 'sw/angle/table' in style_parts:
+                f.write("# sw/angle/table needs LAMMPS 19 Nov 2024 or newer: older versions\n"
+                        "# stop with 'Illegal angle' on exactly collinear atoms.\n")
             if use_hybrid:
                 hybrid_style = 'hybrid/overlay' if overlay else 'hybrid'
                 f.write(f"pair_style {hybrid_style} {' '.join(style_parts)}\n")

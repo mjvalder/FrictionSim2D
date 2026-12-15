@@ -27,7 +27,7 @@ def test_find_examples_dir_is_the_packaged_library():
     found = find_examples_dir()
     assert found == REPO / 'frictionsim2d' / 'data'
     assert (found / 'materials' / 'h-MoS2.cif').is_file()
-    assert (found / 'potentials' / 'sw' / 'MoS2_wen.sw').is_file()
+    assert (found / 'potentials' / 'sw' / 'mos2_jiang3.sw').is_file()
 
 
 def test_tiers_order_workspace_first(roots):

@@ -157,14 +157,20 @@ def _sheet(view, _values):
     return view.sheet
 
 
+def _own_pot_type(values) -> str:
+    """The section's potential type, stated or read from its file/folder."""
+    from .config import section_pot_types  # pylint: disable=import-outside-toplevel
+    return str(section_pot_types(values)[0] or '')
+
+
 def _own_mlip(_view, values):
-    return is_mlip(str(values.get('pot_type') or ''))
+    return is_mlip(_own_pot_type(values))
 
 
 def _unbound_possible(_view, values):
     """``allow_unbound`` only matters where :func:`core.mlip.check_bound_stack`
     would refuse: an MLIP that does not bind layers, no D3, more than one layer."""
-    pot_type = str(values.get('pot_type') or '')
+    pot_type = _own_pot_type(values)
     if not is_mlip(pot_type) or get_mlip(pot_type).binds_interlayer:
         return False
     if str(values.get('dispersion') or 'none').strip().lower() != 'none':
@@ -443,10 +449,9 @@ def run_view(config: Mapping[str, Any], model: str,
     sheets = [sections[k] for k in sections if _SHEET_KEY.match(k)]
     components = [v for k, v in sections.items()
                   if _section_of(k) in ('sheet', 'tip', 'sub', 'flake') or k == 'quench']
+    from .config import section_pot_types  # pylint: disable=import-outside-toplevel
     pot_types = tuple(sorted({str(t).strip().lower() for c in components
-                              for t in (c.get('pot_type') if isinstance(c.get('pot_type'), list)
-                                        else [c.get('pot_type')])
-                              if not _blank(t)}))
+                              for t in section_pot_types(c) if not _blank(t)}))
     return RunView(
         model=model,
         settings=settings if settings is not None else GlobalSettings(),
@@ -459,7 +464,7 @@ def run_view(config: Mapping[str, Any], model: str,
         amorphous=any(str(sections.get(c, {}).get('amorph', '')).strip() == 'a'
                       for c in ('tip', 'sub')),
         pot_types=pot_types,
-        d3=any(is_mlip(str(s.get('pot_type') or ''))
+        d3=any(is_mlip(_own_pot_type(s))
                and str(s.get('dispersion', '')).strip().lower() == 'd3' for s in sheets),
     )
 

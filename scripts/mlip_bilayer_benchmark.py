@@ -146,6 +146,7 @@ def render_deck(
     *,
     model_path: Optional[str] = None,
     sw_path: Optional[str] = None,
+    sw_style: str = "sw",
     elements: Sequence[str] = DEFAULT_ELEMENTS,
     d3: Optional[D3Settings] = None,
     lj_epsilon: float = 0.0224,
@@ -160,6 +161,8 @@ def render_deck(
             directory, or absolute).
         model_path: MLIP model file (required for deepmd/mace).
         sw_path: Stillinger-Weber potential file (required for ``sw``).
+        sw_style: its pair style as read from the file (``sw``, ``sw/mod``,
+            ``sw/angle/table``; see :func:`sw_style_of`).
         elements: one element symbol per atom type, layer-major
             (``Mo S Mo S`` for a bilayer).
         d3: enable a ``dispersion/d3`` overlay. MLIP only — D3 needs a real
@@ -213,7 +216,7 @@ def render_deck(
             )
         lines.extend(
             _sw_reference_pair_lines(
-                sw_path, elements, lj_epsilon, lj_sigma, lj_cutoff
+                sw_path, elements, lj_epsilon, lj_sigma, lj_cutoff, sw_style
             )
         )
 
@@ -233,6 +236,7 @@ def _sw_reference_pair_lines(
     lj_epsilon: float,
     lj_sigma: float,
     lj_cutoff: float,
+    sw_style: str = "sw",
 ) -> List[str]:
     """Classical reference: one SW instance per layer + interlayer lj/cut.
 
@@ -243,7 +247,7 @@ def _sw_reference_pair_lines(
     """
     n_layers = len(elements) // 2
     lines = [
-        "pair_style hybrid " + " ".join(["sw"] * n_layers)
+        "pair_style hybrid " + " ".join([sw_style] * n_layers)
         + f" lj/cut {lj_cutoff}"
     ]
     for layer in range(n_layers):
@@ -252,7 +256,7 @@ def _sw_reference_pair_lines(
             for i in range(len(elements))
         ]
         lines.append(
-            f"pair_coeff * * sw {layer + 1} {sw_path} {' '.join(atom_map)}"
+            f"pair_coeff * * {sw_style} {layer + 1} {sw_path} {' '.join(atom_map)}"
         )
     for lower in range(n_layers):
         for upper in range(lower + 1, n_layers):
@@ -578,6 +582,12 @@ def in_plane_area(atoms) -> float:
     return float(abs(np.cross(cell[0], cell[1])[2]))
 
 
+def sw_style_of(path: str) -> str:
+    """The pair style an SW file is for, read from the file (as a run reads it)."""
+    from frictionsim2d.potentials.detect import detect_pot_type  # pylint: disable=import-outside-toplevel
+    return detect_pot_type(Path(path).expanduser()).pot_type
+
+
 def stage_potential(path: str, workdir: Path) -> str:
     """Link (or copy) a model/potential into ``workdir``; return its basename.
 
@@ -590,6 +600,12 @@ def stage_potential(path: str, workdir: Path) -> str:
     source = Path(path).expanduser().resolve()
     if not source.is_file():
         raise FileNotFoundError(f"potential/model file not found: {path}")
+    if source.suffix.lower() == ".sw":
+        # An sw/angle/table file names its tables by bare name, which LAMMPS
+        # opens from the run directory: stage them beside it.
+        from frictionsim2d.potentials.detect import companion_files  # pylint: disable=import-outside-toplevel
+        for table in companion_files(source, "sw/angle/table"):
+            stage_potential(str(table), workdir)
     target = workdir / source.name
     if target.resolve() == source:
         return source.name
@@ -739,6 +755,7 @@ def _single_point(
         data_file=data.name,
         model_path=stage_potential(args.model, workdir) if args.model else None,
         sw_path=stage_potential(args.pot, workdir) if args.pot else None,
+        sw_style=sw_style_of(args.pot) if args.pot else "sw",
         d3=d3,
         lj_epsilon=args.lj_epsilon,
         lj_sigma=args.lj_sigma,

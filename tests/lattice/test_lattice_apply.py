@@ -126,7 +126,7 @@ def test_rotate_flake_in_plane_twists_lattice_and_keeps_box(tmp_path):
     MAT, POT = "frictionsim2d/data/materials", "frictionsim2d/data/potentials/sw"
     flake_cfg = FlakeConfig(shape="hexagon", size=28.0,
                             mat="h-MoS2", cif_path=f"{MAT}/h-MoS2.cif",
-                            pot_path=f"{POT}/MoS2_wen.sw", pot_type="sw")
+                            pot_path=f"{POT}/mos2_jiang3.sw", pot_type="sw/mod")
     src_path, _ = build_flake_component(flake_cfg, tmp_path, corner_radius=3.0)
     a0 = read(str(src_path), format="lammps-data")
 

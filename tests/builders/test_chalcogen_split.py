@@ -25,7 +25,7 @@ SNAPSHOT = Path(__file__).parent / "data" / "sheet_lj_jiang3_snapshot"
 
 
 def _sheet(pot: str, layers: int = 2) -> SheetConfig:
-    return SheetConfig(mat="h-MoS2", pot_type="sw", pot_path=str(SW / pot),
+    return SheetConfig(mat="h-MoS2", pot_path=str(SW / pot),
                        cif_path=str(MAT / "h-MoS2.cif"), x=12.0, y=12.0,
                        layers=[layers], lat_c=6.15)
 
@@ -65,7 +65,7 @@ def test_ilp_splits_single_chalcogen_in_the_potential_manager():
     for layer in range(2):
         ids = [int(t) for t in pm.types.get_layer_group_string("sheet", layer).split()]
         assert len(ids) == 3
-    sw = [ln for ln in pm.self_interaction_commands if " sw " in f" {ln} "]
+    sw = [ln for ln in pm.self_interaction_commands if " sw/mod " in f" {ln} "]
     assert len(sw) == 2
     for line in sw:
         tokens = line.split("#")[0].split()

@@ -38,6 +38,7 @@ def test_wheel_carries_the_library_not_the_examples(wheel):
     _, names = wheel
     assert 'frictionsim2d/data/materials/h-MoS2.cif' in names
     assert 'frictionsim2d/data/potentials/sw/MoS2_wen.sw' in names
+    assert 'frictionsim2d/data/potentials/sw/MoS2_wen.angle.table' in names   # its companion
     assert 'frictionsim2d/data/potentials/ilp/TMD.ILP' in names
     assert 'frictionsim2d/postprocessing/presets/publication.json' in names
     assert not [n for n in names if n.startswith('examples/')]

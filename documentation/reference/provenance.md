@@ -61,7 +61,8 @@ MATERIAL_ROLES = ('sheet', 'flake', 'tip', 'substrate')
 - **`substrate`** — the AFM/indent substrate.
 
 Each entry carries `name`, `role`, `pot_path`, `pot_type`,
-`pot_resolution_route`, `pot_file_sha256` — the same quadruple every builder
+`pot_resolution_route`, `pot_file_sha256` — `pot_type` as read from the file
+(see [configuration.md](../guides/configuration.md)); the same quadruple every builder
 family used to derive separately, now built once by
 `material_provenance(component, role)` and shared by all of them.
 
@@ -118,7 +119,11 @@ validation.
 ```
 
 `manifest.json` lists each CIF and potential file copied into the tree and
-the component that uses it.
+the component that uses it, with the source file's sha256. A potential's
+companion files are listed too (an `sw/angle/table` file's angle table). The
+staged `.sw` names its table by run path, so it differs from the library file
+by that path only; `checksum` and `pot_file_sha256` are those of the library
+file.
 
 AFM-family runs additionally nest per-layer directories (`L1`, `L2`, ...)
 under the model root; each holds its own `provenance.json`.

@@ -8,7 +8,7 @@ from frictionsim2d.run.trajectories import TypeInfo, TypeMap, type_map
 
 SNAPSHOT = Path(__file__).resolve().parents[1] / 'fixtures' / 'deck_snapshot'
 AFM_L2 = (SNAPSHOT / 'afm_config' / 'sim' / 'afm' / 'MoS2' / '100x_100y'
-          / 'sub_amorph-Si_tip_Si_r25' / 'K300' / 'pot_sw_MoS2_wen' / 'L2')
+          / 'sub_amorph-Si_tip_Si_r25' / 'K300' / 'pot_sw-mod_mos2_jiang3' / 'L2')
 
 
 def _afm_frame():

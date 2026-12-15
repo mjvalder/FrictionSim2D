@@ -19,7 +19,7 @@ from frictionsim2d.gui.trajectory.viewer import TrajectoryViewer  # noqa: E402
 from frictionsim2d.run.trajectories import run_trajectories, type_map  # noqa: E402
 
 SNAPSHOT = Path(__file__).resolve().parents[1] / 'fixtures' / 'deck_snapshot'
-AFM_RUN = 'afm/MoS2/100x_100y/sub_amorph-Si_tip_Si_r25/K300/pot_sw_MoS2_wen'
+AFM_RUN = 'afm/MoS2/100x_100y/sub_amorph-Si_tip_Si_r25/K300/pot_sw-mod_mos2_jiang3'
 
 #: One atom per AFM bilayer type (afm_config L2): 1-3 sub, 4-6 tip,
 #: 7/9 layer 1 Mo/S, 8/10 layer 2 Mo/S. Heights in Å inside a 0..100 box.

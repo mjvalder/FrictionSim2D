@@ -465,10 +465,10 @@ def test_preflight_sizes_the_periodic_substrate_as_built():
     """A 214.9 A request tiles to 67 whole h-MoS2 cells (213.3 A), which the
     214.8 A shipped block covers; the request alone would have refused."""
     run = {
-        '2D': {'mat': 'MoS2', 'pot_type': 'sw', 'cif_path': 'frictionsim2d/data/materials/h-MoS2.cif',
-               'pot_path': 'frictionsim2d/data/potentials/sw/MoS2_wen.sw', 'x': 214.9, 'y': 100.0,
+        '2D': {'mat': 'MoS2', 'pot_type': 'sw/mod', 'cif_path': 'frictionsim2d/data/materials/h-MoS2.cif',
+               'pot_path': 'frictionsim2d/data/potentials/sw/mos2_jiang3.sw', 'x': 214.9, 'y': 100.0,
                'layers': [1]},
-        'sub': {'mat': 'Si', 'amorph': 'a', 'thickness': 12.0, 'pot_type': 'sw',
+        'sub': {'mat': 'Si', 'amorph': 'a', 'thickness': 12.0, 'pot_type': 'sw/mod',
                 'pot_path': str(SI_POT), 'cif_path': str(SI_CIF)},
         'general': {'temp': 300.0},
     }

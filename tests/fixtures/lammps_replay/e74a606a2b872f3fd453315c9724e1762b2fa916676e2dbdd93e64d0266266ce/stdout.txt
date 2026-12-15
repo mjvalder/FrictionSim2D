@@ -56,9 +56,9 @@ Setting up Verlet run ...
 Per MPI rank memory allocation (min/avg/max) = 5.627 | 5.627 | 5.627 Mbytes
    Step          Temp          E_pair         E_mol          TotEng         Press     
          0   0             -255.07104      0             -255.07104     -17179.773    
-Loop time of 1.793e-06 on 1 procs for 0 steps with 96 atoms
+Loop time of 2.269e-06 on 1 procs for 0 steps with 96 atoms
 
-167.3% CPU use with 1 MPI tasks x no OpenMP threads
+88.1% CPU use with 1 MPI tasks x no OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
@@ -68,7 +68,7 @@ Neigh   | 0          | 0          | 0          |   0.0 |  0.00
 Comm    | 0          | 0          | 0          |   0.0 |  0.00
 Output  | 0          | 0          | 0          |   0.0 |  0.00
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
-Other   |            | 1.793e-06  |            |       |100.00
+Other   |            | 2.269e-06  |            |       |100.00
 
 Nlocal:             96 ave          96 max          96 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
@@ -89,9 +89,9 @@ Per MPI rank memory allocation (min/avg/max) = 6.752 | 6.752 | 6.752 Mbytes
    Step          Temp          E_pair         E_mol          TotEng         Press     
          0   0             -255.07104      0             -255.07104     -17179.773    
          2   0             -255.16973      0             -255.16973     -13540.872    
-Loop time of 0.000269548 on 1 procs for 2 steps with 96 atoms
+Loop time of 0.000299758 on 1 procs for 2 steps with 96 atoms
 
-119.5% CPU use with 1 MPI tasks x no OpenMP threads
+12780.0% CPU use with 1 MPI tasks x no OpenMP threads
 
 Minimization stats:
   Stopping criterion = energy tolerance
@@ -105,12 +105,12 @@ Minimization stats:
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.00023402 | 0.00023402 | 0.00023402 |   0.0 | 86.82
+Pair    | 0.00026009 | 0.00026009 | 0.00026009 |   0.0 | 86.77
 Neigh   | 0          | 0          | 0          |   0.0 |  0.00
-Comm    | 1.9436e-05 | 1.9436e-05 | 1.9436e-05 |   0.0 |  7.21
+Comm    | 2.2082e-05 | 2.2082e-05 | 2.2082e-05 |   0.0 |  7.37
 Output  | 0          | 0          | 0          |   0.0 |  0.00
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
-Other   |            | 1.609e-05  |            |       |  5.97
+Other   |            | 1.758e-05  |            |       |  5.87
 
 Nlocal:             96 ave          96 max          96 min
 Histogram: 1 0 0 0 0 0 0 0 0 0

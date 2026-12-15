@@ -416,3 +416,16 @@ def test_in_plane_area_is_the_cell_cross_section():
         atoms.cell[0][0] * atoms.cell[1][1]
     )
     assert math.isclose(bench.in_plane_area(atoms), 6.36 * 5.50792157, rel_tol=1e-6)
+
+
+def test_sw_reference_uses_the_style_the_file_is_for(tmp_path):
+    """MoS2_wen.sw is an sw/angle/table file: the reference deck says so and
+    its angle table is staged next to it (LAMMPS opens it from the run dir)."""
+    pot = REPO_ROOT / "frictionsim2d" / "data" / "potentials" / "sw" / "MoS2_wen.sw"
+    assert bench.sw_style_of(str(pot)) == "sw/angle/table"
+    name = bench.stage_potential(str(pot), tmp_path)
+    assert (tmp_path / "MoS2_wen.angle.table").exists()
+    deck = bench.render_deck(framework="sw", data_file="b.data", sw_path=name,
+                             sw_style=bench.sw_style_of(str(pot)))
+    assert "pair_style hybrid sw/angle/table sw/angle/table lj/cut" in deck
+    assert "pair_coeff * * sw/angle/table 1 MoS2_wen.sw" in deck

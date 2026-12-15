@@ -6,7 +6,7 @@ Reading data file ...
   1 by 1 by 1 MPI processor grid
   reading atoms ...
   48 atoms
-  read_data CPU = 0.000 seconds
+  read_data CPU = 0.001 seconds
 Reading data file ...
   orthogonal box = (0 0 -2.5) to (14.194937 12.293176 27.123924)
   1 by 1 by 1 MPI processor grid
@@ -56,9 +56,9 @@ Setting up Verlet run ...
 Per MPI rank memory allocation (min/avg/max) = 5.626 | 5.626 | 5.626 Mbytes
    Step          Temp          E_pair         E_mol          TotEng         Press     
          0   0             -201.13914      0             -201.13914     -1594.2182    
-Loop time of 1.433e-06 on 1 procs for 0 steps with 96 atoms
+Loop time of 2.311e-06 on 1 procs for 0 steps with 96 atoms
 
-139.6% CPU use with 1 MPI tasks x no OpenMP threads
+129.8% CPU use with 1 MPI tasks x no OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
@@ -68,7 +68,7 @@ Neigh   | 0          | 0          | 0          |   0.0 |  0.00
 Comm    | 0          | 0          | 0          |   0.0 |  0.00
 Output  | 0          | 0          | 0          |   0.0 |  0.00
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
-Other   |            | 1.433e-06  |            |       |100.00
+Other   |            | 2.311e-06  |            |       |100.00
 
 Nlocal:             96 ave          96 max          96 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
@@ -89,9 +89,9 @@ Per MPI rank memory allocation (min/avg/max) = 6.751 | 6.751 | 6.751 Mbytes
    Step          Temp          E_pair         E_mol          TotEng         Press     
          0   0             -201.13914      0             -201.13914     -1594.2182    
          2   0             -201.17563      0             -201.17563      8.9311657    
-Loop time of 0.000272884 on 1 procs for 2 steps with 96 atoms
+Loop time of 0.000418401 on 1 procs for 2 steps with 96 atoms
 
-284.0% CPU use with 1 MPI tasks x no OpenMP threads
+99.9% CPU use with 1 MPI tasks x no OpenMP threads
 
 Minimization stats:
   Stopping criterion = energy tolerance
@@ -105,12 +105,12 @@ Minimization stats:
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.00024231 | 0.00024231 | 0.00024231 |   0.0 | 88.79
+Pair    | 0.00037109 | 0.00037109 | 0.00037109 |   0.0 | 88.69
 Neigh   | 0          | 0          | 0          |   0.0 |  0.00
-Comm    | 1.8255e-05 | 1.8255e-05 | 1.8255e-05 |   0.0 |  6.69
+Comm    | 2.7201e-05 | 2.7201e-05 | 2.7201e-05 |   0.0 |  6.50
 Output  | 0          | 0          | 0          |   0.0 |  0.00
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
-Other   |            | 1.232e-05  |            |       |  4.52
+Other   |            | 2.011e-05  |            |       |  4.81
 
 Nlocal:             96 ave          96 max          96 min
 Histogram: 1 0 0 0 0 0 0 0 0 0

@@ -35,10 +35,10 @@ def _lammps_atom_types(path):
 def _flake_sheets(settings):
     from frictionsim2d.core.config import SheetConfig
     return [
-        SheetConfig(mat="h-MoS2", cif_path=f"{MAT}/h-MoS2.cif", pot_path=f"{POT}/MoS2_wen.sw",
-                    pot_type="sw", x=12.0, y=12.0, layers=[1]),
+        SheetConfig(mat="h-MoS2", cif_path=f"{MAT}/h-MoS2.cif", pot_path=f"{POT}/mos2_jiang3.sw",
+                    pot_type="sw/mod", x=12.0, y=12.0, layers=[1]),
         SheetConfig(mat="h-WS2", cif_path=f"{MAT}/h-WS2.cif", pot_path=f"{POT}/sw_lammps/t-WS2.sw",
-                    pot_type="sw", x=12.0, y=12.0, layers=[1]),
+                    pot_type="sw/mod", x=12.0, y=12.0, layers=[1]),
     ]
 
 

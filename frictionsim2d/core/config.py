@@ -4,6 +4,7 @@ Also holds the ``.ini``/YAML/JSON reader and writer pair that feeds them.
 """
 import configparser
 import json
+from functools import lru_cache
 import logging
 import os
 import re
@@ -717,14 +718,191 @@ def _blank_value(value: Any) -> bool:
     return value is None or (isinstance(value, str) and not value.strip())
 
 
-def infer_pot_type(pot_path: str) -> str:
-    """The pair style a single potential file implies (its folder, then its
-    extension); ``ValueError`` naming the file when it cannot be told."""
-    from ..potentials.utils import resolve_pot_type  # pylint: disable=import-outside-toplevel,cyclic-import
-    resolved = resolve_pot_type(pot_path.strip())
-    logger.info("pot_type '%s' inferred from %s (%s)", resolved.pot_type,
-                pot_path, resolved.route)
-    return resolved.pot_type
+def _existing(name: Any) -> Optional[Path]:
+    """``name`` resolved as a run resolves it (as given, then the library), or
+    None for a blank, templated, listed or missing one."""
+    if not isinstance(name, str) or not name.strip() or '{' in name:
+        return None
+    from .utils.paths import find_existing  # pylint: disable=import-outside-toplevel
+    found = find_existing(name.strip(), None)
+    return found if found is not None and found.is_file() else None
+
+
+def _existing_folder(name: Any) -> Optional[Path]:
+    """``name`` resolved like :func:`_existing`, when it is a folder."""
+    if not isinstance(name, str) or not name.strip() or '{' in name:
+        return None
+    from .utils.paths import find_existing  # pylint: disable=import-outside-toplevel
+    found = find_existing(name.strip(), None)
+    return found if found is not None and found.is_dir() else None
+
+
+def cif_elements(cif_path: Any) -> Optional[frozenset]:
+    """The elements of a CIF (as a run resolves it), or None when unreadable."""
+    cif = _existing(cif_path)
+    if cif is None:
+        return None
+    return _cif_elements_cached(str(cif), cif.stat().st_mtime_ns)
+
+
+@lru_cache(maxsize=256)
+def _cif_elements_cached(cif: str, _mtime: int) -> Optional[frozenset]:
+    from ase.io import read  # pylint: disable=import-outside-toplevel
+    try:
+        return frozenset(read(cif).get_chemical_symbols())
+    except Exception:  # pylint: disable=broad-exception-caught
+        return None
+
+
+def resolve_model_folders(config: Mapping[str, Any]) -> Dict[str, Any]:
+    """``config`` with each component ``pot_path`` that names an MLIP folder
+    replaced by the model in it the run uses
+    (:func:`frictionsim2d.potentials.mlip_folder.choose_model`).
+
+    Components naming the same folder share one model, chosen for all their
+    elements together: one MLIP spans the whole cell. A blank ``pot_type`` is
+    set to the model's framework; a stated one must match it.
+
+    Raises:
+        ValueError: a CIF that cannot be read, or no model fits.
+    """
+    groups: Dict[Path, List[str]] = {}
+    for section, values in config.items():
+        if _COMPONENT_SECTION.match(str(section)) and isinstance(values, Mapping):
+            folder = _existing_folder(values.get('pot_path'))
+            if folder is not None:
+                groups.setdefault(folder, []).append(section)
+    if not groups:
+        return dict(config)
+    from ..potentials.mlip_folder import choose_model  # pylint: disable=import-outside-toplevel
+    resolved: Dict[str, Any] = dict(config)
+    for folder, sections in groups.items():
+        elements: set = set()
+        for section in sections:
+            found = cif_elements(config[section].get('cif_path'))
+            if found is None:
+                raise ValueError(
+                    f"[{section}] pot_path {folder} is a model folder; the model is "
+                    f"chosen by the run's elements, but cif_path "
+                    f"{config[section].get('cif_path')!r} cannot be read.")
+            elements |= found
+        choice = choose_model(folder, elements)
+        logger.info("%s: %s", ', '.join(f'[{s}]' for s in sections), choice.reason)
+        for section in sections:
+            values = config[section]
+            stated = values.get('pot_type')
+            if not _blank_value(stated) and str(stated).strip().lower() != choice.pot_type:
+                raise ValueError(
+                    f"[{section}] pot_type = {stated} does not match the model folder: "
+                    f"{choice.reason}. Leave pot_type blank; the model decides it.")
+            resolved[section] = {**values, 'pot_path': str(choice.path),
+                                 'pot_type': choice.pot_type}
+    return resolved
+
+
+def section_pot_types(values: Mapping[str, Any]) -> List[Optional[str]]:
+    """A component section's potential type(s): as stated, else as its model
+    folder or potential file decides; ``[None]`` when nothing says yet (no
+    file, a templated path, an unreadable file)."""
+    stated = values.get('pot_type')
+    listed = stated if isinstance(stated, list) else [stated]
+    listed = [str(t) for t in listed if not _blank_value(t)]
+    if listed:
+        return listed
+    pot_path = values.get('pot_path')
+    folder = _existing_folder(pot_path)
+    if folder is not None:
+        from ..potentials.mlip_folder import folder_models  # pylint: disable=import-outside-toplevel
+        frameworks = {fw for _p, fw in folder_models(folder)}
+        return [frameworks.pop() if len(frameworks) == 1 else None]
+    if not isinstance(pot_path, str) or not pot_path.strip() or '{' in pot_path:
+        return [None]
+    cif = values.get('cif_path')
+    try:
+        return [_detected(pot_path, cif if isinstance(cif, str) and '{' not in cif
+                          else None).pot_type]
+    except (ValueError, OSError):
+        return [None]
+
+
+def infer_pot_type(pot_path: str, cif_path: Any = None) -> str:
+    """The pair style a potential file implies, read from the file itself
+    (:func:`frictionsim2d.potentials.detect.detect_pot_type`); ``cif_path``,
+    the material it is used for, decides ``sw`` from ``sw/mod``.
+
+    Raises:
+        ValueError: naming the file, when nothing decides it.
+    """
+    detected = _detected(pot_path, cif_path)
+    logger.info("pot_type '%s' from %s (%s)", detected.pot_type, pot_path, detected.reason)
+    return detected.pot_type
+
+
+def detected_pot_type(pot_path: str, cif_path: Any = None):
+    """The :class:`~frictionsim2d.potentials.detect.Detected` type of ``pot_path``
+    (a path or library name), read once per file version.
+
+    Raises:
+        ValueError: nothing decides it.
+    """
+    return _detected(pot_path, cif_path)
+
+
+def _detected(pot_path: str, cif_path: Any = None):
+    # pylint: disable-next=import-outside-toplevel,cyclic-import
+    from ..potentials.detect import detect_pot_type
+    pot = _existing(pot_path)
+    cif = _existing(cif_path)
+    if pot is None:
+        # Not found here (relative to a config elsewhere): the name alone.
+        return detect_pot_type(pot_path.strip())
+    return _detect_cached(str(pot), pot.stat().st_mtime_ns,
+                          str(cif) if cif else None, cif.stat().st_mtime_ns if cif else 0)
+
+
+@lru_cache(maxsize=256)
+def _detect_cached(pot: str, _pot_mtime: int, cif: Optional[str], _cif_mtime: int):
+    # pylint: disable-next=import-outside-toplevel,cyclic-import
+    from ..potentials.detect import detect_pot_type
+    return detect_pot_type(pot, cif)
+
+
+#: Stated types that agree with a detected one: ``reax/c`` is ReaxFF's old
+#: name, and ``sw/mod`` only switches off angles a plain SW file never uses.
+_COMPATIBLE = {('reax/c', 'reaxff'), ('sw/mod', 'sw')}
+
+
+def check_stated_pot_type(stated: str, pot_path: Any, cif_path: Any = None,
+                          section: str = '') -> None:
+    """Refuse a stated ``pot_type`` the potential file contradicts.
+
+    ``pot_type`` is no longer needed (the file decides); an old config that
+    still states one is checked against the file. Nothing is checked when the
+    file cannot be read here or says nothing (an MLIP model, a custom style).
+
+    Raises:
+        ValueError: the file decides another style; names both and why.
+    """
+    if not isinstance(pot_path, str) or _existing(pot_path) is None:
+        return
+    from ..potentials.utils import (  # pylint: disable=import-outside-toplevel,cyclic-import
+        PotentialTypeError, validate_pot_type)
+    where = f'[{section}] ' if section else ''
+    # An unknown name is refused as such first: "does not match the file"
+    # would hide that it is not a pair style at all.
+    validate_pot_type(str(stated), source=f'{where}pot_type'.strip())
+    try:
+        detected = _detected(pot_path, cif_path)
+    except (PotentialTypeError, ValueError, OSError):
+        return
+    if detected.route == 'extension':
+        return              # only the file name: nothing to contradict a stated type
+    said = str(stated).strip().lower()
+    if said == detected.pot_type or (said, detected.pot_type) in _COMPATIBLE:
+        return
+    raise ValueError(
+        f"{where}pot_type = {stated} does not match the potential file: "
+        f"{detected.reason}. Leave pot_type blank; the file decides it.")
 
 
 def fill_material_names(config: Mapping[str, Any]) -> Dict[str, Any]:
@@ -734,6 +912,7 @@ def fill_material_names(config: Mapping[str, Any]) -> Dict[str, Any]:
     here as well as in :class:`ComponentConfig`. An explicit ``mat`` always
     wins (it renames the material in directory names).
     """
+    config = resolve_model_folders(config)
     filled: Dict[str, Any] = dict(config)
     for section, values in config.items():
         if not _COMPONENT_SECTION.match(str(section)) or not isinstance(values, Mapping):
@@ -746,7 +925,10 @@ def fill_material_names(config: Mapping[str, Any]) -> Dict[str, Any]:
         pot_path = values.get('pot_path')
         if _blank_value(values.get('pot_type')) and isinstance(pot_path, str) \
                 and pot_path.strip():
-            updates['pot_type'] = infer_pot_type(pot_path)
+            updates['pot_type'] = infer_pot_type(pot_path, values.get('cif_path'))
+        elif isinstance(values.get('pot_type'), str):
+            check_stated_pot_type(values['pot_type'], pot_path, values.get('cif_path'),
+                                  str(section))
         if updates:
             filled[section] = {**values, **updates}
     return filled
@@ -800,6 +982,9 @@ class ComponentConfig(BaseModel):
         """A blank ``mat`` is the ``cif_path`` file stem (``h-MoS2.cif`` -> ``h-MoS2``);
         a blank ``pot_type`` is inferred from a single ``pot_path``."""
         if isinstance(data, Mapping):
+            if _existing_folder(data.get('pot_path')) is not None:
+                # Built directly (not through a whole config): its own elements.
+                data = resolve_model_folders({'2D': data})['2D']
             mat = data.get('mat')
             if _blank_value(mat):
                 derived = material_from_cif(data.get('cif_path'))
@@ -807,7 +992,11 @@ class ComponentConfig(BaseModel):
                     data = {**data, 'mat': derived}
             if _blank_value(data.get('pot_type')) and isinstance(data.get('pot_path'), str) \
                     and data['pot_path'].strip():
-                data = {**data, 'pot_type': infer_pot_type(data['pot_path'])}
+                data = {**data, 'pot_type': infer_pot_type(data['pot_path'],
+                                                           data.get('cif_path'))}
+            elif isinstance(data.get('pot_type'), str):
+                check_stated_pot_type(data['pot_type'], data.get('pot_path'),
+                                      data.get('cif_path'))
         return data
 
     @field_validator('pot_type', mode='after')

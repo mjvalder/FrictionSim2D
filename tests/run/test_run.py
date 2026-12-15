@@ -227,7 +227,7 @@ class TestAngleSplitWithAForceGate:
         monkeypatch.chdir(REPO_ROOT)
         sheet_1 = {
             'mat': 'h-MoS2', 'cif_path': 'frictionsim2d/data/materials/h-MoS2.cif',
-            'pot_path': 'frictionsim2d/data/potentials/sw/MoS2_wen.sw', 'pot_type': 'sw',
+            'pot_path': 'frictionsim2d/data/potentials/sw/mos2_jiang3.sw', 'pot_type': 'sw/mod',
             'x': 12.0, 'y': 12.0, 'layers': [2],
         }
         raw = {
@@ -289,7 +289,7 @@ class TestLoadedSlideRequiresAPressure:
     scan (no load)."""
 
     _SHEET = {'mat': 'h-MoS2', 'cif_path': 'frictionsim2d/data/materials/h-MoS2.cif',
-              'pot_path': 'frictionsim2d/data/potentials/sw/MoS2_wen.sw', 'pot_type': 'sw',
+              'pot_path': 'frictionsim2d/data/potentials/sw/mos2_jiang3.sw', 'pot_type': 'sw/mod',
               'x': 12.0, 'y': 12.0, 'layers': [2]}
 
     @classmethod
