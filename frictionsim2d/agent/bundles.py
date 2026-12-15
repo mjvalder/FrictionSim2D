@@ -32,10 +32,13 @@ PUBLISHED: Dict[str, str] = {
 }
 #: Tool schemas (`runtime.tool_schema_hash`) each published model was trained or
 #: benchmarked on, from its manifest. Update it with every upload that changes them.
+#: The 2B (v4) and 9B (v5) were benchmarked on 06dce8f045182397 (2026-11-27,
+#: core 0.877 and 0.945) and beat their v6 retrains (0.863, 0.890), so they
+#: ship on it unretrained.
 PUBLISHED_SCHEMAS: Dict[str, Tuple[str, ...]] = {
-    'qwen3.5-2b': ('58d9a9a68b61b3d2',),
+    'qwen3.5-2b': ('58d9a9a68b61b3d2', '06dce8f045182397'),
     'qwen3.5-4b': ('06dce8f045182397',),
-    'qwen3.5-9b': ('b8b78921bc6dd497', '58d9a9a68b61b3d2'),
+    'qwen3.5-9b': ('b8b78921bc6dd497', '58d9a9a68b61b3d2', '06dce8f045182397'),
 }
 
 _REQUIRED = ('tag', 'base', 'schema_hash')

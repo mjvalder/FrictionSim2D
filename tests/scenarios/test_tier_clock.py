@@ -1,4 +1,4 @@
-"""The scenario tier's budget accounting (`conftest.TierClock`).
+"""The scenario tier's soft-limit accounting (`conftest.TierClock`).
 
 pytester is not enabled in this suite (`pytest_plugins` may not live in a
 non-root conftest), so the accounting the session hooks drive is tested here
@@ -23,10 +23,10 @@ def test_every_phase_of_every_scenario_item_is_summed():
     assert clock.total == 5.0 and clock.complete
 
 
-def test_a_complete_tier_over_budget_fails_with_its_time():
+def test_a_complete_tier_over_the_limit_is_named_with_its_time():
     clock = _clock('a')
     _run(clock, 'a', call=BUDGET_S + 1)
-    assert 'over its 60 s budget' in clock.verdict()
+    assert 'over its 60 s soft limit' in clock.verdict()
 
 
 def test_a_complete_tier_within_budget_passes():

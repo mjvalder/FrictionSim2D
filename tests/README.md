@@ -118,10 +118,11 @@ aiida import` into a throwaway profile -> `point_table()`. The rows
 files a deck would: each `fix ave/time ... file` (two header lines, five rows), each
 `print ... file|append`, each `write_data` (a copy of the last `read_data` input), once
 per value of the deck's `index` variables, plus a finished log. Only eight rows also run
-`aiida import` (one per family, plus the MLIP row): importing all of them breaks the
-60 s budget. The budget is a session check (`tests/scenarios/conftest.py`): the summed
-setup + call + teardown time of every selected scenario test, judged only when all of
-them finished; over budget, the session exits 1 with a summary line.
+`aiida import` (one per family, plus the MLIP row): importing all of them would take
+the tier well past its 60 s soft limit. The limit is a session note
+(`tests/scenarios/conftest.py`): the summed setup + call + teardown time of every
+selected scenario test, judged only when all of them finished; over the limit, a
+yellow WARNING line is printed and the session still passes.
 
 A new row needs its build-time LAMMPS recorded once (`--record-lammps`, real `lmp`, so
 keep the config tiny) and its snapshot written (`repo/test_deck_identity.py

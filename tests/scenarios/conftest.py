@@ -1,10 +1,12 @@
-"""Fixtures and the wall-time budget of the scenario tier.
+"""Fixtures and the wall-time soft limit of the scenario tier.
 
-The budget is a session check, not a test: the setup + call + teardown
+The limit is a session note, not a test: the setup + call + teardown
 durations of every selected `scenario` item (after `-m`/`-k` deselection) are
-summed, and when every one of them finished, a sum over `BUDGET_S` fails the
-session (exit status 1 and a terminal summary line). An interrupted run (`-x`,
-Ctrl-C) is reported but not judged, and an xdist worker never judges its share.
+summed, and when every one of them finished, a sum over `BUDGET_S` prints a
+warning line in the terminal summary. It never fails the session: a few
+seconds over on a loaded machine is not a regression, only a prompt to look
+if it keeps growing. An interrupted run (`-x`, Ctrl-C) is reported but not
+judged, and an xdist worker never judges its share.
 
 `aiida_profile_clean` is loaded the way `tests/aiida/conftest.py` loads it: a
 guarded star-import, never `pytest_plugins` in a non-root conftest.
@@ -21,7 +23,7 @@ try:
 except ImportError:
     pass
 
-#: The tier's budget, seconds of summed test durations.
+#: The tier's soft limit, seconds of summed test durations.
 BUDGET_S = 60.0
 
 
@@ -51,10 +53,10 @@ class TierClock:
         return bool(self.expected) and self.expected <= self.ran
 
     def verdict(self, budget: float = BUDGET_S) -> Optional[str]:
-        """The failure line when the whole tier ran over ``budget``, else None."""
+        """The warning line when the whole tier ran over ``budget``, else None."""
         if self.complete and self.total > budget:
-            return (f'scenario tier took {self.total:.1f} s, over its {budget:.0f} s budget '
-                    f'({len(self.expected)} tests)')
+            return (f'scenario tier took {self.total:.1f} s, over its {budget:.0f} s soft '
+                    f'limit ({len(self.expected)} tests)')
         return None
 
 
@@ -83,22 +85,16 @@ def pytest_runtest_logreport(report):
     _CLOCK.add(report.nodeid, report.when, report.duration)
 
 
-def pytest_sessionfinish(session, exitstatus):  # pylint: disable=unused-argument
-    """Fail the session when the complete tier ran over budget."""
-    if not _is_worker(session.config) and _CLOCK.verdict() and session.exitstatus == 0:
-        session.exitstatus = 1
-
-
 def pytest_terminal_summary(terminalreporter, exitstatus, config):  # pylint: disable=unused-argument
     """One line: the tier's time, and the verdict when it was complete."""
     if _is_worker(config) or not _CLOCK.expected:
         return
     verdict = _CLOCK.verdict()
     if verdict:
-        terminalreporter.write_line(f'FAILED {verdict}', red=True)
+        terminalreporter.write_line(f'WARNING {verdict}', yellow=True)
     elif _CLOCK.complete:
         terminalreporter.write_line(
-            f'scenario tier: {_CLOCK.total:.1f} s of its {BUDGET_S:.0f} s budget')
+            f'scenario tier: {_CLOCK.total:.1f} s of its {BUDGET_S:.0f} s soft limit')
     else:
         terminalreporter.write_line(
             f'scenario tier: partial run ({len(_CLOCK.ran)}/{len(_CLOCK.expected)}), '

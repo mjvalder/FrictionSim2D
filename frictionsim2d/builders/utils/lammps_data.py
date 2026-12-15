@@ -515,7 +515,8 @@ def write_mirror_bonds(filepath: Union[str, Path], lower_types: List[int],
     for _, p in _atom_lines([l + '\n' for l in lines]):
         if len(p) < 6:
             continue
-        ids.append(int(p[0])); types.append(int(p[2]))
+        ids.append(int(p[0]))
+        types.append(int(p[2]))
         xyz.append((float(p[3]), float(p[4]), float(p[5])))
     ids_a, types_a, xyz_a = np.array(ids), np.array(types), np.array(xyz)
     lower = np.isin(types_a, lower_types)

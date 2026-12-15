@@ -67,12 +67,10 @@ outputs:
   # -----------------------------------------------------------------------
   # AiiDA variant: conda install frictionsim2d-aiida
   # Installs the base package + aiida-core + rabbitmq + postgresql
-  # Includes startup script and optional conda hooks for service automation
   # -----------------------------------------------------------------------
   - name: {{ name|lower }}-aiida
     build:
       noarch: generic
-      script: bash conda/post-install-aiida.sh
     requirements:
       run:
         - {{ pin_subpackage(name|lower, exact=True) }}
@@ -88,8 +86,6 @@ outputs:
         - FrictionSim2D --help
         - verdi --version
         - rabbitmqctl help
-        - frictionsim2d-start-aiida --help  # confirm startup script is in PATH
-        - frictionsim2d-install-hooks --help  # confirm hook installer is in PATH
 
   # -----------------------------------------------------------------------
   # Database variant: conda install frictionsim2d-db

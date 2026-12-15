@@ -792,7 +792,7 @@ def schema_markdown() -> str:
                 '| field | type | meaning |', '|---|---|---|']
         out += _model_rows(model)
     for row in (SideRow, TopRow, TraceRow, GapRow, EnergyBalanceRow):
-        kind = row.model_fields['kind'].default
+        kind = row.model_fields['kind'].default  # pylint: disable=unsubscriptable-object
         out += ['', f'### `integrity_panel` row `{kind}`', '',
                 (row.__doc__ or '').strip(), '',
                 '| field | type | meaning |', '|---|---|---|']
