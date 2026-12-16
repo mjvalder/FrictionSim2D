@@ -212,7 +212,7 @@ def _flake_on_sheet_cfg(hetero_flake: bool = False):
                           "pot_path": f"{POT}/mos2_jiang3.sw", "pot_type": "sw/mod",
                           "x": 12.0, "y": 12.0, "layers": [1]}
         raw["Flake-2"] = {"mat": "h-WS2", "cif_path": f"{MAT}/h-WS2.cif",
-                          "pot_path": f"{POT}/sw_lammps/t-WS2.sw", "pot_type": "sw/mod",
+                          "pot_path": f"{POT}/sw_lammps/t-WS2.sw", "pot_type": "sw",
                           "x": 12.0, "y": 12.0, "layers": [1]}
     return SheetOnSheetSimulationConfig(**raw, settings=_settings())
 
@@ -794,7 +794,7 @@ def _flake_n_raw(n: int):
             "mat": "h-WS2" if i == 2 else "h-MoS2",
             "cif_path": f"{MAT}/h-WS2.cif" if i == 2 else f"{MAT}/h-MoS2.cif",
             "pot_path": f"{POT}/sw_lammps/t-WS2.sw" if i == 2 else f"{POT}/mos2_jiang3.sw",
-            "pot_type": "sw/mod", "x": 12.0, "y": 12.0, "layers": [1],
+            "pot_type": "sw" if i == 2 else "sw/mod", "x": 12.0, "y": 12.0, "layers": [1],
         }
     return raw
 

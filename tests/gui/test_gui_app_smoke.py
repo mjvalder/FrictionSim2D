@@ -1021,7 +1021,7 @@ class TestSubstrateSection:
                     'cif_path': 'frictionsim2d/data/materials/h-MoS2.cif',
                     # >= 2x the tip diameter (4 * r), or the footprint rule rejects it
                     'x': 100, 'y': 100, 'layers': [1]}),
-            ('tip', {'mat': 'Si', 'pot_type': 'sw/mod',
+            ('tip', {'mat': 'Si', 'pot_type': 'sw',
                      'pot_path': 'frictionsim2d/data/potentials/sw/Si.sw',
                      'cif_path': 'frictionsim2d/data/materials/Si.cif', 'r': 25}),
             ('sub', {'mat': 'Si', 'pot_type': 'sw',

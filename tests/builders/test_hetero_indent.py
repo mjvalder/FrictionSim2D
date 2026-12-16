@@ -26,13 +26,13 @@ def _indent_hetero_raw():
         "general": {"temp": 300, "scan_speed": 1, "hetero_stacking": "grouped",
                     "force": [10]},
         "tip": {"mat": "Si", "cif_path": f"{MAT}/Si.cif", "pot_path": f"{POT}/Si.sw",
-                "pot_type": "sw/mod", "r": 10.0},
+                "pot_type": "sw", "r": 10.0},
         "sub": {"mat": "Si", "cif_path": f"{MAT}/Si.cif", "pot_path": f"{POT}/Si.sw",
-                "pot_type": "sw/mod", "amorph": "a", "thickness": 12.0},
+                "pot_type": "sw", "amorph": "a", "thickness": 12.0},
         "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/mos2_jiang3.sw",
                  "pot_type": "sw/mod", "x": 12.0, "y": 12.0, "layers": [1]},
         "2D-2": {"mat": "h-WS2", "cif_path": f"{MAT}/h-WS2.cif", "pot_path": f"{POT}/sw_lammps/t-WS2.sw",
-                 "pot_type": "sw/mod", "x": 12.0, "y": 12.0, "layers": [1]},
+                 "pot_type": "sw", "x": 12.0, "y": 12.0, "layers": [1]},
     }
 
 

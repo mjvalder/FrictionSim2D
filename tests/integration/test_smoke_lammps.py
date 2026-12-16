@@ -29,7 +29,7 @@ def _afm_smoke_raw():
         "tip": {"mat": "Si", "cif_path": f"{MAT}/Si.cif",
                 "pot_path": f"{POT}/Si.sw", "pot_type": "sw", "r": 5.0},
         "sub": {"mat": "Si", "cif_path": f"{MAT}/Si.cif",
-                "pot_path": f"{POT}/Si.sw", "pot_type": "sw/mod",
+                "pot_path": f"{POT}/Si.sw", "pot_type": "sw",
                 "amorph": "a", "thickness": 12.0},
         "2D": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif",
                "pot_path": f"{POT}/mos2_jiang3.sw", "pot_type": "sw/mod",

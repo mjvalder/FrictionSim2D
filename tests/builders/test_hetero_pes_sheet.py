@@ -35,7 +35,7 @@ def _hetero_pes_raw(layers=(1, 1), grid_n=4):
                  "pot_path": f"{POT}/mos2_jiang3.sw", "pot_type": "sw/mod",
                  "x": 12.0, "y": 12.0, "layers": [layers[0]]},
         "2D-2": {"mat": "h-WS2", "cif_path": f"{MAT}/h-WS2.cif",
-                 "pot_path": f"{POT}/sw_lammps/t-WS2.sw", "pot_type": "sw/mod",
+                 "pot_path": f"{POT}/sw_lammps/t-WS2.sw", "pot_type": "sw",
                  "x": 12.0, "y": 12.0, "layers": [layers[1]]},
         "pes": {"grid_n": grid_n},
     }
@@ -384,7 +384,7 @@ def _pes_sheet_cfg_with_flake(*, hetero: bool = False, numbered: bool = False):
                           "pot_path": f"{POT}/mos2_jiang3.sw", "pot_type": "sw/mod",
                           "x": 12.0, "y": 12.0, "layers": [1]}
         raw["Flake-2"] = {"mat": "h-WS2", "cif_path": f"{MAT}/h-WS2.cif",
-                          "pot_path": f"{POT}/sw_lammps/t-WS2.sw", "pot_type": "sw/mod",
+                          "pot_path": f"{POT}/sw_lammps/t-WS2.sw", "pot_type": "sw",
                           "x": 12.0, "y": 12.0, "layers": [1]}
     else:
         raw["Flake"] = {"shape": "hexagon", "size": 10.0,

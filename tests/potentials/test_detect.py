@@ -61,6 +61,32 @@ def test_stated_type_must_match_the_file():
     check_stated_pot_type('sw/angle/table', str(POT / 'sw' / 'MoS2_wen.sw'))
 
 
+def test_sw_mod_is_not_an_alias_for_a_plain_sw_file():
+    """sw/mod with no keyword smooths every angle's three-body term, so it
+    changes a plain SW file's physics: stating it was silently accepted and ran
+    the Si tip and substrate under sw/mod (a hetero AFM run then blew up)."""
+    with pytest.raises(ValueError, match='sw/mod is not a synonym'):
+        check_stated_pot_type('sw/mod', str(POT / 'sw' / 'Si.sw'), section='tip')
+    check_stated_pot_type('sw', str(POT / 'sw' / 'Si.sw'))
+
+
+@pytest.mark.parametrize('stated, rel', [
+    ('tersoff', 'meam/library.meam'),
+    ('rebo', 'airebo/CH.airebo'),
+    ('airebo', 'rebo/CH.rebo'),
+    ('rebo', 'rebo/MoS.rebomos'),
+    ('tersoff', 'tersoff/Si.tersoff.modc'),
+    ('sw', 'vashishta/InP.vashishta'),
+])
+def test_a_type_named_by_the_extension_is_checked(stated, rel):
+    with pytest.raises(ValueError, match='does not match the potential file'):
+        check_stated_pot_type(stated, str(POT / rel))
+
+
+def test_reax_c_is_the_one_alias():
+    check_stated_pot_type('reax/c', str(POT / 'reaxff' / 'ffield.reax.CH'))
+
+
 def test_blank_type_is_inferred():
     assert infer_pot_type(str(POT / 'sw' / 'MoS2_wen.sw')) == 'sw/angle/table'
     assert infer_pot_type(str(POT / 'sw' / 'tmd.sw'), str(MAT / 'h-MoS2.cif')) == 'sw/mod'

@@ -208,7 +208,7 @@ def test_generated_classical_deck_is_unchanged(tmp_path, monkeypatch):
     mats = REPO_ROOT / 'frictionsim2d' / 'data' / 'materials'
     pots = REPO_ROOT / 'frictionsim2d' / 'data' / 'potentials' / 'sw'
     si = {'mat': 'Si', 'cif_path': str(mats / 'Si.cif'),
-          'pot_path': str(pots / 'Si.sw'), 'pot_type': 'sw/mod'}
+          'pot_path': str(pots / 'Si.sw'), 'pot_type': 'sw'}
     raw = {
         '2D': {'mat': 'h-MoS2', 'cif_path': str(mats / 'h-MoS2.cif'),
                'pot_path': str(pots / 'mos2_jiang3.sw'), 'pot_type': 'sw/mod',
@@ -334,7 +334,7 @@ def test_generated_classical_deck_keeps_tiled(tmp_path, monkeypatch):
     mats = REPO_ROOT / 'frictionsim2d' / 'data' / 'materials'
     pots = REPO_ROOT / 'frictionsim2d' / 'data' / 'potentials' / 'sw'
     si = {'mat': 'Si', 'cif_path': str(mats / 'Si.cif'),
-          'pot_path': str(pots / 'Si.sw'), 'pot_type': 'sw/mod'}
+          'pot_path': str(pots / 'Si.sw'), 'pot_type': 'sw'}
     raw = {
         '2D': {'mat': 'h-MoS2', 'cif_path': str(mats / 'h-MoS2.cif'),
                'pot_path': str(pots / 'mos2_jiang3.sw'), 'pot_type': 'sw/mod',
@@ -382,7 +382,8 @@ def _opaque_model(tmp_path, name='dpa.pth'):
     return str(path)
 
 
-def _deepmd_sheet(tmp_path, mat, model, x=16.0, y=16.0):
+def _deepmd_sheet(tmp_path, mat, model, x=24.0, y=24.0):
+    # 24 A: the matched hetero cell must exceed d3_cutoff + skin (16.3 A).
     return {
         'mat': mat, 'pot_type': 'deepmd', 'pot_path': model,
         'cif_path': str(MAT / f'{mat}.cif'),

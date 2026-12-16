@@ -18,20 +18,20 @@ neigh_modify every 1 delay 0 check yes
 
 comm_style      tiled
 
-region          box block 0.0 13.006146178305185 0.0 11.263653 -15.0 47.641213804393004 units box
+region          box block 0.0 13.006146178305185 0.0 11.263653 -2.150000 41.094525 units box
 read_data       ROOT/hetero.data extra/atom/types 1 group all_atoms
-change_box      all z final -15.0 47.641213804393004 units box
+change_box      all z final -2.150000 41.094525 units box
 
 include         ROOT/lammps/system.in.settings
 
 # ---- Layer groups by initial z-slab (hetero: shared types, so region not type) ----
 region          reg_layer_1 block INF INF INF INF 6.5000 11.6271 units box
 group           layer_1 region reg_layer_1
-region          reg_layer_2 block INF INF INF INF 14.3229 19.4500 units box
+region          reg_layer_2 block INF INF INF INF 12.5000 17.6271 units box
 group           layer_2 region reg_layer_2
-region          reg_layer_3 block INF INF INF INF 22.2827 27.6412 units box
+region          reg_layer_3 block INF INF INF INF 19.7360 25.0945 units box
 group           layer_3 region reg_layer_3
-region          reg_layer_4 block INF INF INF INF 28.2827 33.6412 units box
+region          reg_layer_4 block INF INF INF INF 25.7360 31.0945 units box
 group           layer_4 region reg_layer_4
 
 
@@ -147,6 +147,9 @@ if              "$(v_halt_T) > 3000.0" then &
                 "print '# HALT stage=slide pressure=$(v_pressure) angle=$(v_a) speed=$(v_speed) T=$(v_halt_T) step=$(step)' append ROOT/results/halted.txt screen yes" &
                 "jump SELF slide_next"
 
+
+# End-of-point snapshot (integrity stage 3); a halted point jumps past it.
+write_data      ROOT/data/final_p$(v_pressure)GPa_a$(v_a).data
 
 # A halted point (common/halt.lmp) jumps here, past the rest of its slide.
 label           slide_next

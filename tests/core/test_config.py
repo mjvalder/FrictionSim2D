@@ -571,7 +571,7 @@ def test_flake_sections_fold_into_flake_sheets():
                     "pot_path": "frictionsim2d/data/potentials/sw/mos2_jiang3.sw", "pot_type": "sw/mod",
                     "x": 12.0, "y": 12.0, "layers": [1]},
         "Flake-2": {"mat": "h-WS2", "cif_path": "frictionsim2d/data/materials/h-WS2.cif",
-                    "pot_path": "frictionsim2d/data/potentials/sw/sw_lammps/t-WS2.sw", "pot_type": "sw/mod",
+                    "pot_path": "frictionsim2d/data/potentials/sw/sw_lammps/t-WS2.sw", "pot_type": "sw",
                     "x": 12.0, "y": 12.0, "layers": [1]},
     }
     cfg = SheetOnSheetSimulationConfig(**raw, settings=load_settings())

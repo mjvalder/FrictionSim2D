@@ -681,7 +681,7 @@ def test_same_material_twist_synthesises_two_sheets(tmp_path):
         # moiré is built from the primitive lattice (a larger footprint would
         # pre-tile the monolayer and inflate the moiré to hundreds of atoms).
         "2D": {"mat": "h-MoS2", "cif_path": MOS2_CIF, "pot_path": MOS2_POT,
-               "pot_type": "sw", "x": 4.0, "y": 4.0, "layers": [1]},
+               "x": 4.0, "y": 4.0, "layers": [1]},
     }
     cfg = SheetOnSheetSimulationConfig(**raw, settings=load_settings())
     assert len(cfg.sheets) == 1                          # a single [2D] material
@@ -742,7 +742,7 @@ def test_same_material_twist_masses_preserve_metal(tmp_path):
         "general": {"temp": 300, "scan_speed": 1, "hetero_stacking": "grouped",
                     "twist_angle": 21.8},
         "2D": {"mat": "h-MoS2", "cif_path": MOS2_CIF, "pot_path": MOS2_POT,
-               "pot_type": "sw", "x": 4.0, "y": 4.0, "layers": [1]},
+               "x": 4.0, "y": 4.0, "layers": [1]},
     }
     cfg = SheetOnSheetSimulationConfig(**raw, settings=load_settings())
     stack = build_hetero_structure(cfg, cfg.settings, workdir=tmp_path)
@@ -871,7 +871,7 @@ def _finite_hetero_cfg(tmp_path, layers=None):
         "general": {"temp": 300, "scan_speed": 1, "hetero_stacking": "grouped",
                     "finite_sheet": True},
         "2D-1": {"mat": "h-MoS2", "cif_path": MOS2_CIF, "pot_path": MOS2_POT,
-                 "pot_type": "sw", "x": 20.0, "y": 20.0, "layers": lyr},
+                 "x": 20.0, "y": 20.0, "layers": lyr},
         "2D-2": {"mat": "h-WS2", "cif_path": WS2_CIF, "pot_path": WS2_POT,
                  "pot_type": "sw", "x": 20.0, "y": 20.0, "layers": lyr},
     }

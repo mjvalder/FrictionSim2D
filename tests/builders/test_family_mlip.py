@@ -268,7 +268,9 @@ def test_hetero_rejects_mace_beside_a_classical_material(tmp_path):
         '2D-1': {**_deepmd_sheet(tmp_path, mat='h-MoS2', layers=(2,),
                                  x=24.0, y=24.0),
                  'pot_type': 'mace',
-                 'pot_path': _model(tmp_path, 'mace-mp.json')},
+                 'pot_path': _model(tmp_path, 'mace-mp.json'),
+                 # One dispersion for the whole cell, so the MLIP check is reached.
+                 'dispersion': 'none'},
         '2D-2': {'mat': 'h-WS2', 'pot_type': 'sw',
                  'pot_path': str(POT / 'sw_lammps' / 't-WS2.sw'),
                  'cif_path': str(MAT / 'h-WS2.cif'),

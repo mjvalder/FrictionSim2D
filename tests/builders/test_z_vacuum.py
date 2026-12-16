@@ -105,6 +105,7 @@ def _build(tmp_path, monkeypatch, *, mat, cif, pot, layers, lat_c, style='lj',
     monkeypatch.chdir(REPO_ROOT)
     raw = read_config(REPO_ROOT / "tests" / "fixtures" / "examples" / "sheet_config.ini")
     raw["general"].update({"interlayer_style": style, "pressure": 1.0})
+    raw["2D"].pop("pot_type", None)               # the file decides
     raw["2D"].update({"mat": mat, "cif_path": cif, "pot_path": pot,
                       "layers": [layers], "x": xy, "y": xy, "lat_c": lat_c})
     settings = GlobalSettings()

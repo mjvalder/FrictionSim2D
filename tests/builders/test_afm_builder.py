@@ -678,7 +678,6 @@ def test_a_bilayer_with_lat_c_unset_records_the_minimised_value(tmp_path, monkey
     layer_dir = _seed_builder_state(builder, tmp_path)
     builder.lat_c, builder.sheet_unit_cell, builder.sheet_dims = keep
     builder.sheet_paths[2] = builder.sheet_paths[1]
-    builder.sheet_paths[2].write_text("# dummy\n", encoding="utf-8")
     builder.output_dir_layer[2] = layer_dir.parent / "L2"
     builder.relative_run_dir_layer[2] = Path("out") / "L2"
     builder.z_positions[2] = builder.z_positions[1]

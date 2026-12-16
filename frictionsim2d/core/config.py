@@ -868,8 +868,10 @@ def _detect_cached(pot: str, _pot_mtime: int, cif: Optional[str], _cif_mtime: in
 
 
 #: Stated types that agree with a detected one: ``reax/c`` is ReaxFF's old
-#: name, and ``sw/mod`` only switches off angles a plain SW file never uses.
-_COMPATIBLE = {('reax/c', 'reaxff'), ('sw/mod', 'sw')}
+#: name. ``sw/mod`` is NOT one for ``sw``: with no keyword it smooths the
+#: three-body term (maxdelcs 0.25 0.35) for every angle, which changes a plain
+#: SW file's energies (rattled diamond Si: 601 eV under sw, 274 under sw/mod).
+_COMPATIBLE = {('reax/c', 'reaxff')}
 
 
 def check_stated_pot_type(stated: str, pot_path: Any, cif_path: Any = None,
@@ -895,14 +897,20 @@ def check_stated_pot_type(stated: str, pot_path: Any, cif_path: Any = None,
         detected = _detected(pot_path, cif_path)
     except (PotentialTypeError, ValueError, OSError):
         return
-    if detected.route == 'extension':
-        return              # only the file name: nothing to contradict a stated type
+    if detected.route == 'extension' and detected.pot_type == 'sw':
+        return              # a .sw name with no entries (a placeholder): nothing to read
+    # Any other extension names one pair style (.airebo, .meam, .modc, ...):
+    # a stated type from another family would be written into pair_style as is.
     said = str(stated).strip().lower()
     if said == detected.pot_type or (said, detected.pot_type) in _COMPATIBLE:
         return
+    why = ''
+    if said == 'sw/mod' and detected.pot_type == 'sw':
+        why = (" sw/mod is not a synonym: it smooths the three-body term of "
+               "every angle and changes a plain SW file's energies.")
     raise ValueError(
         f"{where}pot_type = {stated} does not match the potential file: "
-        f"{detected.reason}. Leave pot_type blank; the file decides it.")
+        f"{detected.reason}.{why} Leave pot_type blank; the file decides it.")
 
 
 def fill_material_names(config: Mapping[str, Any]) -> Dict[str, Any]:

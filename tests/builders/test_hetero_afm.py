@@ -69,7 +69,7 @@ def test_replicated_data_has_no_pair_coeffs(tmp_path):
         "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/mos2_jiang3.sw",
                  "pot_type": "sw/mod", "x": 12.0, "y": 12.0, "layers": [1]},
         "2D-2": {"mat": "h-WS2", "cif_path": f"{MAT}/h-WS2.cif", "pot_path": f"{POT}/sw_lammps/t-WS2.sw",
-                 "pot_type": "sw/mod", "x": 12.0, "y": 12.0, "layers": [1]},
+                 "pot_type": "sw", "x": 12.0, "y": 12.0, "layers": [1]},
     }
     cfg = SheetOnSheetSimulationConfig(**raw, settings=load_settings())
     stack = build_hetero_structure(cfg, cfg.settings, workdir=tmp_path)
@@ -412,13 +412,13 @@ def _finite_hetero_afm_raw():
         "general": {"temp": 300, "scan_speed": 1, "hetero_stacking": "grouped",
                     "finite_sheet": True},
         "tip": {"mat": "Si", "cif_path": f"{MAT}/Si.cif", "pot_path": f"{POT}/Si.sw",
-                "pot_type": "sw/mod", "r": 10.0},
+                "pot_type": "sw", "r": 10.0},
         "sub": {"mat": "Si", "cif_path": f"{MAT}/Si.cif", "pot_path": f"{POT}/Si.sw",
-                "pot_type": "sw/mod", "amorph": "a", "thickness": 12.0, "x": 80.0, "y": 80.0},
+                "pot_type": "sw", "amorph": "a", "thickness": 12.0, "x": 80.0, "y": 80.0},
         "2D-1": {"mat": "h-MoS2", "cif_path": f"{MAT}/h-MoS2.cif", "pot_path": f"{POT}/mos2_jiang3.sw",
                  "pot_type": "sw/mod", "x": 20.0, "y": 20.0, "layers": [1]},
         "2D-2": {"mat": "h-WS2", "cif_path": f"{MAT}/h-WS2.cif", "pot_path": f"{POT}/sw_lammps/t-WS2.sw",
-                 "pot_type": "sw/mod", "x": 20.0, "y": 20.0, "layers": [1]},
+                 "pot_type": "sw", "x": 20.0, "y": 20.0, "layers": [1]},
     }
 
 
@@ -629,6 +629,10 @@ def test_finite_hetero_afm_runs_with_edge_tether(tmp_path):
     cfg.settings.geometry.tip_reduction_factor = 0.7   # populate langevin thermo band
     cfg.settings.simulation.slide_run_steps = 200      # short slide
     cfg.settings.output.dump_frequency["slide"] = 100  # >=2 frames for the drift check
+    # Settling is not what this smoke gates on; a non-settling tip is a result
+    # (the loop stops at the cap and the run continues). The default 40 x 5000
+    # steps per load made this run for many minutes on mos2_jiang3.sw.
+    cfg.settings.simulation.ramp_max_iterations = 2
 
     sim = FiniteHeteroAFMSimulation(cfg, str(tmp_path))
     sim.build()
@@ -686,6 +690,7 @@ def _afm_flake_cfg(twist=None):
     cfg.settings.hpc.modules = ["lammps"]
     cfg.settings.geometry.tip_reduction_factor = 0.7   # populate langevin thermo band
     cfg.settings.simulation.slide_run_steps = 200
+    cfg.settings.simulation.ramp_max_iterations = 2   # settling is not gated; see the edge-tether smoke
     return cfg
 
 
@@ -985,6 +990,7 @@ def test_hetero_afm_with_a_flake_builds_and_runs(tmp_path):
     cfg.settings.hpc.modules = ["lammps"]
     cfg.settings.geometry.tip_reduction_factor = 0.7
     cfg.settings.simulation.slide_run_steps = 200
+    cfg.settings.simulation.ramp_max_iterations = 2   # settling is not gated; see the edge-tether smoke
 
     sim = HeteroAFMSimulation(cfg, str(tmp_path))
     sim.build()                     # currently raises KeyError('flake')
@@ -1094,6 +1100,7 @@ def test_output_dir_differs_when_only_afm_flake_material_differs():
     raw_b["flake"]["mat"] = "h-WS2"
     raw_b["flake"]["cif_path"] = f"{MAT}/h-WS2.cif"
     raw_b["flake"]["pot_path"] = f"{POT}/sw_lammps/t-WS2.sw"
+    raw_b["flake"].pop("pot_type", None)          # the file decides (plain sw)
 
     dir_a = output_dir_for(raw_a, "afm")
     dir_b = output_dir_for(raw_b, "afm")
@@ -1112,6 +1119,7 @@ def test_hpc_job_name_differs_when_only_afm_flake_material_differs():
     raw_b["flake"]["mat"] = "h-WS2"
     raw_b["flake"]["cif_path"] = f"{MAT}/h-WS2.cif"
     raw_b["flake"]["pot_path"] = f"{POT}/sw_lammps/t-WS2.sw"
+    raw_b["flake"].pop("pot_type", None)          # the file decides (plain sw)
 
     cfg_a = AFMSimulationConfig(**raw_a, settings=load_settings())
     cfg_b = AFMSimulationConfig(**raw_b, settings=load_settings())

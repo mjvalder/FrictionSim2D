@@ -84,8 +84,12 @@ Common fields:
    (`.rebomos`, `.airebo`, `.meam`, `.adp`, ...).
 
 A config that still states `pot_type` is checked against the file and refused
-when they disagree (`pot_type = sw` on `MoS2_wen.sw` names both and why). A
-file with nothing to read (no entries) is not checked. MLIP models still need
+when they disagree (`pot_type = sw` on `MoS2_wen.sw` names both and why). The
+only accepted alias is `reax/c` for `reaxff`. `sw/mod` is not an alias for
+`sw`: with no keyword it smooths the three-body term of every angle, which
+changes a plain SW file's energies, so it is refused on a file read as `sw`.
+Likewise `airebo`, `rebo` and `rebomos` are not interchangeable. A `.sw` file
+with nothing to read (no entries, e.g. a template placeholder) is not checked. MLIP models still need
 `pot_type = mace` or `deepmd`. The same applies to `[tip]`, `[sub]` and
 `[Flake]`.
 

@@ -276,6 +276,7 @@ def test_pes_sheet_ilp_z_relax_runs(tmp_path, monkeypatch):
     monkeypatch.chdir(REPO_ROOT)
     raw = read_config(REPO_ROOT / "tests" / "fixtures" / "examples" / "pes_sheet_config.ini")
     raw["general"]["interlayer_style"] = "ilp"
+    raw["2D"].pop("pot_type", None)     # the fixture's sw/mod is for jiang3; Sevik is plain sw
     raw["2D"].update({"x": 20, "y": 20, "lat_c": 6.15,
                       "pot_path": str(SW / "MoS2_sevik.sw")})
     raw["pes"].update({"grid_n": 2, "grid_n_refine": None, "z_relax": True})
